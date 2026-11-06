@@ -103,10 +103,18 @@ export async function loadFridgeSheet(yard: string, date: string) {
     ? await Promise.all([
         supabase
           .from('temperature_readings')
-          .select('fridge_log_id, slot_time, value, status')
+          .select('fridge_log_id, slot_time, value, status, confirmed_normal')
           .eq('business_date', date)
           .in('fridge_log_id', ids)
-          .returns<{ fridge_log_id: string; slot_time: string; value: number | null; status: Reading['status'] }[]>(),
+          .returns<
+            {
+              fridge_log_id: string
+              slot_time: string
+              value: number | null
+              status: Reading['status']
+              confirmed_normal: boolean
+            }[]
+          >(),
         supabase
           .from('fridge_daily_notes')
           .select('fridge_log_id, remark')
@@ -121,7 +129,11 @@ export async function loadFridgeSheet(yard: string, date: string) {
   const readingMap = new Map<string, Record<string, Reading>>()
   for (const r of readings ?? []) {
     const m = readingMap.get(r.fridge_log_id) ?? {}
-    m[slotKey(r.slot_time)] = { value: r.value === null ? null : Number(r.value), status: r.status }
+    m[slotKey(r.slot_time)] = {
+      value: r.value === null ? null : Number(r.value),
+      status: r.status,
+      confirmed: r.confirmed_normal,
+    }
     readingMap.set(r.fridge_log_id, m)
   }
   const noteMap = new Map((notes ?? []).map((n) => [n.fridge_log_id, n.remark]))

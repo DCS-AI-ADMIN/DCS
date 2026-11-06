@@ -139,6 +139,18 @@ export async function saveReading(input: {
   return { ok: 'saved' }
 }
 
+export async function confirmSlotNormal(yard: string, date: string, slot: string): Promise<ActionResult> {
+  await requireUser()
+  if (!ISO_DATE_RE.test(date) || !TIME_RE.test(slot)) return { error: '資料唔齊。' }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('confirm_slot_normal', { p_yard: yard, p_date: date, p_slot: slot })
+  if (error) return dbError(error)
+  refresh(yard)
+  revalidatePath(`/${yard}/readings`)
+  const count = Number(data ?? 0)
+  return { ok: count > 0 ? `${slot} 已確認 ${count} 隻櫃正常` : `${slot} 冇未抄嘅櫃` }
+}
+
 export async function saveRemark(input: { logId: string; date: string; remark: string }): Promise<ActionResult> {
   await requireUser()
   if (!UUID_RE.test(input.logId) || !ISO_DATE_RE.test(input.date)) return { error: '資料唔齊。' }

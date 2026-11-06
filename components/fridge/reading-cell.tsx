@@ -66,6 +66,7 @@ export function ReadingCell({
   const num = text.trim() ? Number(text) : null
   const drift = setPoint !== null && num !== null && Number.isFinite(num) && Math.abs(num - setPoint) > 5
   const flagged = status !== 'normal'
+  const confirmed = !flagged && !text.trim() && Boolean(initial?.confirmed)
 
   return (
     <div
@@ -82,7 +83,7 @@ export function ReadingCell({
         inputMode="decimal"
         enterKeyHint="next"
         aria-label={`${label} 溫度`}
-        placeholder={flagged ? STATUS_LABELS[status] : '—'}
+        placeholder={flagged ? STATUS_LABELS[status] : confirmed ? '正常' : '—'}
         onChange={(e) => setText(e.target.value.replace(/[^\d.\-]/g, ''))}
         onBlur={() => commit(text, status)}
         onKeyDown={(e) => {
@@ -94,6 +95,7 @@ export function ReadingCell({
           'w-full min-w-0 bg-transparent px-2 text-center font-mono text-sm tabular-nums outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed',
           drift && 'font-semibold text-destructive',
           flagged && 'placeholder:text-accent-foreground',
+          confirmed && 'placeholder:text-primary',
         )}
       />
       {!disabled && (

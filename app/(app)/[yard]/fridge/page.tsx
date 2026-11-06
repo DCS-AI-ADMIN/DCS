@@ -6,8 +6,9 @@ import { CheckInDialog } from '@/components/fridge/check-in-dialog'
 import { DateBar } from '@/components/fridge/date-bar'
 import { FridgeSheet } from '@/components/fridge/fridge-sheet'
 import { OpenDayPanel } from '@/components/fridge/open-day-panel'
+import { SlotReminder } from '@/components/fridge/slot-reminder'
 import { canWrite, requireUser } from '@/lib/auth'
-import { ISO_DATE_RE } from '@/lib/dates'
+import { ISO_DATE_RE, slotKey } from '@/lib/dates'
 import { loadFridgeSheet, resolveDefaultDate } from '@/lib/fridge'
 import { getYardOrNotFound } from '@/lib/yard'
 
@@ -31,6 +32,18 @@ export default async function FridgePage({
   const onSite = data.rows.filter((r) => r.exit_date !== date).length
   const exitedToday = data.rows.length - onSite
   const newToday = data.rows.filter((r) => r.isNewToday).length
+
+  const readableSlots = data.slots.filter((s) => !s.forced_label).map((s) => slotKey(s.slot_time))
+  const missingBySlot: Record<string, number> = {}
+  for (const slot of readableSlots) {
+    const at = new Date(`${date}T${slot}:00+08:00`).getTime()
+    missingBySlot[slot] = data.rows.filter(
+      (r) =>
+        new Date(r.entry_at).getTime() <= at &&
+        (!r.exit_at || new Date(r.exit_at).getTime() > at) &&
+        !r.readings[slot],
+    ).length
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -70,6 +83,15 @@ export default async function FridgePage({
             <Stat label="今日離場" value={exitedToday} />
             <Stat label="現時在場" value={onSite} strong />
           </dl>
+          {data.sheet.status === 'open' && (
+            <SlotReminder
+              yard={yard.code}
+              date={date}
+              slots={readableSlots}
+              missingBySlot={missingBySlot}
+              editable={editable}
+            />
+          )}
           <FridgeSheet yard={yard.code} date={date} rows={data.rows} slots={data.slots} editable={editable} />
           {!writer && <p className="text-sm text-muted-foreground">你嘅帳戶只可以睇。</p>}
         </>
