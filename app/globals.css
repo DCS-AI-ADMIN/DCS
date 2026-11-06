@@ -216,13 +216,38 @@
   --blink-edge: var(--info);
 }
 
+@keyframes status-cycle {
+  0%,
+  100% {
+    background-color: var(--blink-bg);
+    border-color: var(--blink-edge);
+  }
+  25%,
+  75% {
+    background-color: var(--card);
+    border-color: var(--border);
+  }
+  50% {
+    background-color: var(--blink-bg-2);
+    border-color: var(--blink-edge-2);
+  }
+}
+
+/* Status + 長打 on the same cell: alternate between the two flash colours. */
+.blink-cycle-longrun {
+  --blink-bg-2: color-mix(in oklch, var(--info) 26%, var(--card));
+  --blink-edge-2: var(--info);
+  animation: status-cycle 2.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .blink-alarm,
   .blink-defrost,
   .blink-tripped,
   .blink-rotating,
   .blink-hidden,
-  .blink-longrun {
+  .blink-longrun,
+  .blink-cycle-longrun {
     animation: none;
   }
 }

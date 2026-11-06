@@ -1,11 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import { FolderPen, Plus } from 'lucide-react'
+import { FolderPen, Plus, Zap } from 'lucide-react'
 import { StatusIcon } from '@/components/status-icon'
 import { LongRunMark } from '@/components/long-run-mark'
 import { MoveDialog, type MoveTarget } from '@/components/routes/move-dialog'
-import { TONE_CLASS, cellTone } from '@/components/routes/tone'
+import { cellToneClass } from '@/components/routes/tone'
 import { STATUS_LABELS } from '@/lib/fridge-types'
 import type { Bay, LiveContainer, RoutePosition } from '@/lib/routes'
 import { cn } from '@/lib/utils'
@@ -59,8 +59,7 @@ export function RouteBoard({
                       const pos = byCell.get(`${bay.code}|${row}|${tier}`)
                       if (blocked) return <div key={tier} className="h-20 w-28 rounded-md" aria-hidden="true" />
                       if (pos) {
-                        const baseTone = cellTone(pos.reading)
-                        const tone = pos.longRun && (baseTone === 'done' || baseTone === 'pending') ? 'longrun' : baseTone
+                        const toneClass = cellToneClass(pos.reading, pos.longRun)
                         const status = pos.reading?.status ?? 'normal'
                         const value = pos.reading?.value
                         return (
@@ -81,16 +80,20 @@ export function RouteBoard({
                             aria-label={`${pos.containerNo}，${bay.code} 第 ${row} 行 ${tier} 樓${pos.longRun ? '，長打' : ''}${status !== 'normal' ? `，${STATUS_LABELS[status]}` : ''}${pos.remark ? `，備註：${pos.remark}` : ''}`}
                             className={cn(
                               'relative flex h-20 w-28 flex-col justify-between rounded-md border-2 px-2 py-1 text-left transition-colors enabled:hover:ring-2 enabled:hover:ring-ring',
-                              TONE_CLASS[tone],
+                              toneClass,
                             )}
                           >
                             <span className="flex items-center justify-between text-[11px] text-muted-foreground">
                               <span className="tabular-nums">#{pos.sequence}</span>
                               {value != null && <span className="font-mono tabular-nums text-foreground">{value.toFixed(1)}</span>}
                             </span>
-                            {status !== 'normal' && (
-                              <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                                <StatusIcon status={status} className="size-6 drop-shadow-sm" decorative />
+                            {(status !== 'normal' || pos.longRun || pos.remark) && (
+                              <span className="pointer-events-none absolute inset-0 flex items-center justify-center gap-1">
+                                {status !== 'normal' && (
+                                  <StatusIcon status={status} className="size-5 drop-shadow-sm" decorative />
+                                )}
+                                {pos.longRun && <Zap className="size-5 fill-info text-info drop-shadow-sm" aria-hidden="true" />}
+                                {pos.remark && <FolderPen className="size-5 text-foreground drop-shadow-sm" aria-hidden="true" />}
                               </span>
                             )}
                             <span className="flex flex-col gap-0.5">

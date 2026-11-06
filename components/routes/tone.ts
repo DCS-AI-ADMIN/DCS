@@ -19,6 +19,16 @@ export function cellTone(reading?: Reading): CellTone {
   return reading.value !== null || reading.confirmed ? 'done' : 'pending'
 }
 
+const FLASHING: CellTone[] = ['alarm', 'defrost', 'tripped', 'rotating', 'hidden']
+
+/** Cell class for a container. 長打 can stack on any of the 5 exclusive statuses; when both flash they alternate. */
+export function cellToneClass(reading: Reading | undefined, longRun: boolean): string {
+  const tone = cellTone(reading)
+  if (!longRun) return TONE_CLASS[tone]
+  if (FLASHING.includes(tone)) return `${TONE_CLASS[tone]} blink-cycle-longrun`
+  return TONE_CLASS.longrun
+}
+
 export const TONE_CLASS: Record<CellTone, string> = {
   alarm: 'blink-alarm text-foreground',
   defrost: 'blink-defrost text-foreground',
