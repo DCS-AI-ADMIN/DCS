@@ -1,6 +1,6 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
-import { addDays, hkToday, slotKey } from '@/lib/dates'
+import { addDays, hkNowRounded, hkToday, slotKey } from '@/lib/dates'
 import type { CustomerOption, FridgeRow, Reading, SheetInfo, SheetSlot } from '@/lib/fridge-types'
 
 export async function getSheetDates(yard: string) {
@@ -21,6 +21,31 @@ export async function resolveDefaultDate(yard: string) {
   if (last.status === 'open') return last.business_date
   const next = addDays(last.business_date, 1)
   return next <= addDays(hkToday(), 1) ? next : last.business_date
+}
+
+export function slotToParam(slotTime: string) {
+  return slotKey(slotTime).replace(':', '')
+}
+
+export function paramToSlot(param: string) {
+  return /^\d{4}$/.test(param) ? `${param.slice(0, 2)}:${param.slice(2)}` : null
+}
+
+export async function currentSlotParam(yard: string, date: string) {
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('daily_sheet_slots')
+    .select('slot_time')
+    .eq('yard_code', yard)
+    .eq('business_date', date)
+    .order('sort_order')
+    .returns<{ slot_time: string }[]>()
+  if (!data?.length) return null
+  const now = hkNowRounded()
+  const isToday = date === hkToday()
+  const passed = isToday ? data.filter((s) => slotKey(s.slot_time) <= now) : []
+  const pick = passed.at(-1) ?? data[0]
+  return slotToParam(pick.slot_time)
 }
 
 export async function loadFridgeSheet(yard: string, date: string) {

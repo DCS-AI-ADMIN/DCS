@@ -1,4 +1,7 @@
+import Link from 'next/link'
+import { Thermometer } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { CheckInDialog } from '@/components/fridge/check-in-dialog'
 import { DateBar } from '@/components/fridge/date-bar'
 import { FridgeSheet } from '@/components/fridge/fridge-sheet'
@@ -41,6 +44,12 @@ export default async function FridgePage({
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <DateBar yard={yard.code} date={date} basePath="fridge" />
+          {data.sheet && data.slots.length > 0 && (
+            <Button variant="outline" render={<Link href={`/${yard.code}/readings?date=${date}`} />}>
+              <Thermometer className="size-4" aria-hidden="true" />
+              抄溫模式
+            </Button>
+          )}
           {editable && <CheckInDialog yard={yard.code} date={date} customers={data.customers} />}
         </div>
       </header>
