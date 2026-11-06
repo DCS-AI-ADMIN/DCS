@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { FolderPen, Plus, Zap } from 'lucide-react'
+import { FolderPen, Plus } from 'lucide-react'
 import { StatusIcon } from '@/components/status-icon'
 import { LongRunMark } from '@/components/long-run-mark'
 import { MoveDialog, type MoveTarget } from '@/components/routes/move-dialog'
@@ -87,19 +87,13 @@ export function RouteBoard({
                               <span className="tabular-nums">#{pos.sequence}</span>
                               {value != null && <span className="font-mono tabular-nums text-foreground">{value.toFixed(1)}</span>}
                             </span>
-                            {(status !== 'normal' || pos.longRun || pos.remark) && (
-                              <span className="pointer-events-none absolute inset-0 flex items-center justify-center gap-1">
-                                {status !== 'normal' && (
-                                  <StatusIcon status={status} className="size-5 drop-shadow-sm" decorative />
-                                )}
-                                {pos.longRun && <Zap className="size-5 fill-info text-info drop-shadow-sm" aria-hidden="true" />}
-                                {pos.remark && <FolderPen className="size-5 text-foreground drop-shadow-sm" aria-hidden="true" />}
-                              </span>
-                            )}
                             <span className="flex flex-col gap-0.5">
-                              <span className="flex min-w-0 items-center gap-1">
+                              <span className="flex h-3.5 min-w-0 items-center gap-1">
+                                {status !== 'normal' && <StatusIcon status={status} className="size-3.5" decorative />}
                                 {pos.longRun && <LongRunMark compact />}
-                                <span className="truncate font-mono text-xs font-semibold">{pos.containerNo}</span>
+                              </span>
+                              <span className="whitespace-nowrap font-mono text-xs font-semibold tracking-tight">
+                                {pos.containerNo}
                               </span>
                               {pos.remark ? (
                                 <span className="flex min-w-0 items-center gap-0.5 text-[10px] leading-3 text-foreground">

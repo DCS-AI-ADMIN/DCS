@@ -52,17 +52,19 @@ export function RouteList({
                   <span className="flex items-center gap-1.5 font-mono font-semibold">
                     {p.longRun && <LongRunMark />}
                     {p.containerNo}
-                    {p.reading && <StatusIcon status={p.reading.status} />}
                   </span>
-                  <span className="truncate text-xs text-muted-foreground">{p.customer}</span>
+                  <span className="flex min-w-0 items-center gap-1">
+                    <span className="truncate text-xs text-muted-foreground">{p.customer}</span>
+                    {p.reading && p.reading.status !== 'normal' && <StatusIcon status={p.reading.status} />}
+                    {editable && (
+                      <>
+                        <LongRunButton size="sm" yard={yard} logId={p.logId} containerNo={p.containerNo} on={p.longRun} />
+                        <RemarkButton size="sm" yard={yard} date={date} logId={p.logId} containerNo={p.containerNo} remark={p.remark} />
+                      </>
+                    )}
+                  </span>
                   {p.remark && <RemarkLine remark={p.remark} />}
                 </div>
-                {editable && (
-                  <>
-                    <LongRunButton yard={yard} logId={p.logId} containerNo={p.containerNo} on={p.longRun} />
-                    <RemarkButton yard={yard} date={date} logId={p.logId} containerNo={p.containerNo} remark={p.remark} />
-                  </>
-                )}
                 {editable ? (
                   <button
                     type="button"
@@ -105,15 +107,17 @@ export function RouteList({
                     {c.longRun && <LongRunMark />}
                     {c.containerNo}
                   </span>
-                  <span className="truncate text-xs text-muted-foreground">{c.customer}</span>
+                  <span className="flex min-w-0 items-center gap-1">
+                    <span className="truncate text-xs text-muted-foreground">{c.customer}</span>
+                    {editable && (
+                      <>
+                        <LongRunButton size="sm" yard={yard} logId={c.id} containerNo={c.containerNo} on={c.longRun} />
+                        <RemarkButton size="sm" yard={yard} date={date} logId={c.id} containerNo={c.containerNo} remark={c.remark} />
+                      </>
+                    )}
+                  </span>
                   {c.remark && <RemarkLine remark={c.remark} />}
                 </div>
-                {editable && (
-                  <>
-                    <LongRunButton yard={yard} logId={c.id} containerNo={c.containerNo} on={c.longRun} />
-                    <RemarkButton yard={yard} date={date} logId={c.id} containerNo={c.containerNo} remark={c.remark} />
-                  </>
-                )}
                 {editable && bays.length > 0 && (
                   <button
                     type="button"

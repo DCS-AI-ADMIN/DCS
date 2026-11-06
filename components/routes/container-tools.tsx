@@ -12,11 +12,13 @@ export function LongRunButton({
   logId,
   containerNo,
   on,
+  size = 'md',
 }: {
   yard: string
   logId: string
   containerNo: string
   on: boolean
+  size?: 'sm' | 'md'
 }) {
   const [optimistic, setOptimistic] = useOptimistic(on)
   const [pending, start] = useTransition()
@@ -36,11 +38,12 @@ export function LongRunButton({
         })
       }
       className={cn(
-        'flex size-9 shrink-0 items-center justify-center rounded-md transition-colors',
-        optimistic ? 'bg-info text-info-foreground' : 'text-muted-foreground hover:bg-info/10 hover:text-info',
+        'flex shrink-0 items-center justify-center rounded-md text-info transition-colors hover:bg-info/10 disabled:opacity-60',
+        size === 'sm' ? 'size-7' : 'size-9',
+        !optimistic && 'opacity-70',
       )}
     >
-      <Zap className={cn('size-4', optimistic && 'fill-current')} aria-hidden="true" />
+      <Zap className={cn(size === 'sm' ? 'size-3.5' : 'size-4', optimistic && 'fill-current')} aria-hidden="true" />
     </button>
   )
 }
@@ -51,12 +54,14 @@ export function RemarkButton({
   logId,
   containerNo,
   remark,
+  size = 'md',
 }: {
   yard: string
   date: string
   logId: string
   containerNo: string
   remark: string
+  size?: 'sm' | 'md'
 }) {
   const [open, setOpen] = useState(false)
   const has = remark.trim().length > 0
@@ -68,12 +73,13 @@ export function RemarkButton({
         onClick={() => setOpen(true)}
         aria-label={`${containerNo} 備註${has ? `：${remark}` : ''}`}
         className={cn(
-          'relative flex size-9 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-muted',
+          'relative flex shrink-0 items-center justify-center rounded-md transition-colors hover:bg-muted',
+          size === 'sm' ? 'size-7' : 'size-9',
           has ? 'text-foreground' : 'text-muted-foreground',
         )}
       >
-        <FolderPen className="size-4" aria-hidden="true" />
-        {has && <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-primary" aria-hidden="true" />}
+        <FolderPen className={size === 'sm' ? 'size-3.5' : 'size-4'} aria-hidden="true" />
+        {has && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-primary" aria-hidden="true" />}
       </button>
       <RemarkDialog
         yard={yard}

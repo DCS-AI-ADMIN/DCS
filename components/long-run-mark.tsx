@@ -5,8 +5,8 @@ export function LongRunMark({ className, compact = false }: { className?: string
   return (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center gap-0.5 rounded-sm bg-info/12 font-sans font-semibold text-info',
-        compact ? 'px-0.5 text-[10px] leading-4' : 'px-1 text-xs leading-5',
+        'inline-flex shrink-0 items-center gap-0.5 font-sans font-semibold text-info',
+        compact ? 'text-[10px] leading-3' : 'text-xs leading-5',
         className,
       )}
     >
