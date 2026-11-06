@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { FileText, Fuel, LayoutGrid, Snowflake, Truck, Users } from 'lucide-react'
+import { Building2, FileText, Fuel, LayoutGrid, Snowflake, Truck, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { UserMenu } from '@/components/shell/user-menu'
 import { YardSwitcher } from '@/components/shell/yard-switcher'
@@ -35,7 +35,12 @@ export function AppShell({
 
   const globalNav = [
     { href: '/overview', label: '總覽', icon: LayoutGrid },
-    ...(user.role === 'admin' ? [{ href: '/settings/users', label: '用戶管理', icon: Users }] : []),
+    ...(user.role === 'admin'
+      ? [
+          { href: '/settings/customers', label: '客戶管理', icon: Building2 },
+          { href: '/settings/users', label: '用戶管理', icon: Users },
+        ]
+      : []),
   ]
 
   return (
