@@ -1,0 +1,157 @@
+'use client'
+
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { FileText, Fuel, LayoutGrid, Snowflake, Truck, Users } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { UserMenu } from '@/components/shell/user-menu'
+import { YardSwitcher } from '@/components/shell/yard-switcher'
+
+type Role = 'admin' | 'staff' | 'readonly'
+
+const YARD_NAV = [
+  { segment: 'fridge', label: '雪櫃表', icon: Snowflake },
+  { segment: 'transfers', label: '過貨', icon: Truck },
+  { segment: 'fuel', label: '油表', icon: Fuel },
+  { segment: 'documents', label: '文件', icon: FileText },
+] as const
+
+export function AppShell({
+  user,
+  yards,
+  defaultYard,
+  children,
+}: {
+  user: { displayName: string; email: string; role: Role }
+  yards: { code: string; name: string }[]
+  defaultYard: string | null
+  children: React.ReactNode
+}) {
+  const pathname = usePathname()
+  const firstSegment = pathname.split('/')[1] ?? ''
+  const activeYard = yards.find((y) => y.code === firstSegment)?.code ?? null
+  const navYard = activeYard ?? defaultYard
+  const activeSegment = activeYard ? pathname.split('/')[2] : null
+
+  const globalNav = [
+    { href: '/overview', label: '總覽', icon: LayoutGrid },
+    ...(user.role === 'admin' ? [{ href: '/settings/users', label: '用戶管理', icon: Users }] : []),
+  ]
+
+  return (
+    <div className="flex min-h-svh flex-col lg:flex-row">
+      <aside className="hidden w-60 shrink-0 flex-col gap-6 bg-sidebar px-3 py-5 text-sidebar-foreground lg:flex">
+        <Link href="/" className="flex items-center gap-3 px-2">
+          <span className="flex size-8 items-center justify-center rounded-md bg-sidebar-primary font-mono text-xs font-semibold text-sidebar-primary-foreground">
+            DC
+          </span>
+          <span className="text-sm font-medium">港龍貨櫃</span>
+        </Link>
+
+        {navYard && (
+          <div className="flex flex-col gap-2 px-2">
+            <span className="text-xs text-sidebar-foreground/60">場地</span>
+            <YardSwitcher yards={yards} activeYard={navYard} variant="sidebar" />
+          </div>
+        )}
+
+        {navYard && (
+          <nav aria-label="場地功能" className="flex flex-col gap-1">
+            {YARD_NAV.map((item) => (
+              <SidebarLink
+                key={item.segment}
+                href={`/${navYard}/${item.segment}`}
+                label={item.label}
+                icon={item.icon}
+                active={activeSegment === item.segment}
+              />
+            ))}
+          </nav>
+        )}
+
+        <nav aria-label="系統" className="mt-auto flex flex-col gap-1 border-t border-sidebar-border pt-4">
+          {globalNav.map((item) => (
+            <SidebarLink
+              key={item.href}
+              href={item.href}
+              label={item.label}
+              icon={item.icon}
+              active={pathname.startsWith(item.href)}
+            />
+          ))}
+        </nav>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b bg-card px-4 lg:px-8">
+          <div className="flex items-center gap-3 lg:hidden">
+            <span className="flex size-8 items-center justify-center rounded-md bg-sidebar font-mono text-xs font-semibold text-sidebar-primary">
+              DC
+            </span>
+            {navYard && <YardSwitcher yards={yards} activeYard={navYard} variant="header" />}
+          </div>
+          <span className="hidden text-sm text-muted-foreground lg:block">
+            {activeYard ? yards.find((y) => y.code === activeYard)?.name : '港龍貨櫃管理系統'}
+          </span>
+          <UserMenu user={user} />
+        </header>
+
+        <main className="flex-1 px-4 py-6 pb-24 lg:px-8 lg:pb-8">{children}</main>
+
+        {navYard && (
+          <nav
+            aria-label="場地功能"
+            className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t bg-card lg:hidden"
+          >
+            {YARD_NAV.map((item) => {
+              const active = activeSegment === item.segment
+              const Icon = item.icon
+              return (
+                <Link
+                  key={item.segment}
+                  href={`/${navYard}/${item.segment}`}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'flex flex-col items-center gap-1 py-2.5 text-xs',
+                    active ? 'text-primary' : 'text-muted-foreground',
+                  )}
+                >
+                  <Icon className="size-5" aria-hidden="true" />
+                  {item.label}
+                </Link>
+              )
+            })}
+          </nav>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function SidebarLink({
+  href,
+  label,
+  icon: Icon,
+  active,
+}: {
+  href: string
+  label: string
+  icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' }>
+  active: boolean
+}) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors',
+        active
+          ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
+          : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground',
+      )}
+    >
+      <Icon className="size-4" aria-hidden="true" />
+      {label}
+    </Link>
+  )
+}
