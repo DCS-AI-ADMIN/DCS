@@ -2,7 +2,8 @@
 
 import { useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { Check, Loader2, Pencil } from 'lucide-react'
+import { Check, FolderPen, Loader2, Pencil } from 'lucide-react'
+import { LongRunMark } from '@/components/long-run-mark'
 import { saveReading, updateSetPoint } from '@/app/(app)/[yard]/fridge/actions'
 import type { ReadingItem } from '@/components/readings/reading-list'
 import { FLAG_STATUSES, StatusIcon } from '@/components/status-icon'
@@ -148,7 +149,17 @@ export function ReadingCard({
           {item.location && (
             <span className="font-mono text-xs font-medium uppercase tracking-wider text-primary">{item.location}</span>
           )}
-          <span className="font-mono text-lg font-bold tracking-wide">{item.containerNo}</span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            {item.longRun && <LongRunMark />}
+            <span className="font-mono text-lg font-bold tracking-wide">{item.containerNo}</span>
+          </span>
+          {item.remark && (
+            <span className="flex items-start gap-1 text-sm text-foreground">
+              <FolderPen className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span className="sr-only">備註：</span>
+              <span className="text-pretty">{item.remark}</span>
+            </span>
+          )}
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
             <span className="truncate">{item.customerName}</span>
             {spEditing ? (

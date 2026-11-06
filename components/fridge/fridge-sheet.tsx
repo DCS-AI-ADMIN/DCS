@@ -1,6 +1,7 @@
 import { Badge } from '@/components/ui/badge'
 import { ReadingCell } from '@/components/fridge/reading-cell'
 import { RemarkCell } from '@/components/fridge/remark-cell'
+import { LongRunMark } from '@/components/long-run-mark'
 import { RowActions } from '@/components/fridge/row-actions'
 import { fmtDate, fmtTime, slotKey } from '@/lib/dates'
 import type { FridgeRow, SheetSlot } from '@/lib/fridge-types'
@@ -79,8 +80,11 @@ export function FridgeSheet({
                     {i + 1}
                   </span>
                   <div role="cell" className="flex min-w-0 flex-col gap-0.5">
-                    <span className={cn('font-mono text-base font-semibold tracking-wide md:text-sm', exited && 'line-through decoration-1')}>
-                      {row.container_no}
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      {row.long_run && <LongRunMark />}
+                      <span className={cn('font-mono text-base font-semibold tracking-wide md:text-sm', exited && 'line-through decoration-1')}>
+                        {row.container_no}
+                      </span>
                     </span>
                     <span className="text-sm text-muted-foreground md:hidden">
                       {row.customer_name}・入場 {fmtDate(row.entry_date).slice(0, 5)} {fmtTime(row.entry_at)}

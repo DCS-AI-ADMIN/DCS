@@ -1,7 +1,7 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { hkNowRounded, hkToday, slotKey } from '@/lib/dates'
-import type { Reading, ReadingStatus } from '@/lib/fridge-types'
+import { isLongRun, type Reading, type ReadingStatus } from '@/lib/fridge-types'
 
 export type Bay = {
   code: string
@@ -19,6 +19,8 @@ export type LiveContainer = {
   customer: string
   setPoint: number | null
   reading?: Reading
+  longRun: boolean
+  remark: string
 }
 
 export type RoutePosition = {
@@ -32,6 +34,8 @@ export type RoutePosition = {
   customer: string
   setPoint: number | null
   reading?: Reading
+  longRun: boolean
+  remark: string
 }
 
 export type RouteSlot = { key: string; label: string; forced: boolean }
@@ -47,7 +51,13 @@ export type RouteData = {
   carriedOver: number
 }
 
-type LogRow = { id: string; container_no: string; set_point: number | null; customers: { name: string } | null }
+type LogRow = {
+  id: string
+  container_no: string
+  set_point: number | null
+  custom_fields: unknown
+  customers: { name: string } | null
+}
 
 export async function loadRoute(
   yard: string,
@@ -86,7 +96,7 @@ export async function loadRoute(
       .order('route_order'),
     supabase
       .from('internal_fridge_logs')
-      .select('id, container_no, set_point, customers(name)')
+      .select('id, container_no, set_point, custom_fields, customers(name)')
       .eq('yard_code', yard)
       .lte('entry_date', date)
       .or(`exit_date.is.null,exit_date.gte.${date}`)
@@ -117,18 +127,25 @@ export async function loadRoute(
   }))
 
   const logRows = (liveRes.data ?? []) as unknown as LogRow[]
+  const logIds = logRows.map((l) => l.id)
   const readingByLog = new Map<string, Reading>()
-  if (slot && logRows.length) {
-    const { data } = await supabase
-      .from('temperature_readings')
-      .select('fridge_log_id, value, status, confirmed_normal')
-      .eq('business_date', date)
-      .eq('slot_time', slot)
-      .in(
-        'fridge_log_id',
-        logRows.map((l) => l.id),
-      )
-    for (const r of data ?? []) {
+  const remarkByLog = new Map<string, string>()
+  if (logIds.length) {
+    const [readingsRes, notesRes] = await Promise.all([
+      slot
+        ? supabase
+            .from('temperature_readings')
+            .select('fridge_log_id, value, status, confirmed_normal')
+            .eq('business_date', date)
+            .eq('slot_time', slot)
+            .in('fridge_log_id', logIds)
+        : Promise.resolve({ data: [] as { fridge_log_id: string; value: number | null; status: string; confirmed_normal: boolean }[] }),
+      supabase.from('fridge_daily_notes').select('fridge_log_id, remark').eq('business_date', date).in('fridge_log_id', logIds),
+    ])
+    for (const n of notesRes.data ?? []) {
+      if (n.remark) remarkByLog.set(n.fridge_log_id, n.remark)
+    }
+    for (const r of readingsRes.data ?? []) {
       readingByLog.set(r.fridge_log_id, {
         value: r.value === null ? null : Number(r.value),
         status: r.status as ReadingStatus,
@@ -143,6 +160,8 @@ export async function loadRoute(
     customer: l.customers?.name ?? '',
     setPoint: l.set_point === null ? null : Number(l.set_point),
     reading: readingByLog.get(l.id),
+    longRun: isLongRun(l.custom_fields),
+    remark: remarkByLog.get(l.id) ?? '',
   }))
   const liveById = new Map(live.map((l) => [l.id, l]))
 
@@ -166,6 +185,8 @@ export async function loadRoute(
         customer: log?.customer ?? '',
         setPoint: log?.setPoint ?? null,
         reading: log?.reading,
+        longRun: log?.longRun ?? false,
+        remark: log?.remark ?? '',
       }
     })
   }

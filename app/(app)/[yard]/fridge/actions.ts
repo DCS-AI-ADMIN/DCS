@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { requireUser } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { ISO_DATE_RE } from '@/lib/dates'
 import { STATUS_ORDER, type ActionResult, type ReadingStatus } from '@/lib/fridge-types'
 
@@ -163,15 +164,53 @@ export async function updateSetPoint(logId: string, setPoint: number | null): Pr
   return { ok: 'saved' }
 }
 
-export async function saveRemark(input: { logId: string; date: string; remark: string }): Promise<ActionResult> {
+export async function saveRemark(input: {
+  logId: string
+  date: string
+  remark: string
+  yard?: string
+}): Promise<ActionResult> {
   await requireUser()
   if (!UUID_RE.test(input.logId) || !ISO_DATE_RE.test(input.date)) return { error: '資料唔齊。' }
   const supabase = await createClient()
   const { error } = await supabase.rpc('save_remark', {
     p_log_id: input.logId,
     p_date: input.date,
-    p_remark: input.remark.slice(0, 200),
+    p_remark: input.remark.trim().slice(0, 200),
   })
   if (error) return dbError(error)
+  if (input.yard) {
+    refresh(input.yard)
+    revalidatePath(`/${input.yard}/routes`)
+  }
   return { ok: 'saved' }
+}
+
+export async function setLongRun(input: { yard: string; logId: string; on: boolean }): Promise<ActionResult> {
+  const session = await requireUser()
+  if (!UUID_RE.test(input.logId)) return { error: '資料唔齊。' }
+  const supabase = await createClient()
+  const { data: log } = await supabase
+    .from('internal_fridge_logs')
+    .select('yard_code, custom_fields')
+    .eq('id', input.logId)
+    .maybeSingle<{ yard_code: string; custom_fields: Record<string, unknown> | null }>()
+  if (!log) return { error: '搵唔到呢隻櫃。' }
+  const { data: allowed } = await supabase.rpc('can_write_yard', { p_yard: log.yard_code })
+  if (!allowed) return { error: '你冇權限修改呢個場。' }
+
+  // Writes go through the service role after the yard permission check above,
+  // so only the long_run key is touched and other custom fields are preserved.
+  const admin = createAdminClient()
+  const { error } = await admin
+    .from('internal_fridge_logs')
+    .update({
+      custom_fields: { ...(log.custom_fields ?? {}), long_run: input.on },
+      updated_by: session.user.id,
+    })
+    .eq('id', input.logId)
+  if (error) return dbError(error)
+  refresh(log.yard_code)
+  revalidatePath(`/${log.yard_code}/routes`)
+  return { ok: input.on ? '已設為長打' : '已取消長打' }
 }

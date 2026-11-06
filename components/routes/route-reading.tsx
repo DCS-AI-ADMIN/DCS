@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { MapPin } from 'lucide-react'
 import { ReadingList, type ReadingItem } from '@/components/readings/reading-list'
 import { MoveDialog, type MoveTarget } from '@/components/routes/move-dialog'
+import { LongRunButton, RemarkButton } from '@/components/routes/container-tools'
 import type { Bay, LiveContainer, RoutePosition, RouteSlot } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
@@ -40,6 +41,8 @@ export function RouteReading({
       setPoint: p.setPoint,
       initial: p.reading,
       location: `#${p.sequence}　${p.bay}・${p.row}行・${p.tier}樓`,
+      longRun: p.longRun,
+      remark: p.remark,
     })),
     ...unplaced.map((c) => ({
       id: c.id,
@@ -48,6 +51,8 @@ export function RouteReading({
       setPoint: c.setPoint,
       initial: c.reading,
       location: '未擺位',
+      longRun: c.longRun,
+      remark: c.remark,
     })),
   ]
 
@@ -87,6 +92,9 @@ export function RouteReading({
               ? (item) => {
                   const p = positionByLog.get(item.id)
                   return (
+                    <div className="flex items-center">
+                    <LongRunButton yard={yard} logId={item.id} containerNo={item.containerNo} on={!!item.longRun} />
+                    <RemarkButton yard={yard} date={date} logId={item.id} containerNo={item.containerNo} remark={item.remark ?? ''} />
                     <button
                       type="button"
                       onClick={() =>
@@ -101,6 +109,7 @@ export function RouteReading({
                     >
                       <MapPin className="size-4" aria-hidden="true" />
                     </button>
+                    </div>
                   )
                 }
               : undefined

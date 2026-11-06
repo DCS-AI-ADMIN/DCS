@@ -31,6 +31,11 @@ export type FridgeRow = {
   isNewToday: boolean
   readings: Record<string, Reading>
   remark: string
+  long_run: boolean
+}
+
+export function isLongRun(customFields: unknown) {
+  return !!customFields && typeof customFields === 'object' && (customFields as Record<string, unknown>).long_run === true
 }
 
 export type CustomerOption = { id: string; name: string }

@@ -27,6 +27,7 @@
   --color-warning: var(--warning);
   --color-caution: var(--caution);
   --color-success: var(--success);
+  --color-info: var(--info);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -70,6 +71,7 @@
   --warning: oklch(0.68 0.16 58);
   --caution: oklch(0.78 0.16 92);
   --success: oklch(0.6 0.15 150);
+  --info: oklch(0.56 0.2 258);
   --border: oklch(0.9 0.01 240);
   --input: oklch(0.88 0.012 240);
   --ring: oklch(0.42 0.09 232);
@@ -177,7 +179,8 @@
 .blink-defrost,
 .blink-tripped,
 .blink-rotating,
-.blink-hidden {
+.blink-hidden,
+.blink-longrun {
   background-color: var(--blink-bg);
   border-color: var(--blink-edge);
   animation: status-blink 1.1s ease-in-out infinite;
@@ -208,12 +211,18 @@
   --blink-edge: var(--muted-foreground);
 }
 
+.blink-longrun {
+  --blink-bg: color-mix(in oklch, var(--info) 26%, var(--card));
+  --blink-edge: var(--info);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .blink-alarm,
   .blink-defrost,
   .blink-tripped,
   .blink-rotating,
-  .blink-hidden {
+  .blink-hidden,
+  .blink-longrun {
     animation: none;
   }
 }

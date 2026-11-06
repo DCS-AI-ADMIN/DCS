@@ -11,6 +11,8 @@ export type ReadingItem = {
   setPoint: number | null
   initial?: Reading
   location?: string
+  longRun?: boolean
+  remark?: string
 }
 
 function isDone(r?: Reading) {

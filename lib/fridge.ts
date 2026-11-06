@@ -1,7 +1,7 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { addDays, hkNowRounded, hkToday, slotKey } from '@/lib/dates'
-import type { CustomerOption, FridgeRow, Reading, SheetInfo, SheetSlot } from '@/lib/fridge-types'
+import { isLongRun, type CustomerOption, type FridgeRow, type Reading, type SheetInfo, type SheetSlot } from '@/lib/fridge-types'
 
 export async function getSheetDates(yard: string) {
   const supabase = await createClient()
@@ -88,12 +88,14 @@ export async function loadFridgeSheet(yard: string, date: string) {
     supabase
       .from('internal_fridge_logs')
       .select(
-        'id, container_no, customer_id, set_point, entry_date, entry_at, exit_date, exit_at, exit_label, freeze_start_label, source',
+        'id, container_no, customer_id, set_point, entry_date, entry_at, exit_date, exit_at, exit_label, freeze_start_label, source, custom_fields',
       )
       .eq('yard_code', yard)
       .lte('entry_date', date)
       .or(`exit_date.is.null,exit_date.gte.${date}`)
-      .returns<Omit<FridgeRow, 'customer_name' | 'isNewToday' | 'readings' | 'remark'>[]>(),
+      .returns<
+        (Omit<FridgeRow, 'customer_name' | 'isNewToday' | 'readings' | 'remark' | 'long_run'> & { custom_fields: unknown })[]
+      >(),
   ])
 
   const logList = logs ?? []
@@ -139,8 +141,9 @@ export async function loadFridgeSheet(yard: string, date: string) {
   const noteMap = new Map((notes ?? []).map((n) => [n.fridge_log_id, n.remark]))
 
   const rows: FridgeRow[] = logList
-    .map((l) => ({
+    .map(({ custom_fields, ...l }) => ({
       ...l,
+      long_run: isLongRun(custom_fields),
       set_point: l.set_point === null ? null : Number(l.set_point),
       customer_name: nameOf.get(l.customer_id) ?? '—',
       isNewToday: l.entry_date === date,

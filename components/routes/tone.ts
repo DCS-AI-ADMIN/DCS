@@ -1,6 +1,6 @@
 import type { Reading } from '@/lib/fridge-types'
 
-export type CellTone = 'alarm' | 'defrost' | 'tripped' | 'rotating' | 'hidden' | 'done' | 'pending'
+export type CellTone = 'alarm' | 'defrost' | 'tripped' | 'rotating' | 'hidden' | 'longrun' | 'done' | 'pending'
 
 export function cellTone(reading?: Reading): CellTone {
   if (!reading) return 'pending'
@@ -25,6 +25,7 @@ export const TONE_CLASS: Record<CellTone, string> = {
   tripped: 'blink-tripped text-foreground',
   rotating: 'blink-rotating text-foreground',
   hidden: 'blink-hidden text-foreground',
+  longrun: 'blink-longrun text-foreground',
   done: 'border-primary/50 bg-primary/10',
   pending: 'border-border bg-card',
 }

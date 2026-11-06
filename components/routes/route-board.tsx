@@ -1,8 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { Plus } from 'lucide-react'
+import { FolderPen, Plus } from 'lucide-react'
 import { StatusIcon } from '@/components/status-icon'
+import { LongRunMark } from '@/components/long-run-mark'
 import { MoveDialog, type MoveTarget } from '@/components/routes/move-dialog'
 import { TONE_CLASS, cellTone } from '@/components/routes/tone'
 import { STATUS_LABELS } from '@/lib/fridge-types'
@@ -45,7 +46,7 @@ export function RouteBoard({
               <div className="flex w-max gap-2">
                 <div className="flex flex-col gap-1.5 pt-6">
                   {tiers.map((t) => (
-                    <span key={t} className="flex h-16 items-center pr-1 text-xs text-muted-foreground">
+                    <span key={t} className="flex h-20 items-center pr-1 text-xs text-muted-foreground">
                       {t}樓
                     </span>
                   ))}
@@ -56,9 +57,10 @@ export function RouteBoard({
                     {tiers.map((tier) => {
                       const blocked = row === 1 && tier > bay.firstRowMaxTier
                       const pos = byCell.get(`${bay.code}|${row}|${tier}`)
-                      if (blocked) return <div key={tier} className="h-16 w-28 rounded-md" aria-hidden="true" />
+                      if (blocked) return <div key={tier} className="h-20 w-28 rounded-md" aria-hidden="true" />
                       if (pos) {
-                        const tone = cellTone(pos.reading)
+                        const baseTone = cellTone(pos.reading)
+                        const tone = pos.longRun && (baseTone === 'done' || baseTone === 'pending') ? 'longrun' : baseTone
                         const status = pos.reading?.status ?? 'normal'
                         const value = pos.reading?.value
                         return (
@@ -76,9 +78,9 @@ export function RouteBoard({
                                 tier: pos.tier,
                               })
                             }
-                            aria-label={`${pos.containerNo}，${bay.code} 第 ${row} 行 ${tier} 樓${status !== 'normal' ? `，${STATUS_LABELS[status]}` : ''}`}
+                            aria-label={`${pos.containerNo}，${bay.code} 第 ${row} 行 ${tier} 樓${pos.longRun ? '，長打' : ''}${status !== 'normal' ? `，${STATUS_LABELS[status]}` : ''}${pos.remark ? `，備註：${pos.remark}` : ''}`}
                             className={cn(
-                              'relative flex h-16 w-28 flex-col justify-between rounded-md border-2 px-2 py-1 text-left transition-colors enabled:hover:ring-2 enabled:hover:ring-ring',
+                              'relative flex h-20 w-28 flex-col justify-between rounded-md border-2 px-2 py-1 text-left transition-colors enabled:hover:ring-2 enabled:hover:ring-ring',
                               TONE_CLASS[tone],
                             )}
                           >
@@ -91,7 +93,20 @@ export function RouteBoard({
                                 <StatusIcon status={status} className="size-6 drop-shadow-sm" decorative />
                               </span>
                             )}
-                            <span className="truncate font-mono text-xs font-semibold">{pos.containerNo}</span>
+                            <span className="flex flex-col gap-0.5">
+                              <span className="flex min-w-0 items-center gap-1">
+                                {pos.longRun && <LongRunMark compact />}
+                                <span className="truncate font-mono text-xs font-semibold">{pos.containerNo}</span>
+                              </span>
+                              {pos.remark ? (
+                                <span className="flex min-w-0 items-center gap-0.5 text-[10px] leading-3 text-foreground">
+                                  <FolderPen className="size-2.5 shrink-0" aria-hidden="true" />
+                                  <span className="truncate">{pos.remark}</span>
+                                </span>
+                              ) : (
+                                <span className="h-3" aria-hidden="true" />
+                              )}
+                            </span>
                           </button>
                         )
                       }
@@ -100,13 +115,13 @@ export function RouteBoard({
                           key={tier}
                           type="button"
                           onClick={() => setPlaceAt({ bay: bay.code, row, tier })}
-                          className="flex h-16 w-28 items-center justify-center rounded-md border border-dashed text-muted-foreground hover:border-primary hover:text-primary"
+                          className="flex h-20 w-28 items-center justify-center rounded-md border border-dashed text-muted-foreground hover:border-primary hover:text-primary"
                           aria-label={`${bay.code} 第 ${row} 行 ${tier} 樓擺櫃`}
                         >
                           <Plus className="size-4" aria-hidden="true" />
                         </button>
                       ) : (
-                        <div key={tier} className="h-16 w-28 rounded-md border border-dashed" aria-hidden="true" />
+                        <div key={tier} className="h-20 w-28 rounded-md border border-dashed" aria-hidden="true" />
                       )
                     })}
                   </div>

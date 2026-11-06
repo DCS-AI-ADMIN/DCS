@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { LogOut, MoreHorizontal, Trash2, Undo2 } from 'lucide-react'
+import { LogOut, MoreHorizontal, Trash2, Undo2, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -20,7 +20,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { checkOut, deleteCheckIn, undoCheckOut } from '@/app/(app)/[yard]/fridge/actions'
+import { checkOut, deleteCheckIn, setLongRun, undoCheckOut } from '@/app/(app)/[yard]/fridge/actions'
 import { fmtDate, hkNowRounded } from '@/lib/dates'
 import type { ActionResult, FridgeRow } from '@/lib/fridge-types'
 
@@ -46,6 +46,10 @@ export function RowActions({ yard, date, row }: { yard: string; date: string; ro
           <MoreHorizontal className="size-4" aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={() => run(() => setLongRun({ yard, logId: row.id, on: !row.long_run }))}>
+            <Zap className="size-4 text-info" aria-hidden="true" />
+            {row.long_run ? '取消長打' : '設為長打'}
+          </DropdownMenuItem>
           {exitedToday ? (
             <DropdownMenuItem onClick={() => run(() => undoCheckOut(yard, row.id))}>
               <Undo2 className="size-4" aria-hidden="true" />
