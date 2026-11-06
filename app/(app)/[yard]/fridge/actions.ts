@@ -5,7 +5,7 @@ import { requireUser } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ISO_DATE_RE } from '@/lib/dates'
-import { STATUS_ORDER, type ActionResult, type ReadingStatus } from '@/lib/fridge-types'
+import { NEW_CUSTOMER, STATUS_ORDER, type ActionResult, type ReadingStatus } from '@/lib/fridge-types'
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 const UUID_RE = /^[0-9a-f-]{36}$/i
@@ -35,23 +35,67 @@ export async function openDay(yard: string, date: string): Promise<ActionResult>
   return { ok: '已開日' }
 }
 
+async function ensureManualCustomer(name: string, userId: string): Promise<{ id?: string; error?: string }> {
+  const admin = createAdminClient()
+  const { data: existing, error: findError } = await admin
+    .from('customers')
+    .select('id, is_active')
+    .eq('name', name)
+    .maybeSingle<{ id: string; is_active: boolean }>()
+  if (findError) {
+    console.error('[fridge] customer lookup failed', findError.code, findError.message)
+    return { error: '操作失敗，請再試。' }
+  }
+  if (existing) {
+    if (!existing.is_active) {
+      await admin.from('customers').update({ is_active: true, updated_by: userId }).eq('id', existing.id)
+    }
+    return { id: existing.id }
+  }
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const shortCode = `M${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`
+    const { data, error } = await admin
+      .from('customers')
+      .insert({ name, short_code: shortCode, is_vip: false, created_by: userId, updated_by: userId })
+      .select('id')
+      .single<{ id: string }>()
+    if (data) return { id: data.id }
+    if (error?.code !== '23505') {
+      console.error('[fridge] customer insert failed', error?.code, error?.message)
+      return { error: '新增客戶失敗，請再試。' }
+    }
+  }
+  return { error: '新增客戶失敗，請再試。' }
+}
+
 export async function checkIn(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
-  await requireUser()
+  const session = await requireUser()
   const yard = str(fd, 'yard')
   const date = str(fd, 'date')
   const containerNo = str(fd, 'container_no').toUpperCase().replace(/\s/g, '')
-  const customerId = str(fd, 'customer_id')
+  let customerId = str(fd, 'customer_id')
+  const manualName = str(fd, 'customer_name').replace(/\s+/g, ' ').slice(0, 40)
   const setPointRaw = str(fd, 'set_point')
   const entryTime = str(fd, 'entry_time')
+  const isManual = customerId === NEW_CUSTOMER
 
   if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
   if (!/^\*?[A-Z]{4}\d{7}$/.test(containerNo)) return { error: '櫃號要係 4 個英文字母加 7 個數字，例如 MSCU1234565。' }
-  if (!UUID_RE.test(customerId)) return { error: '請揀客戶。' }
+  if (isManual ? !manualName : !UUID_RE.test(customerId)) return { error: isManual ? '請輸入客戶名稱。' : '請揀客戶。' }
   if (!TIME_RE.test(entryTime)) return { error: '請輸入入場時間。' }
   let setPoint: number | null = null
   if (setPointRaw) {
-    setPoint = Number(setPointRaw)
-    if (!Number.isFinite(setPoint) || setPoint < -40 || setPoint > 40) return { error: 'Set Point 要喺 -40 至 40 之間。' }
+  setPoint = Number(setPointRaw)
+  if (!Number.isFinite(setPoint) || setPoint < -40 || setPoint > 40) return { error: 'Set Point 要喺 -40 至 40 之間。' }
+  }
+
+  if (isManual) {
+    if (session.role === 'readonly') return { error: '只讀帳戶唔可以入場。' }
+    const created = await ensureManualCustomer(manualName, session.user.id)
+    if (!created.id) return { error: created.error }
+    customerId = created.id
+    revalidatePath('/settings/customers')
   }
 
   const supabase = await createClient()

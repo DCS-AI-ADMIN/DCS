@@ -17,7 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { checkIn } from '@/app/(app)/[yard]/fridge/actions'
 import { fmtDate, hkNowRounded } from '@/lib/dates'
-import type { ActionResult, CustomerOption } from '@/lib/fridge-types'
+import { NEW_CUSTOMER, type ActionResult, type CustomerOption } from '@/lib/fridge-types'
 
 export function CheckInDialog({
   yard,
@@ -32,6 +32,8 @@ export function CheckInDialog({
   const [formKey, setFormKey] = useState(0)
   const [state, action, pending] = useActionState<ActionResult, FormData>(checkIn, {})
   const handled = useRef<ActionResult | null>(null)
+  const [customerChoice, setCustomerChoice] = useState(customers.length === 0 ? NEW_CUSTOMER : '')
+  const isManual = customerChoice === NEW_CUSTOMER
 
   useEffect(() => {
     if (state === handled.current) return
@@ -39,8 +41,9 @@ export function CheckInDialog({
     if (state.ok) {
       toast.success(state.ok)
       setFormKey((k) => k + 1)
+      setCustomerChoice(customers.length === 0 ? NEW_CUSTOMER : '')
     }
-  }, [state])
+  }, [state, customers.length])
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -54,9 +57,7 @@ export function CheckInDialog({
           <DialogDescription>{fmtDate(date)}・入完可以繼續入下一隻。</DialogDescription>
         </DialogHeader>
 
-        {customers.length === 0 ? (
-          <p className="text-sm leading-relaxed text-muted-foreground">未有客戶，請管理員先喺「客戶管理」新增。</p>
-        ) : (
+        {(
           <form key={formKey} action={action} className="flex flex-col gap-4" noValidate>
             <input type="hidden" name="yard" value={yard} />
             <input type="hidden" name="date" value={date} />
@@ -81,7 +82,8 @@ export function CheckInDialog({
                 id="ci-cust"
                 name="customer_id"
                 required
-                defaultValue=""
+                value={customerChoice}
+                onChange={(e) => setCustomerChoice(e.target.value)}
                 className="h-11 rounded-md border border-input bg-background px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <option value="" disabled>
@@ -92,7 +94,26 @@ export function CheckInDialog({
                     {c.name}
                   </option>
                 ))}
+                <option value={NEW_CUSTOMER}>＋ 手動輸入（非 VIP）</option>
               </select>
+              {isManual && (
+                <>
+                  <Label htmlFor="ci-cust-name" className="sr-only">
+                    客戶名稱
+                  </Label>
+                  <Input
+                    id="ci-cust-name"
+                    name="customer_name"
+                    required
+                    autoFocus
+                    autoComplete="off"
+                    maxLength={40}
+                    placeholder="輸入客戶名稱"
+                    className="h-11 text-base"
+                  />
+                  <p className="text-xs text-muted-foreground">會自動加入客戶清單（非 VIP），管理員之後可以喺「客戶管理」修改。</p>
+                </>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-2">

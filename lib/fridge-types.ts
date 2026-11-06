@@ -46,3 +46,5 @@ export type SheetInfo = {
 }
 
 export type ActionResult = { error?: string; ok?: string }
+
+export const NEW_CUSTOMER = '__new__'
