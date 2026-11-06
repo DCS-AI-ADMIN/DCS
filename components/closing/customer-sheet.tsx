@@ -65,7 +65,8 @@ function Cell({ cell }: { cell: CustomerCell | undefined }) {
       </span>
     )
   }
-  const filled = cell.source === 'set_point' || cell.source === 'previous'
+  const filled = cell.source === 'estimated' || cell.source === 'set_point' || cell.source === 'previous'
+  const note = FILL_NOTES[cell.source]
   return (
     <span
       className={cn(
@@ -74,9 +75,26 @@ function Cell({ cell }: { cell: CustomerCell | undefined }) {
         cell.source === 'actual' && 'font-semibold',
         filled && 'bg-accent text-accent-foreground',
       )}
-      title={cell.source === 'set_point' ? '用 Set Point 補上' : cell.source === 'previous' ? '用上一格補上' : undefined}
+      title={note}
     >
       {cell.display}
+      {filled && <span aria-hidden="true">*</span>}
+      {note && <span className="sr-only">（{note}）</span>}
     </span>
+  )
+}
+
+const FILL_NOTES: Partial<Record<CustomerCell['source'], string>> = {
+  estimated: '系統估算：按當日實際讀數推算',
+  set_point: '系統估算：當日冇實際讀數，用 Set Point',
+  previous: '系統估算：用上一日最後讀數',
+}
+
+export function CustomerSheetLegend() {
+  return (
+    <p className="text-sm text-muted-foreground">
+      <span className="rounded-sm bg-accent px-1.5 font-mono text-accent-foreground">*</span>{' '}
+      = 系統估算數值（冇人手抄溫，按當日前後實際讀數推算；全日冇讀數先用 Set Point）
+    </p>
   )
 }

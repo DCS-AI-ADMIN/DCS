@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ClosingChecklist } from '@/components/closing/closing-checklist'
-import { CustomerSheetTable } from '@/components/closing/customer-sheet'
+import { CustomerSheetLegend, CustomerSheetTable } from '@/components/closing/customer-sheet'
 import { FinalizeButton, ReopenButton } from '@/components/closing/closing-buttons'
 import { DateBar } from '@/components/fridge/date-bar'
 import { canWrite, requireUser } from '@/lib/auth'
@@ -96,7 +96,12 @@ export default async function ClosingPage({
             {data.customers.length === 0 ? (
               <p className="rounded-md border bg-card p-6 text-sm text-muted-foreground">呢日冇在場雪櫃。</p>
             ) : (
-              data.customers.map((c) => <CustomerSheetTable key={c.id} customer={c} slots={data.slots} />)
+              <>
+            <CustomerSheetLegend />
+            {data.customers.map((c) => (
+              <CustomerSheetTable key={c.id} customer={c} slots={data.slots} />
+            ))}
+          </>
             )}
           </section>
         </>

@@ -1,7 +1,7 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 
-export type CellSource = 'actual' | 'set_point' | 'previous' | 'no_source' | 'label' | 'blank'
+export type CellSource = 'actual' | 'estimated' | 'set_point' | 'previous' | 'no_source' | 'label' | 'blank'
 export type CustomerCell = { display: string; source: CellSource }
 
 export type ClosingCheck = {
