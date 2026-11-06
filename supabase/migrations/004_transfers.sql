@@ -23,7 +23,7 @@ create table public.cargo_transfer_pairs (
   laden_container_no  text check (laden_container_no is null or public.is_valid_container_no(laden_container_no)),  -- 原重
   laden_fridge_log_id uuid references public.internal_fridge_logs(id),   -- 揀咗雪櫃表入面嘅櫃先會有
   empty_container_no  text check (empty_container_no is null or public.is_valid_container_no(empty_container_no)),  -- 過吉
-  freeze              freeze_option,
+  freeze_choice       freeze_option,
   set_point           numeric(4,1),                                     -- 可以後補
   empty_fridge_log_id uuid references public.internal_fridge_logs(id),   -- 打凍之後匯入
   custom_fields       jsonb not null default '{}'::jsonb,
