@@ -149,17 +149,6 @@ export function ReadingCard({
           {item.location && (
             <span className="font-mono text-xs font-medium uppercase tracking-wider text-primary">{item.location}</span>
           )}
-          <span className="flex min-w-0 items-center gap-1.5">
-            {item.longRun && <LongRunMark />}
-            <span className="font-mono text-lg font-bold tracking-wide">{item.containerNo}</span>
-          </span>
-          {item.remark && (
-            <span className="flex items-start gap-1 text-sm text-foreground">
-              <FolderPen className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span className="sr-only">備註：</span>
-              <span className="text-pretty">{item.remark}</span>
-            </span>
-          )}
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
             <span className="truncate">{item.customerName}</span>
             {spEditing ? (
@@ -219,6 +208,17 @@ export function ReadingCard({
               )
             )}
           </div>
+          <span className="flex min-w-0 items-center gap-1.5">
+            {item.longRun && <LongRunMark />}
+            <span className="font-mono text-lg font-bold tracking-wide">{item.containerNo}</span>
+          </span>
+          {item.remark && (
+            <span className="flex items-start gap-1 text-sm text-foreground">
+              <FolderPen className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span className="sr-only">備註：</span>
+              <span className="text-pretty">{item.remark}</span>
+            </span>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {actions}
