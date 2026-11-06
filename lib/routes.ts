@@ -99,7 +99,7 @@ export async function loadRoute(
       .select('id, container_no, set_point, custom_fields, customers(name)')
       .eq('yard_code', yard)
       .lte('entry_date', date)
-      .or(`exit_date.is.null,exit_date.gte.${date}`)
+      .or(`exit_date.is.null,exit_date.gt.${date}`)
       .order('container_no'),
     supabase
       .from('daily_sheet_slots')
@@ -172,9 +172,10 @@ export async function loadRoute(
       .select('id, bay_code, row_no, tier, sequence, fridge_log_id')
       .eq('route_map_id', map.id)
       .order('sequence')
-    positions = (data ?? []).map((p) => {
+    positions = (data ?? []).flatMap((p) => {
       const log = liveById.get(p.fridge_log_id)
-      return {
+      if (!log) return []
+      return [{
         id: p.id,
         bay: p.bay_code,
         row: p.row_no,
@@ -186,8 +187,8 @@ export async function loadRoute(
         setPoint: log?.setPoint ?? null,
         reading: log?.reading,
         longRun: log?.longRun ?? false,
-        remark: log?.remark ?? '',
-      }
+        remark: log.remark,
+      }]
     })
   }
 
