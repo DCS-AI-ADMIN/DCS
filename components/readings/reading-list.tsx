@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { ReadingCard } from '@/components/readings/reading-card'
 import type { Reading } from '@/lib/fridge-types'
 
@@ -10,6 +10,7 @@ export type ReadingItem = {
   customerName: string
   setPoint: number | null
   initial?: Reading
+  location?: string
 }
 
 function isDone(r?: Reading) {
@@ -21,11 +22,15 @@ export function ReadingList({
   slot,
   items,
   editable,
+  canEditSetPoint = false,
+  renderActions,
 }: {
   date: string
   slot: string
   items: ReadingItem[]
   editable: boolean
+  canEditSetPoint?: boolean
+  renderActions?: (item: ReadingItem) => ReactNode
 }) {
   const [done, setDone] = useState(() => new Set(items.filter((i) => isDone(i.initial)).map((i) => i.id)))
   const inputs = useRef(new Map<string, HTMLInputElement>())
@@ -77,6 +82,8 @@ export function ReadingList({
               done={done.has(item.id)}
               onDoneChange={markDone}
               onNext={() => focusNext(i)}
+              canEditSetPoint={canEditSetPoint}
+              actions={renderActions?.(item)}
               registerInput={(el) => {
                 if (el) inputs.current.set(item.id, el)
                 else inputs.current.delete(item.id)

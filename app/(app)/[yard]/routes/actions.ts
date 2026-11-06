@@ -79,6 +79,61 @@ export async function removePosition(yard: string, id: string): Promise<ActionRe
   return { ok: '已移走' }
 }
 
+export async function movePosition(input: {
+  yard: string
+  date: string
+  id: string
+  bay: string
+  row: number
+  tier: number
+}): Promise<ActionResult> {
+  await requireUser()
+  const { yard, date, id, bay, row, tier } = input
+  if (!ISO_DATE_RE.test(date) || !UUID_RE.test(id)) return { error: '資料唔齊。' }
+  if (!Number.isInteger(row) || !Number.isInteger(tier) || row < 1 || tier < 1 || tier > 9) {
+    return { error: '位置唔啱。' }
+  }
+  const supabase = await createClient()
+  const { data: old } = await supabase
+    .from('route_positions')
+    .select('fridge_log_id, bay_code, row_no, tier')
+    .eq('id', id)
+    .maybeSingle()
+  if (!old) return { error: '呢個位已經改咗，請重新整理。' }
+  if (old.bay_code === bay && old.row_no === row && old.tier === tier) return { ok: '位置冇變' }
+
+  const { error: removeError } = await supabase.rpc('remove_route_position', { p_id: id })
+  if (removeError) return dbError(removeError)
+
+  const place = (b: string, r: number, t: number) =>
+    supabase.rpc('place_route_position', {
+      p_yard: yard,
+      p_date: date,
+      p_bay: b,
+      p_row: r,
+      p_tier: t,
+      p_log_id: old.fridge_log_id,
+    })
+  const { error } = await place(bay, row, tier)
+  if (error) {
+    // Put the container back where it was so a rejected move never loses it from the route.
+    await place(old.bay_code, old.row_no, old.tier)
+    return dbError(error)
+  }
+  revalidatePath(`/${yard}/routes`)
+  return { ok: `已搬去 ${bay} 第 ${row} 行 ${tier} 樓` }
+}
+
+export async function clearRoute(yard: string, date: string): Promise<ActionResult> {
+  await requireUser()
+  if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('clear_route', { p_yard: yard, p_date: date })
+  if (error) return dbError(error)
+  revalidatePath(`/${yard}/routes`)
+  return { ok: `已清除 ${Number(data ?? 0)} 個位` }
+}
+
 export async function setRouteStatus(yard: string, date: string, status: 'draft' | 'published'): Promise<ActionResult> {
   await requireUser()
   if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }

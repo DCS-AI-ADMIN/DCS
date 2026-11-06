@@ -9,7 +9,7 @@ export const STATUS_LABELS: Record<ReadingStatus, string> = {
   rotating_plug: '輪插',
 }
 
-export const STATUS_ORDER: ReadingStatus[] = ['normal', 'alarm', 'defrost', 'not_visible', 'tripped', 'rotating_plug']
+export const STATUS_ORDER: ReadingStatus[] = ['normal', 'alarm', 'defrost', 'tripped', 'rotating_plug', 'not_visible']
 
 export type Reading = { value: number | null; status: ReadingStatus; confirmed?: boolean }
 

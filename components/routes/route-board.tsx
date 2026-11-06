@@ -1,23 +1,13 @@
 'use client'
 
-import { useState, useTransition } from 'react'
-import { toast } from 'sonner'
-import { X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Label } from '@/components/ui/label'
-import { placeContainer, removePosition } from '@/app/(app)/[yard]/routes/actions'
+import { useState } from 'react'
+import { Plus } from 'lucide-react'
+import { StatusIcon } from '@/components/status-icon'
+import { MoveDialog, type MoveTarget } from '@/components/routes/move-dialog'
+import { TONE_CLASS, cellTone } from '@/components/routes/tone'
+import { STATUS_LABELS } from '@/lib/fridge-types'
 import type { Bay, LiveContainer, RoutePosition } from '@/lib/routes'
 import { cn } from '@/lib/utils'
-
-type Target = { bay: string; row: number; tier: number }
 
 export function RouteBoard({
   yard,
@@ -34,145 +24,162 @@ export function RouteBoard({
   unplaced: LiveContainer[]
   editable: boolean
 }) {
-  const [target, setTarget] = useState<Target | null>(null)
-  const [logId, setLogId] = useState('')
-  const [pending, startTransition] = useTransition()
-
+  const [target, setTarget] = useState<MoveTarget | null>(null)
+  const [placeAt, setPlaceAt] = useState<{ bay: string; row: number; tier: number } | null>(null)
   const byCell = new Map(positions.map((p) => [`${p.bay}|${p.row}|${p.tier}`, p]))
-
-  function openCell(t: Target) {
-    setLogId(unplaced[0]?.id ?? '')
-    setTarget(t)
-  }
-
-  function submit() {
-    if (!target || !logId) return
-    startTransition(async () => {
-      const res = await placeContainer({ yard, date, ...target, logId })
-      if (res.error) toast.error(res.error)
-      else {
-        toast.success(res.ok)
-        setTarget(null)
-      }
-    })
-  }
-
-  function remove(p: RoutePosition) {
-    startTransition(async () => {
-      const res = await removePosition(yard, p.id)
-      if (res.error) toast.error(res.error)
-      else toast.success(`${p.containerNo} ${res.ok}`)
-    })
-  }
 
   return (
     <div className="flex flex-col gap-4">
+      <Legend />
       {bays.map((bay) => {
         const rows = Array.from({ length: bay.rowCount }, (_, i) => bay.rowCount - i)
         const tiers = Array.from({ length: bay.maxTier }, (_, i) => bay.maxTier - i)
+        const count = positions.filter((p) => p.bay === bay.code).length
         return (
-          <section key={bay.code} aria-label={`${bay.code} 底`} className="flex flex-col gap-2 rounded-md border bg-card p-4">
-            <h2 className="font-mono text-sm font-semibold">{bay.code}</h2>
-            <div className="overflow-x-auto">
-              <table className="border-separate border-spacing-1">
-                <thead>
-                  <tr>
-                    <th scope="col" className="w-8" />
-                    {rows.map((r) => (
-                      <th key={r} scope="col" className="text-xs font-normal text-muted-foreground">
-                        {r} 行
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {tiers.map((tier) => (
-                    <tr key={tier}>
-                      <th scope="row" className="pr-1 text-right text-xs font-normal text-muted-foreground">
-                        {tier}樓
-                      </th>
-                      {rows.map((row) => {
-                        const blocked = row === 1 && tier > bay.firstRowMaxTier
-                        const pos = byCell.get(`${bay.code}|${row}|${tier}`)
-                        return (
-                          <td key={row} className="p-0">
-                            {blocked ? (
-                              <div className="h-14 w-28 rounded-sm bg-muted/50" aria-hidden="true" />
-                            ) : pos ? (
-                              <div className="relative flex h-14 w-28 flex-col justify-center rounded-sm border border-primary/40 bg-primary/10 px-2">
-                                <span className="text-xs text-muted-foreground">#{pos.sequence}</span>
-                                <span className="truncate font-mono text-xs font-semibold" title={`${pos.containerNo} ${pos.customer}`}>
-                                  {pos.containerNo}
-                                </span>
-                                {editable && (
-                                  <button
-                                    type="button"
-                                    onClick={() => remove(pos)}
-                                    disabled={pending}
-                                    className="absolute right-0.5 top-0.5 rounded-sm p-1 text-muted-foreground hover:bg-background hover:text-foreground"
-                                    aria-label={`移走 ${pos.containerNo}`}
-                                  >
-                                    <X className="size-3" aria-hidden="true" />
-                                  </button>
-                                )}
-                              </div>
-                            ) : editable && unplaced.length > 0 ? (
-                              <button
-                                type="button"
-                                onClick={() => openCell({ bay: bay.code, row, tier })}
-                                className="h-14 w-28 rounded-sm border border-dashed text-xs text-muted-foreground hover:border-primary hover:text-primary"
-                                aria-label={`${bay.code} 第 ${row} 行 ${tier} 樓擺櫃`}
-                              >
-                                ＋
-                              </button>
-                            ) : (
-                              <div className={cn('h-14 w-28 rounded-sm border border-dashed')} aria-hidden="true" />
-                            )}
-                          </td>
-                        )
-                      })}
-                    </tr>
+          <section key={bay.code} aria-label={`${bay.code} 底`} className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+            <div className="flex items-baseline justify-between">
+              <h2 className="font-mono text-base font-bold tracking-wide">{bay.code}</h2>
+              <span className="text-xs text-muted-foreground">{count} 隻</span>
+            </div>
+            <div className="overflow-x-auto pb-1">
+              <div className="flex w-max gap-2">
+                <div className="flex flex-col gap-1.5 pt-6">
+                  {tiers.map((t) => (
+                    <span key={t} className="flex h-16 items-center pr-1 text-xs text-muted-foreground">
+                      {t}樓
+                    </span>
                   ))}
-                </tbody>
-              </table>
+                </div>
+                {rows.map((row) => (
+                  <div key={row} className="flex flex-col gap-1.5">
+                    <span className="h-5 text-center text-xs font-medium text-muted-foreground">{row} 行</span>
+                    {tiers.map((tier) => {
+                      const blocked = row === 1 && tier > bay.firstRowMaxTier
+                      const pos = byCell.get(`${bay.code}|${row}|${tier}`)
+                      if (blocked) return <div key={tier} className="h-16 w-28 rounded-md" aria-hidden="true" />
+                      if (pos) {
+                        const tone = cellTone(pos.reading)
+                        const status = pos.reading?.status ?? 'normal'
+                        const value = pos.reading?.value
+                        return (
+                          <button
+                            key={tier}
+                            type="button"
+                            disabled={!editable}
+                            onClick={() =>
+                              setTarget({
+                                positionId: pos.id,
+                                logId: pos.logId,
+                                containerNo: pos.containerNo,
+                                bay: pos.bay,
+                                row: pos.row,
+                                tier: pos.tier,
+                              })
+                            }
+                            aria-label={`${pos.containerNo}，${bay.code} 第 ${row} 行 ${tier} 樓${status !== 'normal' ? `，${STATUS_LABELS[status]}` : ''}`}
+                            className={cn(
+                              'relative flex h-16 w-28 flex-col justify-between rounded-md border-2 px-2 py-1 text-left transition-colors enabled:hover:ring-2 enabled:hover:ring-ring',
+                              TONE_CLASS[tone],
+                            )}
+                          >
+                            <span className="flex items-center justify-between text-[11px] text-muted-foreground">
+                              <span className="tabular-nums">#{pos.sequence}</span>
+                              {value != null && <span className="font-mono tabular-nums text-foreground">{value.toFixed(1)}</span>}
+                            </span>
+                            {status !== 'normal' && (
+                              <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                                <StatusIcon status={status} className="size-6 drop-shadow-sm" decorative />
+                              </span>
+                            )}
+                            <span className="truncate font-mono text-xs font-semibold">{pos.containerNo}</span>
+                          </button>
+                        )
+                      }
+                      return editable && unplaced.length > 0 ? (
+                        <button
+                          key={tier}
+                          type="button"
+                          onClick={() => setPlaceAt({ bay: bay.code, row, tier })}
+                          className="flex h-16 w-28 items-center justify-center rounded-md border border-dashed text-muted-foreground hover:border-primary hover:text-primary"
+                          aria-label={`${bay.code} 第 ${row} 行 ${tier} 樓擺櫃`}
+                        >
+                          <Plus className="size-4" aria-hidden="true" />
+                        </button>
+                      ) : (
+                        <div key={tier} className="h-16 w-28 rounded-md border border-dashed" aria-hidden="true" />
+                      )
+                    })}
+                  </div>
+                ))}
+              </div>
             </div>
           </section>
         )
       })}
 
-      <Dialog open={!!target} onOpenChange={(o) => !o && setTarget(null)}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>擺櫃</DialogTitle>
-            <DialogDescription>
-              {target && `${target.bay} 第 ${target.row} 行 ${target.tier} 樓`}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="route-log">櫃號</Label>
-            <select
-              id="route-log"
-              value={logId}
-              onChange={(e) => setLogId(e.target.value)}
-              className="h-11 rounded-md border border-input bg-background px-3 font-mono text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {unplaced.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.containerNo}　{c.customer}
-                </option>
-              ))}
-            </select>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setTarget(null)}>
-              取消
-            </Button>
-            <Button onClick={submit} disabled={pending || !logId}>
-              {pending ? '擺緊…' : '擺位'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <MoveDialog yard={yard} date={date} bays={bays} target={target} onClose={() => setTarget(null)} />
+      <PlaceDialog
+        yard={yard}
+        date={date}
+        bays={bays}
+        at={placeAt}
+        unplaced={unplaced}
+        onClose={() => setPlaceAt(null)}
+      />
     </div>
+  )
+}
+
+function Legend() {
+  return (
+    <ul className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground" aria-label="圖例">
+      <li className="flex items-center gap-1.5">
+        <span className="size-3 rounded-sm border-2 border-primary/50 bg-primary/10" aria-hidden="true" />
+        已抄
+      </li>
+      <li className="flex items-center gap-1.5">
+        <span className="size-3 rounded-sm border-2 bg-card" aria-hidden="true" />
+        未抄
+      </li>
+      {(['alarm', 'defrost', 'tripped', 'rotating_plug', 'not_visible'] as const).map((s) => (
+        <li key={s} className="flex items-center gap-1.5">
+          <StatusIcon status={s} decorative />
+          {STATUS_LABELS[s]}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function PlaceDialog({
+  yard,
+  date,
+  bays,
+  at,
+  unplaced,
+  onClose,
+}: {
+  yard: string
+  date: string
+  bays: Bay[]
+  at: { bay: string; row: number; tier: number } | null
+  unplaced: LiveContainer[]
+  onClose: () => void
+}) {
+  const [logId, setLogId] = useState('')
+  const picked = unplaced.find((u) => u.id === logId) ?? unplaced[0]
+  if (!at) return null
+  return (
+    <MoveDialog
+      yard={yard}
+      date={date}
+      bays={bays}
+      target={picked ? { logId: picked.id, containerNo: picked.containerNo, ...at } : null}
+      onClose={() => {
+        setLogId('')
+        onClose()
+      }}
+      picker={{ options: unplaced, value: picked?.id ?? '', onChange: setLogId }}
+    />
   )
 }

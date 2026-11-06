@@ -1,14 +1,20 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { Check, Loader2 } from 'lucide-react'
-import { saveReading } from '@/app/(app)/[yard]/fridge/actions'
+import { Check, Loader2, Pencil } from 'lucide-react'
+import { saveReading, updateSetPoint } from '@/app/(app)/[yard]/fridge/actions'
 import type { ReadingItem } from '@/components/readings/reading-list'
-import { STATUS_LABELS, STATUS_ORDER, type ReadingStatus } from '@/lib/fridge-types'
+import { FLAG_STATUSES, StatusIcon } from '@/components/status-icon'
+import { STATUS_LABELS, type ReadingStatus } from '@/lib/fridge-types'
 import { cn } from '@/lib/utils'
 
 type SaveState = 'idle' | 'saving' | 'error'
+
+const PICKED_STYLE: Record<string, string> = {
+  alarm: 'border-destructive bg-destructive/10 text-destructive',
+  defrost: 'border-warning bg-warning/15 text-foreground',
+}
 
 export function ReadingCard({
   index,
@@ -20,6 +26,8 @@ export function ReadingCard({
   onDoneChange,
   onNext,
   registerInput,
+  canEditSetPoint = false,
+  actions,
 }: {
   index: number
   item: ReadingItem
@@ -30,10 +38,16 @@ export function ReadingCard({
   onDoneChange: (id: string, done: boolean) => void
   onNext: () => void
   registerInput: (el: HTMLInputElement | null) => void
+  canEditSetPoint?: boolean
+  actions?: ReactNode
 }) {
   const [text, setText] = useState(item.initial?.value != null ? item.initial.value.toFixed(1) : '')
   const [status, setStatus] = useState<ReadingStatus>(item.initial?.status ?? 'normal')
   const [save, setSave] = useState<SaveState>('idle')
+  const [setPoint, setSetPoint] = useState(item.setPoint)
+  const [spEditing, setSpEditing] = useState(false)
+  const [spText, setSpText] = useState('')
+  const [spSaving, setSpSaving] = useState(false)
   const saved = useRef({ text, status })
 
   async function commit(nextText: string, nextStatus: ReadingStatus) {
@@ -81,8 +95,40 @@ export function ReadingCard({
     commit(text, next)
   }
 
+  function startSetPoint() {
+    setSpText(setPoint === null ? '' : setPoint.toFixed(1))
+    setSpEditing(true)
+  }
+
+  async function commitSetPoint() {
+    const trimmed = spText.trim()
+    let value: number | null = null
+    if (trimmed) {
+      value = Number(trimmed)
+      if (!Number.isFinite(value) || value < -40 || value > 40) {
+        toast.error('Set Point 要喺 -40 至 40 之間')
+        return
+      }
+      value = Math.round(value * 10) / 10
+    }
+    if (value === setPoint) {
+      setSpEditing(false)
+      return
+    }
+    setSpSaving(true)
+    const res = await updateSetPoint(item.id, value)
+    setSpSaving(false)
+    if (res.error) {
+      toast.error(`${item.containerNo}：${res.error}`)
+      return
+    }
+    setSetPoint(value)
+    setSpEditing(false)
+    toast.success(`${item.containerNo} Set Point 已改為 ${value === null ? '—' : value.toFixed(1)}`)
+  }
+
   const num = text.trim() && text.trim() !== '-' ? Number(text) : null
-  const drift = item.setPoint !== null && num !== null && Number.isFinite(num) && Math.abs(num - item.setPoint) > 5
+  const drift = setPoint !== null && num !== null && Number.isFinite(num) && Math.abs(num - setPoint) > 5
   const flagged = status !== 'normal'
 
   return (
@@ -91,30 +137,89 @@ export function ReadingCard({
       className={cn(
         'flex flex-col gap-3 rounded-lg border bg-card p-4 transition-colors',
         done && 'border-primary/40',
+        status === 'alarm' && 'border-destructive/60',
+        status === 'defrost' && 'border-warning/60',
         save === 'error' && 'border-destructive',
       )}
     >
       <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-0.5">
+        <div className="flex min-w-0 flex-col gap-1">
+          {item.location && (
+            <span className="font-mono text-xs font-medium uppercase tracking-wider text-primary">{item.location}</span>
+          )}
           <span className="font-mono text-lg font-bold tracking-wide">{item.containerNo}</span>
-          <span className="truncate text-sm text-muted-foreground">
-            {item.customerName}
-            {item.setPoint !== null && (
-              <>
-                ・Set <span className="font-mono tabular-nums">{item.setPoint.toFixed(1)}</span>
-              </>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+            <span className="truncate">{item.customerName}</span>
+            {spEditing ? (
+              <span className="flex items-center gap-1">
+                <label htmlFor={`sp-${item.id}`} className="text-xs">
+                  Set
+                </label>
+                <input
+                  id={`sp-${item.id}`}
+                  autoFocus
+                  value={spText}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  disabled={spSaving}
+                  onChange={(e) => setSpText(e.target.value.replace(/[^\d.\-]/g, ''))}
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      commitSetPoint()
+                    } else if (e.key === 'Escape') setSpEditing(false)
+                  }}
+                  className="h-8 w-20 rounded-md border bg-background px-2 text-center font-mono text-sm tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+                <button
+                  type="button"
+                  onClick={commitSetPoint}
+                  disabled={spSaving}
+                  className="flex h-8 items-center gap-1 rounded-md bg-primary px-2 text-xs font-medium text-primary-foreground disabled:opacity-60"
+                >
+                  {spSaving ? <Loader2 className="size-3 animate-spin" aria-hidden="true" /> : null}
+                  儲存
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSpEditing(false)}
+                  className="h-8 rounded-md px-2 text-xs hover:bg-muted"
+                >
+                  取消
+                </button>
+              </span>
+            ) : canEditSetPoint && editable ? (
+              <button
+                type="button"
+                onClick={startSetPoint}
+                className="flex items-center gap-1 rounded-md border border-dashed px-2 py-0.5 hover:border-primary hover:text-primary"
+                aria-label={`修改 ${item.containerNo} Set Point`}
+              >
+                Set <span className="font-mono tabular-nums">{setPoint === null ? '—' : setPoint.toFixed(1)}</span>
+                <Pencil className="size-3" aria-hidden="true" />
+              </button>
+            ) : (
+              setPoint !== null && (
+                <span>
+                  Set <span className="font-mono tabular-nums">{setPoint.toFixed(1)}</span>
+                </span>
+              )
+            )}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {actions}
+          <span className="flex size-7 items-center justify-center" aria-hidden="true">
+            {save === 'saving' ? (
+              <Loader2 className="size-5 animate-spin text-muted-foreground" />
+            ) : done && save === 'idle' ? (
+              <Check className="size-5 text-primary" />
+            ) : (
+              <span className="font-mono text-xs tabular-nums text-muted-foreground">{index}</span>
             )}
           </span>
         </div>
-        <span className="flex size-7 shrink-0 items-center justify-center" aria-hidden="true">
-          {save === 'saving' ? (
-            <Loader2 className="size-5 animate-spin text-muted-foreground" />
-          ) : done && save === 'idle' ? (
-            <Check className="size-5 text-primary" />
-          ) : (
-            <span className="font-mono text-xs tabular-nums text-muted-foreground">{index}</span>
-          )}
-        </span>
       </div>
 
       <div className="flex items-stretch gap-2">
@@ -129,10 +234,13 @@ export function ReadingCard({
         </button>
         <div
           className={cn(
-            'flex h-14 flex-1 items-center rounded-md border bg-background px-3 focus-within:ring-2 focus-within:ring-ring',
-            flagged && 'border-accent bg-accent/10',
+            'flex h-14 flex-1 items-center gap-2 rounded-md border bg-background px-3 focus-within:ring-2 focus-within:ring-ring',
+            status === 'alarm' && 'border-destructive/60 bg-destructive/5',
+            status === 'defrost' && 'border-warning/60 bg-warning/10',
+            flagged && status !== 'alarm' && status !== 'defrost' && 'bg-muted',
           )}
         >
+          {flagged && <StatusIcon status={status} className="size-5" decorative />}
           <input
             ref={registerInput}
             value={text}
@@ -165,21 +273,29 @@ export function ReadingCard({
       {drift && <p className="text-sm font-medium text-destructive">同 Set Point 差超過 5°C，請再確認。</p>}
 
       {editable && (
-        <div role="group" aria-label={`${item.containerNo} 狀態`} className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-          {STATUS_ORDER.filter((s) => s !== 'normal').map((s) => (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={status === s}
-              onClick={() => pickStatus(s)}
-              className={cn(
-                'h-10 rounded-md border text-sm font-medium transition-colors',
-                status === s ? 'border-accent bg-accent text-accent-foreground' : 'bg-background hover:bg-muted',
-              )}
-            >
-              {STATUS_LABELS[s]}
-            </button>
-          ))}
+        <div role="group" aria-label={`${item.containerNo} 狀態`} className="flex gap-2">
+          {FLAG_STATUSES.map((s) => {
+            const picked = status === s
+            return (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={picked}
+                aria-label={STATUS_LABELS[s]}
+                title={STATUS_LABELS[s]}
+                onClick={() => pickStatus(s)}
+                className={cn(
+                  'flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border px-2 text-sm font-medium transition-all',
+                  picked
+                    ? (PICKED_STYLE[s] ?? 'border-foreground/40 bg-muted text-foreground') + ' flex-1'
+                    : 'flex-1 bg-background hover:bg-muted sm:flex-none sm:px-3',
+                )}
+              >
+                <StatusIcon status={s} className="size-5" decorative />
+                {picked && <span className="truncate">{STATUS_LABELS[s]}</span>}
+              </button>
+            )
+          })}
         </div>
       )}
     </article>

@@ -151,6 +151,18 @@ export async function confirmSlotNormal(yard: string, date: string, slot: string
   return { ok: count > 0 ? `${slot} 已確認 ${count} 隻櫃正常` : `${slot} 冇未抄嘅櫃` }
 }
 
+export async function updateSetPoint(logId: string, setPoint: number | null): Promise<ActionResult> {
+  await requireUser()
+  if (!UUID_RE.test(logId)) return { error: '資料唔齊。' }
+  if (setPoint !== null && (!Number.isFinite(setPoint) || setPoint < -40 || setPoint > 40)) {
+    return { error: 'Set Point 要喺 -40 至 40 之間。' }
+  }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('update_set_point', { p_log_id: logId, p_set_point: setPoint })
+  if (error) return dbError(error)
+  return { ok: 'saved' }
+}
+
 export async function saveRemark(input: { logId: string; date: string; remark: string }): Promise<ActionResult> {
   await requireUser()
   if (!UUID_RE.test(input.logId) || !ISO_DATE_RE.test(input.date)) return { error: '資料唔齊。' }

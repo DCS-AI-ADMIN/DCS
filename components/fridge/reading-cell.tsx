@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { saveReading } from '@/app/(app)/[yard]/fridge/actions'
+import { StatusIcon } from '@/components/status-icon'
 import { STATUS_LABELS, STATUS_ORDER, type Reading, type ReadingStatus } from '@/lib/fridge-types'
 import { cn } from '@/lib/utils'
 
@@ -66,17 +67,26 @@ export function ReadingCell({
   const num = text.trim() ? Number(text) : null
   const drift = setPoint !== null && num !== null && Number.isFinite(num) && Math.abs(num - setPoint) > 5
   const flagged = status !== 'normal'
-  const confirmed = !flagged && !text.trim() && Boolean(initial?.confirmed)
+  const hasValue = Boolean(text.trim())
+  const confirmed = !flagged && !hasValue && Boolean(initial?.confirmed)
 
   return (
     <div
       className={cn(
         'flex h-10 items-stretch overflow-hidden rounded-md border bg-background transition-colors focus-within:ring-2 focus-within:ring-ring',
-        flagged && 'border-accent bg-accent/10',
+        status === 'alarm' && 'border-destructive/60 bg-destructive/10',
+        status === 'defrost' && 'border-warning/60 bg-warning/10',
+        flagged && status !== 'alarm' && status !== 'defrost' && 'bg-muted',
         save === 'error' && 'border-destructive',
         save === 'saving' && 'opacity-70',
       )}
+      title={flagged ? STATUS_LABELS[status] : undefined}
     >
+      {flagged && !hasValue && (
+        <span className="flex items-center pl-1.5">
+          <StatusIcon status={status} decorative />
+        </span>
+      )}
       <input
         value={text}
         disabled={disabled}
@@ -92,12 +102,17 @@ export function ReadingCell({
           }
         }}
         className={cn(
-          'w-full min-w-0 bg-transparent px-2 text-center font-mono text-sm tabular-nums outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed',
+          'w-full min-w-0 bg-transparent px-1.5 text-center font-mono text-sm tabular-nums outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed',
           drift && 'font-semibold text-destructive',
-          flagged && 'placeholder:text-accent-foreground',
+          flagged && 'placeholder:font-sans placeholder:text-xs placeholder:font-medium placeholder:text-foreground',
           confirmed && 'placeholder:text-primary',
         )}
       />
+      {flagged && hasValue && (
+        <span className="flex items-center pr-1">
+          <StatusIcon status={status} />
+        </span>
+      )}
       {!disabled && (
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -114,8 +129,9 @@ export function ReadingCell({
                   setStatus(s)
                   commit(text, s)
                 }}
-                className={cn(s === status && 'font-semibold')}
+                className={cn('gap-2', s === status && 'font-semibold')}
               >
+                {s === 'normal' ? <span className="size-4" aria-hidden="true" /> : <StatusIcon status={s} decorative />}
                 {STATUS_LABELS[s]}
               </DropdownMenuItem>
             ))}
