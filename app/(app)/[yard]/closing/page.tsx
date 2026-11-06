@@ -1,0 +1,122 @@
+import Link from 'next/link'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { ClosingChecklist } from '@/components/closing/closing-checklist'
+import { CustomerSheetTable } from '@/components/closing/customer-sheet'
+import { FinalizeButton, ReopenButton } from '@/components/closing/closing-buttons'
+import { DateBar } from '@/components/fridge/date-bar'
+import { canWrite, requireUser } from '@/lib/auth'
+import { loadClosing } from '@/lib/closing'
+import { ISO_DATE_RE, fmtDate } from '@/lib/dates'
+import { resolveDefaultDate } from '@/lib/fridge'
+import { getYardOrNotFound } from '@/lib/yard'
+
+export const metadata = { title: '埋數｜港龍貨櫃' }
+
+export default async function ClosingPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ yard: string }>
+  searchParams: Promise<{ date?: string }>
+}) {
+  const { role } = await requireUser()
+  const yard = await getYardOrNotFound(params)
+  const { date: rawDate } = await searchParams
+  const date = rawDate && ISO_DATE_RE.test(rawDate) ? rawDate : await resolveDefaultDate(yard.code)
+  const writer = canWrite(role)
+
+  const data = await loadClosing(yard.code, date, writer)
+  const closed = data.sheet?.status === 'closed'
+  const canFinalize = writer && !closed && !!data.check && data.check.blockers.length === 0
+
+  return (
+    <div className="flex flex-col gap-6">
+      <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div className="flex flex-col gap-1">
+          <p className="text-sm text-muted-foreground">{yard.name}</p>
+          <h1 className="flex items-center gap-3 text-2xl font-bold">
+            埋數
+            {closed && <Badge variant="secondary">已埋數</Badge>}
+          </h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <DateBar yard={yard.code} date={date} basePath="closing" />
+          <Button variant="outline" nativeButton={false} render={<Link href={`/${yard.code}/fridge?date=${date}`} />}>
+            返雪櫃表
+          </Button>
+        </div>
+      </header>
+
+      {!data.sheet ? (
+        <p className="rounded-md border bg-card p-6 text-sm text-muted-foreground">
+          {fmtDate(date)} 未開日，冇嘢要埋數。
+        </p>
+      ) : (
+        <>
+          {!closed && writer && (
+            <section aria-labelledby="check-heading" className="flex flex-col gap-4 rounded-md border bg-card p-5">
+              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                <div className="flex flex-col gap-1">
+                  <h2 id="check-heading" className="text-lg font-semibold">
+                    埋數前檢查
+                  </h2>
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    冇抄嘅溫度會用 Set Point 或者上一格補上。確認冇問題就可以埋數，系統會自動開下一日。
+                  </p>
+                </div>
+                <FinalizeButton yard={yard.code} date={date} disabled={!canFinalize} />
+              </div>
+              {data.checkError ? (
+                <p role="alert" className="text-sm text-destructive">
+                  {data.checkError}
+                </p>
+              ) : (
+                data.check && <ClosingChecklist check={data.check} yard={yard.code} date={date} />
+              )}
+            </section>
+          )}
+
+          {closed && (
+            <div className="flex flex-col gap-3 rounded-md border bg-card p-5 md:flex-row md:items-center md:justify-between">
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                呢日已經埋數，雪櫃表同客戶雪櫃表已鎖定。
+              </p>
+              {role === 'admin' && <ReopenButton yard={yard.code} date={date} />}
+            </div>
+          )}
+
+          <section aria-labelledby="customer-heading" className="flex flex-col gap-4">
+            <div className="flex items-baseline justify-between gap-4">
+              <h2 id="customer-heading" className="text-lg font-semibold">
+                客戶雪櫃表
+              </h2>
+              <Legend />
+            </div>
+            {data.customers.length === 0 ? (
+              <p className="rounded-md border bg-card p-6 text-sm text-muted-foreground">呢日冇在場雪櫃。</p>
+            ) : (
+              data.customers.map((c) => <CustomerSheetTable key={c.id} customer={c} slots={data.slots} />)
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  )
+}
+
+function Legend() {
+  return (
+    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-label="圖例">
+      <li className="flex items-center gap-1.5">
+        <span className="font-mono font-semibold text-foreground">-18.0</span>實際
+      </li>
+      <li className="flex items-center gap-1.5">
+        <span className="rounded-sm bg-accent px-1 font-mono text-accent-foreground">-18.0</span>補上
+      </li>
+      <li className="flex items-center gap-1.5">
+        <span className="rounded-sm bg-destructive/15 px-1 font-mono text-destructive">？</span>冇數據
+      </li>
+    </ul>
+  )
+}

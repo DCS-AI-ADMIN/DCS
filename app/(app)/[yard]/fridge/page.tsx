@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Thermometer } from 'lucide-react'
+import { Lock, Thermometer } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { CheckInDialog } from '@/components/fridge/check-in-dialog'
@@ -48,6 +48,12 @@ export default async function FridgePage({
             <Button variant="outline" nativeButton={false} render={<Link href={`/${yard.code}/readings?date=${date}`} />}>
               <Thermometer className="size-4" aria-hidden="true" />
               抄溫模式
+            </Button>
+          )}
+          {data.sheet && (
+            <Button variant="outline" nativeButton={false} render={<Link href={`/${yard.code}/closing?date=${date}`} />}>
+              <Lock className="size-4" aria-hidden="true" />
+              {data.sheet.status === 'closed' ? '客戶雪櫃表' : '埋數'}
             </Button>
           )}
           {editable && <CheckInDialog yard={yard.code} date={date} customers={data.customers} />}
