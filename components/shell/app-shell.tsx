@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Building2, FileText, Fuel, LayoutGrid, Snowflake, Truck, Users } from 'lucide-react'
+import { Building2, FileText, Fuel, LayoutGrid, Route, Snowflake, Truck, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { UserMenu } from '@/components/shell/user-menu'
 import { YardSwitcher } from '@/components/shell/yard-switcher'
@@ -11,6 +11,7 @@ type Role = 'admin' | 'staff' | 'readonly'
 
 const YARD_NAV = [
   { segment: 'fridge', label: '雪櫃表', icon: Snowflake },
+  { segment: 'routes', label: '路線圖', icon: Route },
   { segment: 'transfers', label: '過貨', icon: Truck },
   { segment: 'fuel', label: '油表', icon: Fuel },
   { segment: 'documents', label: '文件', icon: FileText },
@@ -106,7 +107,7 @@ export function AppShell({
         {navYard && (
           <nav
             aria-label="場地功能"
-            className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t bg-card lg:hidden"
+            className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t bg-card lg:hidden"
           >
             {YARD_NAV.map((item) => {
               const active = activeSegment === item.segment
