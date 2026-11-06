@@ -15,7 +15,7 @@ const slotLabel = (s: Slot) => `${s.bay} · ${s.row}行 · ${s.tier}樓`
 
 function buildSlots(bays: Bay[]): Slot[] {
   return bays.flatMap((b) =>
-    Array.from({ length: b.rowCount }, (_, i) => i + 1).flatMap((row) => {
+    Array.from({ length: b.rowCount }, (_, i) => b.rowCount - i).flatMap((row) => {
       const top = row === 1 ? Math.min(b.firstRowMaxTier, b.maxTier) : b.maxTier
       return Array.from({ length: top }, (_, t) => ({
         bay: b.code,

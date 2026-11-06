@@ -68,7 +68,7 @@ export function RouteBoard({
   return (
     <div className="flex flex-col gap-4">
       {bays.map((bay) => {
-        const rows = Array.from({ length: bay.rowCount }, (_, i) => i + 1)
+        const rows = Array.from({ length: bay.rowCount }, (_, i) => bay.rowCount - i)
         const tiers = Array.from({ length: bay.maxTier }, (_, i) => bay.maxTier - i)
         return (
           <section key={bay.code} aria-label={`${bay.code} 底`} className="flex flex-col gap-2 rounded-md border bg-card p-4">
