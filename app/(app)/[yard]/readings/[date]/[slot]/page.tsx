@@ -119,7 +119,7 @@ export default async function ReadingModePage({
 
 function BackLink({ href }: { href: string }) {
   return (
-    <Button variant="ghost" size="sm" className="-ml-2 self-start" render={<Link href={href} />}>
+    <Button variant="ghost" size="sm" className="-ml-2 self-start" nativeButton={false} render={<Link href={href} />}>
       <ArrowLeft className="size-4" aria-hidden="true" />
       返回雪櫃表
     </Button>

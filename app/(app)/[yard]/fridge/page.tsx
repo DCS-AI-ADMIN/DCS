@@ -45,7 +45,7 @@ export default async function FridgePage({
         <div className="flex flex-wrap items-center gap-3">
           <DateBar yard={yard.code} date={date} basePath="fridge" />
           {data.sheet && data.slots.length > 0 && (
-            <Button variant="outline" render={<Link href={`/${yard.code}/readings?date=${date}`} />}>
+            <Button variant="outline" nativeButton={false} render={<Link href={`/${yard.code}/readings?date=${date}`} />}>
               <Thermometer className="size-4" aria-hidden="true" />
               抄溫模式
             </Button>

@@ -56,7 +56,7 @@ export function OpenDayPanel({
       ) : (
         nextOpenable &&
         !canOpen && (
-          <Button variant="outline" render={<Link href={`/${yard}/fridge?date=${nextOpenable}`} />}>
+          <Button variant="outline" nativeButton={false} render={<Link href={`/${yard}/fridge?date=${nextOpenable}`} />}>
             去 {fmtDate(nextOpenable)}
           </Button>
         )

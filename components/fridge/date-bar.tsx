@@ -12,7 +12,7 @@ export function DateBar({ yard, date, basePath }: { yard: string; date: string; 
 
   return (
     <div className="flex items-center gap-2">
-      <Button variant="outline" size="icon" render={<Link href={href(addDays(date, -1))} />} aria-label="上一日">
+      <Button variant="outline" size="icon" nativeButton={false} render={<Link href={href(addDays(date, -1))} />} aria-label="上一日">
         <ChevronLeft className="size-4" aria-hidden="true" />
       </Button>
       <label className="flex items-center gap-2 rounded-md border bg-card px-3 py-1.5">
@@ -27,7 +27,7 @@ export function DateBar({ yard, date, basePath }: { yard: string; date: string; 
           aria-label="選擇日期"
         />
       </label>
-      <Button variant="outline" size="icon" render={<Link href={href(addDays(date, 1))} />} aria-label="下一日">
+      <Button variant="outline" size="icon" nativeButton={false} render={<Link href={href(addDays(date, 1))} />} aria-label="下一日">
         <ChevronRight className="size-4" aria-hidden="true" />
       </Button>
     </div>
