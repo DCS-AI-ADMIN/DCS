@@ -60,7 +60,7 @@ export function ReadingList({
 
   function liftToTop(el: HTMLElement) {
     const card = el.closest<HTMLElement>('[data-reading-card]') ?? el
-    const top = card.getBoundingClientRect().top + window.scrollY - 72
+    const top = card.getBoundingClientRect().top + window.scrollY - 144
     window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
   }
 
