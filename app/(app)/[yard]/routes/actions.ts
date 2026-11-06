@@ -174,6 +174,26 @@ export async function addTempRow(yard: string, bay: string): Promise<ActionResul
   return { ok: `${bay} 已臨時加到第 ${Number(data)} 行` }
 }
 
+export async function removeTempBay(yard: string, bay: string): Promise<ActionResult> {
+  await requireUser()
+  if (!BAY_CODE_RE.test(bay)) return { error: '揀返邊個底。' }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('remove_temp_bay', { p_yard: yard, p_bay: bay })
+  if (error) return dbError(error)
+  revalidatePath(`/${yard}/routes`)
+  return { ok: `已取消 ${bay} 臨時底` }
+}
+
+export async function removeTempRow(yard: string, bay: string): Promise<ActionResult> {
+  await requireUser()
+  if (!BAY_CODE_RE.test(bay)) return { error: '揀返邊個底。' }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('remove_temp_row', { p_yard: yard, p_bay: bay })
+  if (error) return dbError(error)
+  revalidatePath(`/${yard}/routes`)
+  return { ok: `已取消 ${bay} 第 ${Number(data)} 行` }
+}
+
 export async function setRouteStatus(yard: string, date: string, status: 'draft' | 'published'): Promise<ActionResult> {
   await requireUser()
   if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }

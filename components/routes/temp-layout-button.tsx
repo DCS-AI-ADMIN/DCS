@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { Plus } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -15,7 +15,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { addTempBay, addTempRow } from '@/app/(app)/[yard]/routes/actions'
+import { addTempBay, addTempRow, removeTempBay, removeTempRow } from '@/app/(app)/[yard]/routes/actions'
 import type { Bay } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
@@ -52,6 +52,14 @@ export function TempLayoutButton({ yard, bays }: { yard: string; bays: Bay[] }) 
         setOpen(false)
         setCode('')
       }
+    })
+  }
+
+  function cancel(b: Bay) {
+    startTransition(async () => {
+      const res = b.isTemporary ? await removeTempBay(yard, b.code) : await removeTempRow(yard, b.code)
+      if (res.error) toast.error(res.error)
+      else toast.success(res.ok)
     })
   }
 
@@ -160,15 +168,32 @@ export function TempLayoutButton({ yard, bays }: { yard: string; bays: Bay[] }) 
           {temps.length > 0 && (
             <div className="flex flex-col gap-1 rounded-md border bg-muted/50 p-3 text-sm">
               <p className="font-medium">而家嘅臨時位</p>
-              <ul className="flex flex-col gap-0.5 leading-relaxed text-muted-foreground">
+              <ul className="flex flex-col gap-1.5 leading-relaxed text-muted-foreground">
                 {temps.map((b) => (
-                  <li key={b.code}>
-                    {b.isTemporary
-                      ? `${b.code}：臨時底，${b.rowCount} 行`
-                      : `${b.code}：第 ${b.baseRows + 1} 至 ${b.rowCount} 行係臨時`}
+                  <li key={b.code} className="flex items-center justify-between gap-2">
+                    <span>
+                      {b.isTemporary
+                        ? `${b.code}：臨時底，${b.rowCount} 行`
+                        : b.baseRows + 1 === b.rowCount
+                          ? `${b.code}：第 ${b.rowCount} 行係臨時`
+                          : `${b.code}：第 ${b.baseRows + 1} 至 ${b.rowCount} 行係臨時`}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="shrink-0 text-destructive hover:text-destructive"
+                      disabled={pending}
+                      onClick={() => cancel(b)}
+                    >
+                      <X aria-hidden="true" />
+                      {b.isTemporary ? '取消底' : `取消第 ${b.rowCount} 行`}
+                    </Button>
                   </li>
                 ))}
               </ul>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                要先移走嗰個底／嗰行入面嘅櫃先可以取消。
+              </p>
             </div>
           )}
 
