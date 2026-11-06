@@ -94,7 +94,26 @@ export function SlotReminder({
     })
   }
 
-  if (!now || passed.length === 0) {
+  if (!now) return null
+
+  if (date > now.date) {
+    const [, m, d] = date.split('-')
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3 text-sm">
+        <p className="text-muted-foreground">
+          呢張係 <span className="font-mono font-semibold text-foreground">{`${d}/${m}`}</span> 嘅雪櫃表，未到日子。
+          {slots[0] && (
+            <>
+              {' '}到 <span className="font-mono font-semibold text-foreground">{slots[0]}</span> 先會出「全部正常」掣。
+            </>
+          )}
+        </p>
+        <NotifyButton on={notifyOn} onEnable={enableNotify} />
+      </div>
+    )
+  }
+
+  if (passed.length === 0) {
     if (!isToday || !next) return null
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3 text-sm">
