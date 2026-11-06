@@ -12,7 +12,7 @@ create table public.daily_sheets (
   needs_pdf_regen      boolean not null default false,   -- 追溯修改之後設為 true
   morning_signer_id    uuid references public.profiles(user_id),  -- 雪櫃表「早更簽署」
   night_signer_id      uuid references public.profiles(user_id),  -- 雪櫃表「夜更簽署」
-  fuel_signer_id       uuid references public.profiles(user_id),  -- 油表「簽署」（樣本：���／義／健／柯／ETHAN）
+  fuel_signer_id       uuid references public.profiles(user_id),  -- 油表「簽署」（樣本：義／健／柯／ETHAN 等）
   closed_at            timestamptz,
   closed_by            uuid references auth.users(id),
   custom_fields        jsonb not null default '{}'::jsonb,
@@ -62,7 +62,7 @@ create table public.internal_fridge_logs (
   foreign key (yard_code, exit_date)  references public.daily_sheets
 );
 
--- 規格問題 B：停凍預設值 = min(離場時間, 離場當日嘅入場時刻)，而且唔早過入���時間
+-- 規格問題 B：停凍預設值 = min(離場時間, 離場當日嘅入場時刻)，而且唔早過入場時間
 create or replace function public.default_freeze_stop(p_entry_at timestamptz, p_exit_at timestamptz)
 returns timestamptz language sql immutable as $$
   select greatest(
