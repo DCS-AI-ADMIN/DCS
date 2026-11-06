@@ -34,19 +34,29 @@ export function CheckInDialog({
   const handled = useRef<ActionResult | null>(null)
   const [customerChoice, setCustomerChoice] = useState(customers.length === 0 ? NEW_CUSTOMER : '')
   const isManual = customerChoice === NEW_CUSTOMER
+  const [entryTimeDefault, setEntryTimeDefault] = useState(hkNowRounded)
+
+  function handleOpenChange(next: boolean) {
+    if (next) {
+      setEntryTimeDefault(hkNowRounded())
+      setFormKey((k) => k + 1)
+    }
+    setOpen(next)
+  }
 
   useEffect(() => {
     if (state === handled.current) return
     handled.current = state
     if (state.ok) {
       toast.success(state.ok)
+      setEntryTimeDefault(hkNowRounded())
       setFormKey((k) => k + 1)
       setCustomerChoice(customers.length === 0 ? NEW_CUSTOMER : '')
     }
   }, [state, customers.length])
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger render={<Button />}>
         <Plus className="size-4" aria-hidden="true" />
         入場
@@ -138,7 +148,7 @@ export function CheckInDialog({
                   type="time"
                   step={300}
                   required
-                  defaultValue={hkNowRounded()}
+                  defaultValue={entryTimeDefault}
                   className="h-11 text-base tabular-nums"
                 />
               </div>
