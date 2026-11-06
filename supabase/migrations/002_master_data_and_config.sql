@@ -38,7 +38,7 @@ create table public.customers (
   print_customer_sheet boolean not null default false,  -- 需要列印客戶雪櫃表
   po_required          boolean not null default false,   -- true = 客戶雪櫃表多一欄 P.O（例如 領匯(M)）
   po_requirement       text,
-  doc_title            text,                -- 文件 TO: 抬頭，例如「東成 (偉成)」、「亞洲鮮品」；null 就��� name
+  doc_title            text,                -- 文件 TO: 抬頭，例如「東成 (偉成)」、「亞洲鮮品」；null 就用 name
   fax                  text,                -- 樣本：東成 2770 7686
   tel                  text,                -- 樣本：亞洲 27830302 / 90338495 黃
   emails               text[] not null default '{}',
