@@ -3,6 +3,15 @@
 import { useState } from 'react'
 import { FolderPen, Plus } from 'lucide-react'
 import { StatusIcon } from '@/components/status-icon'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { LongRunMark } from '@/components/long-run-mark'
 import { MoveDialog, type MoveTarget } from '@/components/routes/move-dialog'
 import { cellToneClass } from '@/components/routes/tone'
@@ -27,6 +36,7 @@ export function RouteBoard({
 }) {
   const [target, setTarget] = useState<MoveTarget | null>(null)
   const [placeAt, setPlaceAt] = useState<{ bay: string; row: number; tier: number } | null>(null)
+  const [viewing, setViewing] = useState<RoutePosition | null>(null)
   const byCell = new Map(positions.map((p) => [`${p.bay}|${p.row}|${p.tier}`, p]))
 
   return (
@@ -66,17 +76,8 @@ export function RouteBoard({
                           <button
                             key={tier}
                             type="button"
-                            disabled={!editable}
-                            onClick={() =>
-                              setTarget({
-                                positionId: pos.id,
-                                logId: pos.logId,
-                                containerNo: pos.containerNo,
-                                bay: pos.bay,
-                                row: pos.row,
-                                tier: pos.tier,
-                              })
-                            }
+                            disabled={!editable && !pos.remark}
+                            onClick={() => (pos.remark ? setViewing(pos) : setTarget(toMoveTarget(pos)))}
                             aria-label={`${pos.containerNo}，${bay.code} 第 ${row} 行 ${tier} 樓${pos.longRun ? '，長打' : ''}${status !== 'normal' ? `，${STATUS_LABELS[status]}` : ''}${pos.remark ? `，備註：${pos.remark}` : ''}`}
                             className={cn(
                               'relative flex h-20 w-28 flex-col justify-between rounded-md border-2 px-2 py-1 text-left transition-colors enabled:hover:ring-2 enabled:hover:ring-ring',
@@ -129,6 +130,15 @@ export function RouteBoard({
         )
       })}
 
+      <RemarkViewer
+        pos={viewing}
+        editable={editable}
+        onClose={() => setViewing(null)}
+        onMove={(p) => {
+          setViewing(null)
+          setTarget(toMoveTarget(p))
+        }}
+      />
       <MoveDialog yard={yard} date={date} bays={bays} target={target} onClose={() => setTarget(null)} />
       <PlaceDialog
         yard={yard}
@@ -139,6 +149,77 @@ export function RouteBoard({
         onClose={() => setPlaceAt(null)}
       />
     </div>
+  )
+}
+
+function toMoveTarget(pos: RoutePosition): MoveTarget {
+  return {
+    positionId: pos.id,
+    logId: pos.logId,
+    containerNo: pos.containerNo,
+    bay: pos.bay,
+    row: pos.row,
+    tier: pos.tier,
+  }
+}
+
+function RemarkViewer({
+  pos,
+  editable,
+  onClose,
+  onMove,
+}: {
+  pos: RoutePosition | null
+  editable: boolean
+  onClose: () => void
+  onMove: (pos: RoutePosition) => void
+}) {
+  const status = pos?.reading?.status ?? 'normal'
+  return (
+    <Dialog open={pos != null} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="sm:max-w-sm">
+        {pos && (
+          <>
+            <DialogHeader>
+              <DialogTitle className="flex flex-wrap items-center gap-2 font-mono">
+                {pos.longRun && <LongRunMark />}
+                {pos.containerNo}
+              </DialogTitle>
+              <DialogDescription className="flex flex-wrap items-center gap-2">
+                <span>
+                  {pos.bay} 第 {pos.row} 行 {pos.tier} 樓・#{pos.sequence}
+                </span>
+                {status !== 'normal' && (
+                  <span className="flex items-center gap-1 text-foreground">
+                    <StatusIcon status={status} className="size-3.5" decorative />
+                    {STATUS_LABELS[status]}
+                  </span>
+                )}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex flex-col gap-1.5">
+              <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                <FolderPen className="size-3.5" aria-hidden="true" />
+                備註
+              </span>
+              <p className="whitespace-pre-wrap break-words rounded-md bg-muted px-3 py-2 text-sm leading-relaxed">
+                {pos.remark}
+              </p>
+            </div>
+            <DialogFooter>
+              {editable && (
+                <Button type="button" variant="outline" onClick={() => onMove(pos)}>
+                  移位
+                </Button>
+              )}
+              <Button type="button" onClick={onClose}>
+                關閉
+              </Button>
+            </DialogFooter>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }
 
