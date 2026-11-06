@@ -23,26 +23,50 @@ export async function placeContainer(input: {
   row: number
   tier: number
   logId: string
+  replaceId?: string
 }): Promise<ActionResult> {
   await requireUser()
-  const { yard, date, bay, row, tier, logId } = input
+  const { yard, date, bay, row, tier, logId, replaceId } = input
   if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
   if (!UUID_RE.test(logId)) return { error: '請揀一隻櫃。' }
+  if (replaceId && !UUID_RE.test(replaceId)) return { error: '搵唔到呢個位。' }
   if (!Number.isInteger(row) || !Number.isInteger(tier) || row < 1 || tier < 1 || tier > 9) {
     return { error: '位置唔啱。' }
   }
   const supabase = await createClient()
-  const { error } = await supabase.rpc('place_route_position', {
-    p_yard: yard,
-    p_date: date,
-    p_bay: bay,
-    p_row: row,
-    p_tier: tier,
-    p_log_id: logId,
-  })
-  if (error) return dbError(error)
+  const place = (id: string) =>
+    supabase.rpc('place_route_position', {
+      p_yard: yard,
+      p_date: date,
+      p_bay: bay,
+      p_row: row,
+      p_tier: tier,
+      p_log_id: id,
+    })
+
+  let previousLogId: string | null = null
+  if (replaceId) {
+    const { data: old } = await supabase
+      .from('route_positions')
+      .select('fridge_log_id, bay_code, row_no, tier')
+      .eq('id', replaceId)
+      .maybeSingle()
+    if (!old || old.bay_code !== bay || old.row_no !== row || old.tier !== tier) {
+      return { error: '呢個位已經改咗，請重新整理。' }
+    }
+    previousLogId = old.fridge_log_id
+    const { error: removeError } = await supabase.rpc('remove_route_position', { p_id: replaceId })
+    if (removeError) return dbError(removeError)
+  }
+
+  const { error } = await place(logId)
+  if (error) {
+    // Restore the container that was on this line so a failed edit never leaves the slot empty.
+    if (previousLogId) await place(previousLogId)
+    return dbError(error)
+  }
   revalidatePath(`/${yard}/routes`)
-  return { ok: '已擺位' }
+  return { ok: replaceId ? '已修改' : '已擺位' }
 }
 
 export async function removePosition(yard: string, id: string): Promise<ActionResult> {

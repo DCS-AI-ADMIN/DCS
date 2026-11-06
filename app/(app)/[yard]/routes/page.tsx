@@ -2,6 +2,7 @@ import { Badge } from '@/components/ui/badge'
 import { DateBar } from '@/components/fridge/date-bar'
 import { RouteBoard } from '@/components/routes/route-board'
 import { RouteList } from '@/components/routes/route-list'
+import { QuickEntry } from '@/components/routes/quick-entry'
 import { PublishButton } from '@/components/routes/publish-button'
 import { canWrite, requireUser } from '@/lib/auth'
 import { ISO_DATE_RE, fmtDate } from '@/lib/dates'
@@ -60,6 +61,15 @@ export default async function RoutesPage({
               ? ` 仲有 ${data.unplaced.length} 隻在場櫃未擺位。`
               : ' 所有在場櫃已擺位。'}
           </p>
+          {writer && (
+            <QuickEntry
+              yard={yard.code}
+              date={date}
+              bays={data.bays}
+              positions={data.positions}
+              unplaced={data.unplaced}
+            />
+          )}
           <RouteBoard
             yard={yard.code}
             date={date}
