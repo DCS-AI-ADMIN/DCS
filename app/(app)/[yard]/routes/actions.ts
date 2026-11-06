@@ -134,6 +134,46 @@ export async function clearRoute(yard: string, date: string): Promise<ActionResu
   return { ok: `已清除 ${Number(data ?? 0)} 個位` }
 }
 
+const BAY_CODE_RE = /^[A-Z0-9-]{1,6}$/
+
+export async function addTempBay(input: {
+  yard: string
+  code: string
+  rows: number
+  maxTier: number
+  after: string | null
+}): Promise<ActionResult> {
+  await requireUser()
+  const code = input.code.trim().toUpperCase()
+  if (!BAY_CODE_RE.test(code)) return { error: '底號只可以用英文字母、數字，最多 6 個字。' }
+  if (!Number.isInteger(input.rows) || input.rows < 1 || input.rows > 30) return { error: '行數要喺 1 至 30 之間。' }
+  if (!Number.isInteger(input.maxTier) || input.maxTier < 1 || input.maxTier > 9) {
+    return { error: '樓數要喺 1 至 9 之間。' }
+  }
+  if (input.after !== null && !BAY_CODE_RE.test(input.after)) return { error: '揀返插入位置。' }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('add_temp_bay', {
+    p_yard: input.yard,
+    p_code: code,
+    p_rows: input.rows,
+    p_max_tier: input.maxTier,
+    p_after: input.after,
+  })
+  if (error) return dbError(error)
+  revalidatePath(`/${input.yard}/routes`)
+  return { ok: `已臨時加 ${code} 底` }
+}
+
+export async function addTempRow(yard: string, bay: string): Promise<ActionResult> {
+  await requireUser()
+  if (!BAY_CODE_RE.test(bay)) return { error: '揀返邊個底。' }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('add_temp_row', { p_yard: yard, p_bay: bay })
+  if (error) return dbError(error)
+  revalidatePath(`/${yard}/routes`)
+  return { ok: `${bay} 已臨時加到第 ${Number(data)} 行` }
+}
+
 export async function setRouteStatus(yard: string, date: string, status: 'draft' | 'published'): Promise<ActionResult> {
   await requireUser()
   if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }

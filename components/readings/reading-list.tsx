@@ -49,8 +49,17 @@ export function ReadingList({
     const next = items[index + 1]
     if (!next) return
     const el = inputs.current.get(next.id)
-    el?.focus()
-    el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    if (!el) return
+    el.focus({ preventScroll: true })
+    liftToTop(el)
+    // The on-screen keypad can open after focus and push the page; lift again once it settles.
+    window.setTimeout(() => liftToTop(el), 350)
+  }
+
+  function liftToTop(el: HTMLElement) {
+    const card = el.closest<HTMLElement>('[data-reading-card]') ?? el
+    const top = card.getBoundingClientRect().top + window.scrollY - 72
+    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
   }
 
   const remaining = items.length - done.size

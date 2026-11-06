@@ -17,8 +17,8 @@ const ICONS: Record<FlagStatus, LucideIcon> = {
 export const STATUS_TONE: Record<FlagStatus, string> = {
   alarm: 'text-destructive',
   defrost: 'text-warning',
-  tripped: 'text-muted-foreground',
-  rotating_plug: 'text-muted-foreground',
+  tripped: 'text-caution',
+  rotating_plug: 'text-success',
   not_visible: 'text-muted-foreground',
 }
 

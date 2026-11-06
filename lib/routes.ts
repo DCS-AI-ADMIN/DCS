@@ -8,6 +8,9 @@ export type Bay = {
   rowCount: number
   maxTier: number
   firstRowMaxTier: number
+  baseRows: number
+  extraRows: number
+  isTemporary: boolean
 }
 
 export type LiveContainer = {
@@ -77,7 +80,7 @@ export async function loadRoute(
   const [baysRes, liveRes, slotsRes] = await Promise.all([
     supabase
       .from('yard_bays')
-      .select('code, row_count, max_tier, first_row_max_tier')
+      .select('code, row_count, extra_rows, is_temporary, max_tier, first_row_max_tier')
       .eq('yard_code', yard)
       .eq('is_active', true)
       .order('route_order'),
@@ -105,9 +108,12 @@ export async function loadRoute(
 
   const bays: Bay[] = (baysRes.data ?? []).map((b) => ({
     code: b.code,
-    rowCount: b.row_count,
+    rowCount: b.row_count + b.extra_rows,
     maxTier: b.max_tier,
     firstRowMaxTier: b.first_row_max_tier,
+    baseRows: b.row_count,
+    extraRows: b.extra_rows,
+    isTemporary: b.is_temporary,
   }))
 
   const logRows = (liveRes.data ?? []) as unknown as LogRow[]

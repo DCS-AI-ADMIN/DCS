@@ -8,6 +8,7 @@ import { RouteReading } from '@/components/routes/route-reading'
 import { QuickEntry } from '@/components/routes/quick-entry'
 import { PublishButton } from '@/components/routes/publish-button'
 import { ClearRouteButton } from '@/components/routes/clear-route-button'
+import { TempLayoutButton } from '@/components/routes/temp-layout-button'
 import { canWrite, requireUser } from '@/lib/auth'
 import { ISO_DATE_RE, fmtDate } from '@/lib/dates'
 import { resolveDefaultDate } from '@/lib/fridge'
@@ -91,10 +92,13 @@ export default async function RoutesPage({
             })}
           </nav>
 
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            {data.carriedOver > 0 && `已沿用上次路線圖 ${data.carriedOver} 個位（離場及過貨已剔走）。`}
-            {data.unplaced.length > 0 ? `仲有 ${data.unplaced.length} 隻在場櫃未擺位。` : '所有在場櫃已擺位。'}
-          </p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              {data.carriedOver > 0 && `已沿用上次路線圖 ${data.carriedOver} 個位（離場及過貨已剔走）。`}
+              {data.unplaced.length > 0 ? `仲有 ${data.unplaced.length} 隻在場櫃未擺位。` : '所有在場櫃已擺位。'}
+            </p>
+            {writer && <TempLayoutButton yard={yard.code} bays={data.bays} />}
+          </div>
 
           {tab === 'list' && (
             <>

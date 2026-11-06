@@ -133,6 +133,7 @@ export function ReadingCard({
 
   return (
     <article
+      data-reading-card
       aria-label={`${index}. ${item.containerNo}`}
       className={cn(
         'flex flex-col gap-3 rounded-lg border bg-card p-4 transition-colors',
