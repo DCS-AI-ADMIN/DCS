@@ -74,7 +74,7 @@ export function TempLayoutButton({ yard, bays }: { yard: string; bays: Bay[] }) 
           <DialogHeader>
             <DialogTitle>臨時加底／加行</DialogTitle>
             <DialogDescription className="leading-relaxed">
-              臨時位會一直保留，直至嗰個底或者嗰行冇晒櫃，先會自動變返預設。
+              刪除唔再用嘅臨時位：喺下面臨時位清單撳「取消底」或「取消第 N 行」。刪除前要先移走嗰個底／嗰行入面嘅櫃。
             </DialogDescription>
           </DialogHeader>
 
@@ -191,9 +191,6 @@ export function TempLayoutButton({ yard, bays }: { yard: string; bays: Bay[] }) 
                   </li>
                 ))}
               </ul>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                要先移走嗰個底／嗰行入面嘅櫃先可以取消。
-              </p>
             </div>
           )}
 
