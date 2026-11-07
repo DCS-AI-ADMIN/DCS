@@ -83,31 +83,32 @@ export function RouteBoard({
                             onClick={() => (pos.remark ? setViewing(pos) : setTarget(toMoveTarget(pos)))}
                             aria-label={`${pos.containerNo}，${bay.code} 第 ${row} 行 ${tier} 樓${pos.longRun ? '，長打' : ''}${status !== 'normal' ? `，${STATUS_LABELS[status]}` : ''}${pos.remark ? `，備註：${pos.remark}` : ''}`}
                             className={cn(
-                              'relative flex h-16 w-24 flex-col justify-between rounded-md border-2 px-1.5 py-0.5 text-left transition-colors enabled:hover:ring-2 enabled:hover:ring-ring',
+                              'relative flex h-16 w-24 flex-col justify-center gap-1 rounded-md border-2 px-2 py-1 text-left transition-colors enabled:hover:ring-2 enabled:hover:ring-ring',
                               toneClass,
                             )}
                           >
-                            <span className="flex items-center justify-between text-[11px] text-muted-foreground">
-                              <span className="tabular-nums">#{pos.sequence}</span>
-                              {value != null && <span className="font-mono tabular-nums text-foreground">{value.toFixed(1)}</span>}
-                            </span>
-                            <span className="flex flex-col gap-0.5">
-                              <span className="flex h-3.5 min-w-0 items-center gap-1">
+                            <span className="flex h-3.5 min-w-0 items-center justify-between gap-1">
+                              <span className="flex min-w-0 items-center gap-1">
                                 {status !== 'normal' && <StatusIcon status={status} className="size-3.5" decorative />}
                                 {pos.longRun && <LongRunMark compact />}
                               </span>
-                              <span className="whitespace-nowrap font-mono text-[11px] font-semibold leading-4 tracking-tight">
-                                {pos.containerNo}
-                              </span>
-                              {pos.remark ? (
-                                <span className="flex min-w-0 items-center gap-0.5 text-[10px] leading-3 text-foreground">
-                                  <FolderPen className="size-2.5 shrink-0" aria-hidden="true" />
-                                  <span className="truncate">{pos.remark}</span>
+                              {value != null && (
+                                <span className="shrink-0 font-mono text-[11px] tabular-nums text-foreground">
+                                  {value.toFixed(1)}
                                 </span>
-                              ) : (
-                                <span className="h-3" aria-hidden="true" />
                               )}
                             </span>
+                            <span className="whitespace-nowrap font-mono text-[11px] font-semibold leading-4 tracking-tight">
+                              {pos.containerNo}
+                            </span>
+                            {pos.remark ? (
+                              <span className="flex min-w-0 items-center gap-0.5 text-[10px] leading-3 text-foreground">
+                                <FolderPen className="size-2.5 shrink-0" aria-hidden="true" />
+                                <span className="truncate">{pos.remark}</span>
+                              </span>
+                            ) : (
+                              <span className="h-3" aria-hidden="true" />
+                            )}
                           </button>
                         )
                       }
