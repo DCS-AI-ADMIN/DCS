@@ -55,6 +55,34 @@ function validate(slot: ExtractedSlot, bays: Bay[]): string | undefined {
   return undefined
 }
 
+function buildRows(
+  extracted: ExtractedSlot[],
+  positions: RoutePosition[],
+  unplaced: LiveContainer[],
+  bays: Bay[],
+): Row[] {
+  const byNo = new Map(extracted.map((s) => [normalise(s.containerNo), s]))
+  const base: Row[] = [
+    ...positions.map((p) => ({
+      logId: p.logId,
+      containerNo: p.containerNo,
+      positionId: p.id,
+      current: { bay: p.bay, row: p.row, tier: p.tier },
+    })),
+    ...unplaced.map((c) => ({ logId: c.id, containerNo: c.containerNo })),
+  ]
+  return base.map((r) => {
+    const hit = byNo.get(normalise(r.containerNo))
+    if (!hit) return r
+    const bay = bays.find((b) => b.code.toUpperCase() === hit.bay.toUpperCase())
+    return {
+      ...r,
+      proposed: { bay: bay?.code ?? hit.bay, row: hit.row, tier: hit.tier },
+      invalid: validate(hit, bays),
+    }
+  })
+}
+
 export function ScreenshotFill({
   yard,
   date,
@@ -76,36 +104,18 @@ export function ScreenshotFill({
   const [saving, startSave] = useTransition()
   const [dragOver, setDragOver] = useState(false)
 
-  const rows = useMemo<Row[]>(() => {
-    const byNo = new Map((extracted ?? []).map((s) => [normalise(s.containerNo), s]))
-    const base: Row[] = [
-      ...positions.map((p) => ({
-        logId: p.logId,
-        containerNo: p.containerNo,
-        positionId: p.id,
-        current: { bay: p.bay, row: p.row, tier: p.tier },
-      })),
-      ...unplaced.map((c) => ({ logId: c.id, containerNo: c.containerNo })),
-    ]
-    return base.map((r) => {
-      const hit = byNo.get(normalise(r.containerNo))
-      if (!hit) return r
-      const bay = bays.find((b) => b.code.toUpperCase() === hit.bay.toUpperCase())
-      return {
-        ...r,
-        proposed: { bay: bay?.code ?? hit.bay, row: hit.row, tier: hit.tier },
-        invalid: validate(hit, bays),
-      }
-    })
-  }, [extracted, positions, unplaced, bays])
+  const [failures, setFailures] = useState<Map<string, string>>(new Map())
+
+  const rows = useMemo<Row[]>(
+    () => buildRows(extracted ?? [], positions, unplaced, bays),
+    [extracted, positions, unplaced, bays],
+  )
 
   const unknown = useMemo(() => {
     if (!extracted) return []
     const known = new Set(rows.map((r) => normalise(r.containerNo)))
     return extracted.filter((s) => !known.has(normalise(s.containerNo))).map((s) => normalise(s.containerNo))
   }, [extracted, rows])
-
-  const pending = rows.filter((r) => r.proposed && !r.invalid && !sameSlot(r.current, r.proposed))
 
   const loadFile = async (f: File | undefined) => {
     if (!f || !f.type.startsWith('image/')) {
@@ -140,45 +150,52 @@ export function ScreenshotFill({
         toast.error(res.error)
         return
       }
+      setFailures(new Map())
       setExtracted(res.items)
-      toast.success(`辨識到 ${res.items.length} 隻雪櫃`)
+      const pending = buildRows(res.items, positions, unplaced, bays).filter(
+        (r) => r.proposed && !r.invalid && !sameSlot(r.current, r.proposed),
+      )
+      if (pending.length === 0) {
+        toast.info(`辨識到 ${res.items.length} 隻雪櫃，冇位置要更新`)
+        return
+      }
+      startSave(() => apply(pending))
     })
   }
 
-  const apply = () => {
-    startSave(async () => {
-      let queue = pending
-      let done = 0
-      const errors: string[] = []
-      // Swaps fail until the other container has moved out, so retry the leftovers a few rounds.
-      for (let round = 0; round < 3 && queue.length > 0; round++) {
-        const failed: Row[] = []
-        for (const r of queue) {
-          const p = r.proposed!
-          const res = r.positionId
-            ? await movePosition({ yard, date, id: r.positionId, bay: p.bay, row: p.row, tier: p.tier })
-            : await placeContainer({ yard, date, bay: p.bay, row: p.row, tier: p.tier, logId: r.logId })
-          if ('error' in res) {
-            failed.push(r)
-            if (round === 2 || queue.length === 1) errors.push(`${r.containerNo}：${res.error}`)
-          } else done++
+  const apply = async (pending: Row[]) => {
+    let queue = pending
+    let done = 0
+    const lastError = new Map<string, string>()
+    // Swaps fail until the other container has moved out, so retry the leftovers a few rounds.
+    for (let round = 0; round < 3 && queue.length > 0; round++) {
+      const failed: Row[] = []
+      for (const r of queue) {
+        const p = r.proposed!
+        const res = r.positionId
+          ? await movePosition({ yard, date, id: r.positionId, bay: p.bay, row: p.row, tier: p.tier })
+          : await placeContainer({ yard, date, bay: p.bay, row: p.row, tier: p.tier, logId: r.logId })
+        if ('error' in res) {
+          failed.push(r)
+          lastError.set(r.logId, res.error ?? '寫入失敗')
+        } else {
+          done++
+          lastError.delete(r.logId)
         }
-        if (failed.length === queue.length) {
-          errors.push(...failed.map((r) => `${r.containerNo}：寫入失敗`))
-          break
-        }
-        queue = failed
       }
-      if (done > 0) toast.success(`已寫入 ${done} 隻櫃嘅位置`)
-      if (errors.length > 0) toast.error([...new Set(errors)].slice(0, 4).join('\n'))
-      setExtracted(null)
-      router.refresh()
-    })
+      if (failed.length === queue.length) break
+      queue = failed
+    }
+    setFailures(lastError)
+    if (done > 0) toast.success(`已自動寫入 ${done} 隻櫃嘅位置`)
+    if (lastError.size > 0) toast.error(`${lastError.size} 隻櫃寫入失敗，請睇下表`)
+    router.refresh()
   }
 
   const reset = () => {
     setFile(null)
     setExtracted(null)
+    setFailures(new Map())
     if (inputRef.current) inputRef.current.value = ''
   }
 
@@ -240,8 +257,8 @@ export function ScreenshotFill({
         </label>
 
         <Button onClick={extract} disabled={!file || extracting || saving} className="h-auto min-h-11 sm:px-5">
-          {extracting ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Sparkles className="size-4" aria-hidden="true" />}
-          {extracting ? '辨識中…' : 'AI 提取轉化'}
+          {extracting || saving ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Sparkles className="size-4" aria-hidden="true" />}
+          {extracting ? '辨識中…' : saving ? '寫入中…' : 'AI 提取並寫入'}
         </Button>
       </div>
 
@@ -267,12 +284,14 @@ export function ScreenshotFill({
               </thead>
               <tbody className="divide-y">
                 {rows.map((r) => {
-                  const changed = r.proposed && !r.invalid && !sameSlot(r.current, r.proposed)
+                  const error = r.invalid ?? failures.get(r.logId)
+                  const written = r.proposed && !error && sameSlot(r.current, r.proposed)
                   return (
-                    <tr key={r.logId} className={cn(changed && 'bg-primary/5', r.invalid && 'bg-destructive/5')}>
+                    <tr key={r.logId} className={cn(written && 'bg-primary/5', error && 'bg-destructive/5')}>
                       <td className="px-3 py-2 font-mono font-semibold">
                         {r.containerNo}
-                        {r.invalid && <span className="block font-sans text-xs font-normal text-destructive">{r.invalid}</span>}
+                        {error && <span className="block font-sans text-xs font-normal text-destructive">{error}</span>}
+                        {written && <span className="block font-sans text-xs font-normal text-primary">已寫入</span>}
                         {!r.proposed && <span className="block font-sans text-xs font-normal text-muted-foreground">截圖搵唔到</span>}
                       </td>
                       <td className="px-3 py-2 text-xs">
@@ -297,13 +316,9 @@ export function ScreenshotFill({
             </p>
           )}
 
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button variant="outline" onClick={() => setExtracted(null)} disabled={saving}>
-              取消
-            </Button>
-            <Button onClick={apply} disabled={pending.length === 0 || saving}>
-              {saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-              {pending.length === 0 ? '冇位置要更新' : `寫入路線圖（${pending.length}）`}
+          <div className="flex justify-end">
+            <Button variant="outline" onClick={reset} disabled={saving}>
+              關閉
             </Button>
           </div>
         </div>
