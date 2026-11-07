@@ -6,6 +6,8 @@ import { LayoutGrid, MapPin } from 'lucide-react'
 import { ReadingList, type ReadingItem } from '@/components/readings/reading-list'
 import { MoveDialog, type MoveTarget } from '@/components/routes/move-dialog'
 import { LongRunButton, RemarkButton } from '@/components/routes/container-tools'
+import { boardCellAnchor, readingBayAnchor } from '@/components/routes/anchors'
+import { useHashScroll } from '@/components/routes/use-hash-scroll'
 import type { Bay, LiveContainer, RoutePosition, RouteSlot } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
@@ -32,9 +34,12 @@ export function RouteReading({
   const current = slots.find((s) => s.key === slot)
   const canRead = editable && !!current && !current.forced
 
+  useHashScroll()
   const positionByLog = new Map(positions.map((p) => [p.logId, p]))
+  const seenBays = new Set<string>()
   const items: ReadingItem[] = [
     ...positions.map((p) => ({
+      anchorId: seenBays.has(p.bay) ? undefined : (seenBays.add(p.bay), readingBayAnchor(p.bay)),
       id: p.logId,
       containerNo: p.containerNo,
       customerName: p.customer,
@@ -57,9 +62,8 @@ export function RouteReading({
   ]
 
   return (
-    <div className="flex flex-col gap-4 pb-20 lg:pb-16">
-      <div className="flex items-start gap-2">
-      <nav aria-label="抄溫時段" className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1">
+    <div className="flex flex-col gap-4">
+      <nav aria-label="抄溫時段" className="flex min-w-0 gap-2 overflow-x-auto pb-1">
         {slots.map((s) => (
           <Link
             key={s.key}
@@ -75,14 +79,6 @@ export function RouteReading({
           </Link>
         ))}
       </nav>
-      <Link
-        href={`/${yard}/routes?date=${date}&tab=board`}
-        className="fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 flex h-12 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-lg ring-1 ring-primary/20 transition-transform hover:bg-primary/90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 lg:right-8 lg:bottom-8"
-      >
-        <LayoutGrid className="size-4" aria-hidden="true" />
-        視覺圖
-      </Link>
-      </div>
 
       {!slot ? (
         <p className="rounded-md border bg-card p-6 text-sm text-muted-foreground">呢日未有抄溫時段。</p>
@@ -118,6 +114,16 @@ export function RouteReading({
                     >
                       <MapPin className="size-4" aria-hidden="true" />
                     </button>
+                    {p && (
+                      <Link
+                        href={`/${yard}/routes?date=${date}&tab=board${slot ? `&slot=${slot}` : ''}#${boardCellAnchor(p.logId)}`}
+                        className="flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-primary"
+                        aria-label={`喺視覺圖睇 ${item.containerNo}`}
+                        title="視覺圖"
+                      >
+                        <LayoutGrid className="size-4" aria-hidden="true" />
+                      </Link>
+                    )}
                     </div>
                   )
                 }

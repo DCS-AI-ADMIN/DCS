@@ -11,6 +11,7 @@ export type ReadingItem = {
   setPoint: number | null
   initial?: Reading
   location?: string
+  anchorId?: string
   longRun?: boolean
   remark?: string
 }

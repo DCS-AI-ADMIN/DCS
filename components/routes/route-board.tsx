@@ -1,7 +1,10 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { FolderPen, Plus, Thermometer } from 'lucide-react'
+import { boardCellAnchor, readingBayAnchor } from '@/components/routes/anchors'
+import { useHashScroll } from '@/components/routes/use-hash-scroll'
 import { BackfillDialog } from '@/components/routes/backfill-dialog'
 import { StatusIcon } from '@/components/status-icon'
 import { Button } from '@/components/ui/button'
@@ -43,6 +46,7 @@ export function RouteBoard({
   const [backfill, setBackfill] = useState<RoutePosition | null>(null)
   const [placeAt, setPlaceAt] = useState<{ bay: string; row: number; tier: number } | null>(null)
   const [viewing, setViewing] = useState<RoutePosition | null>(null)
+  useHashScroll(CELL_SCROLL)
   const byCell = new Map(positions.map((p) => [`${p.bay}|${p.row}|${p.tier}`, p]))
 
   return (
@@ -56,7 +60,19 @@ export function RouteBoard({
           <section key={bay.code} aria-label={`${bay.code} 底`} className="flex flex-col gap-3 rounded-lg border bg-card p-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <h2 className="font-mono text-base font-bold tracking-wide">{bay.code}</h2>
+                <h2 className="font-mono text-base font-bold tracking-wide">
+                  {count > 0 ? (
+                    <Link
+                      href={`/${yard}/routes?date=${date}&tab=reading${slot ? `&slot=${slot}` : ''}#${readingBayAnchor(bay.code)}`}
+                      className="rounded-sm underline decoration-dotted underline-offset-4 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      aria-label={`去抄溫度 ${bay.code} 底`}
+                    >
+                      {bay.code}
+                    </Link>
+                  ) : (
+                    bay.code
+                  )}
+                </h2>
                 <BayStatusCounts positions={positions.filter((p) => p.bay === bay.code)} />
               </div>
               <span className="shrink-0 text-xs text-muted-foreground">{count} 隻</span>
@@ -84,12 +100,13 @@ export function RouteBoard({
                         return (
                           <button
                             key={tier}
+                            id={boardCellAnchor(pos.logId)}
                             type="button"
                             disabled={!editable && !pos.remark}
                             onClick={() => setViewing(pos)}
                             aria-label={`${pos.containerNo}，${bay.code} 第 ${row} 行 ${tier} 樓${pos.longRun ? '，長打' : ''}${status !== 'normal' ? `，${STATUS_LABELS[status]}` : ''}${pos.remark ? `，備註：${pos.remark}` : ''}`}
                             className={cn(
-                              'relative flex h-16 w-24 flex-col justify-center gap-1 rounded-md border-2 px-2 py-1 text-left transition-colors enabled:hover:ring-2 enabled:hover:ring-ring',
+                              'relative flex h-16 w-24 flex-col justify-center gap-1 rounded-md border-2 px-2 py-1 text-left transition-colors enabled:hover:ring-2 enabled:hover:ring-ring target:ring-4 target:ring-primary',
                               toneClass,
                             )}
                           >
@@ -166,6 +183,8 @@ export function RouteBoard({
     </div>
   )
 }
+
+const CELL_SCROLL: ScrollIntoViewOptions = { block: 'center', inline: 'center' }
 
 function toMoveTarget(pos: RoutePosition): MoveTarget {
   return {
