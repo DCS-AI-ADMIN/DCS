@@ -23,6 +23,7 @@ export type FridgeRow = {
   set_point: number | null
   entry_date: string
   entry_at: string
+  entry_label: string | null
   exit_date: string | null
   exit_at: string | null
   exit_label: string | null

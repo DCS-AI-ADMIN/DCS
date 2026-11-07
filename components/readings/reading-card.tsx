@@ -262,7 +262,7 @@ export function ReadingCard({
             autoComplete="off"
             aria-label={`${item.containerNo} 溫度`}
             aria-invalid={save === 'error' || undefined}
-            placeholder={flagged ? STATUS_LABELS[status] : '溫度'}
+            placeholder={flagged ? STATUS_LABELS[status] : undefined}
             onChange={(e) => setText(e.target.value.replace(/[^\d.\-]/g, ''))}
             onBlur={() => commit(text, status)}
             onKeyDown={async (e) => {

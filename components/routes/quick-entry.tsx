@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState, useTransition } from 'react'
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ChevronDown, ChevronUp, Delete, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -46,6 +46,15 @@ export function QuickEntry({
   const [query, setQuery] = useState('')
   const [pending, startTransition] = useTransition()
   const listRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const refocus = useRef(false)
+
+  useEffect(() => {
+    if (!pending && refocus.current) {
+      refocus.current = false
+      inputRef.current?.focus()
+    }
+  }, [pending])
 
   const slot = slots[Math.min(active, slots.length - 1)]
   const current = slot ? byCell.get(slot.key) : undefined
@@ -73,6 +82,7 @@ export function QuickEntry({
     if (!slot) return
     const target = slot
     const index = active
+    refocus.current = true
     startTransition(async () => {
       const res = await placeContainer({
         yard,
@@ -147,6 +157,7 @@ export function QuickEntry({
         </label>
         <input
           id="quick-query"
+          ref={inputRef}
           inputMode="numeric"
           autoComplete="off"
           value={query}

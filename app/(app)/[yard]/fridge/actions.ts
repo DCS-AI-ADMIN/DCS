@@ -77,10 +77,16 @@ export async function checkIn(_prev: ActionResult, fd: FormData): Promise<Action
   let customerId = str(fd, 'customer_id')
   const manualName = str(fd, 'customer_name').replace(/\s+/g, ' ').slice(0, 40)
   const setPointRaw = str(fd, 'set_point')
-  const entryTime = str(fd, 'entry_time')
+  const isTransfer = str(fd, 'entry_label') === '過貨'
+  const entryTime = isTransfer ? '00:00' : str(fd, 'entry_time')
+  const entryDate = str(fd, 'entry_date') || date
   const isManual = customerId === NEW_CUSTOMER
 
-  if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
+  if (!ISO_DATE_RE.test(date) || !ISO_DATE_RE.test(entryDate)) return { error: '日期格式唔啱。' }
+  {
+    const diffDays = (Date.parse(date) - Date.parse(entryDate)) / 86_400_000
+    if (diffDays < 0 || diffDays > 7) return { error: '入場日期只可以揀過去 7 日內。' }
+  }
   if (!/^\*?[A-Z]{4}\d{7}$/.test(containerNo)) return { error: '櫃號要係 4 個英文字母加 7 個數字，例如 MSCU1234565。' }
   if (isManual ? !manualName : !UUID_RE.test(customerId)) return { error: isManual ? '請輸入客戶名稱。' : '請揀客戶。' }
   if (!TIME_RE.test(entryTime)) return { error: '請輸入入場時間。' }
@@ -106,6 +112,8 @@ export async function checkIn(_prev: ActionResult, fd: FormData): Promise<Action
     p_customer_id: customerId,
     p_set_point: setPoint,
     p_entry_time: entryTime,
+    p_entry_date: entryDate,
+    p_entry_label: isTransfer ? '過貨' : null,
   })
   if (error) return dbError(error)
   refresh(yard)

@@ -20,7 +20,7 @@ export function FridgeSheet({
   slots: SheetSlot[]
   editable: boolean
 }) {
-  const gridCols = `2rem 9.5rem minmax(6rem,1fr) 3.5rem 4.5rem repeat(${slots.length}, 4.75rem) minmax(7rem,1fr) 2.5rem`
+  const gridCols = `2rem 2.25rem 11rem minmax(7.5rem,1fr) 4rem 5.5rem repeat(${slots.length}, 6.25rem) minmax(7rem,1fr)`
   const firstNew = rows.findIndex((r) => r.isNewToday)
 
   if (rows.length === 0) {
@@ -40,21 +40,23 @@ export function FridgeSheet({
           style={{ gridTemplateColumns: gridCols }}
         >
           <span role="columnheader">#</span>
+          <span role="columnheader">
+            <span className="sr-only">操作</span>
+          </span>
           <span role="columnheader">櫃號</span>
           <span role="columnheader">客戶</span>
           <span role="columnheader" className="text-right">
             Set
           </span>
-          <span role="columnheader">入場</span>
+          <span role="columnheader" className="pl-4">
+            入場
+          </span>
           {slots.map((s) => (
             <span role="columnheader" key={s.slot_time} className="text-center font-mono">
               {s.forced_label ?? s.label}
             </span>
           ))}
           <span role="columnheader">備註</span>
-          <span role="columnheader">
-            <span className="sr-only">操作</span>
-          </span>
         </div>
 
         {rows.map((row, i) => {
@@ -75,19 +77,22 @@ export function FridgeSheet({
                 )}
                 style={{ gridTemplateColumns: gridCols }}
               >
-                <div className="flex items-start justify-between gap-3 md:contents">
+                <div className="flex items-start gap-2 md:contents">
                   <span role="cell" className="hidden font-mono text-xs tabular-nums text-muted-foreground md:block">
                     {i + 1}
                   </span>
+                  <div role="cell" className="shrink-0">
+                    {rowEditable && <RowActions yard={yard} date={date} row={row} />}
+                  </div>
                   <div role="cell" className="flex min-w-0 flex-col gap-0.5">
                     <span className="flex min-w-0 items-center gap-1.5">
                       {row.long_run && <LongRunMark />}
-                      <span className={cn('font-mono text-base font-semibold tracking-wide md:text-sm', exited && 'line-through decoration-1')}>
+                      <span className={cn('font-mono text-lg font-semibold tracking-wide md:text-base', exited && 'line-through decoration-1')}>
                         {row.container_no}
                       </span>
                     </span>
-                    <span className="text-sm text-muted-foreground md:hidden">
-                      {row.customer_name}・入場 {fmtDate(row.entry_date).slice(0, 5)} {fmtTime(row.entry_at)}
+                    <span className="text-base text-muted-foreground md:hidden">
+                      {row.customer_name}・入場 {fmtDate(row.entry_date).slice(0, 5)} {row.entry_label ?? fmtTime(row.entry_at)}
                       {row.set_point !== null && `・Set ${row.set_point.toFixed(1)}`}
                     </span>
                     {(exited || row.freeze_start_label) && (
@@ -102,21 +107,16 @@ export function FridgeSheet({
                       </span>
                     )}
                   </div>
-                  <span role="cell" className="hidden truncate text-sm md:block">
+                  <span role="cell" className="hidden truncate text-base font-medium md:block">
                     {row.customer_name}
                   </span>
                   <span role="cell" className="hidden text-right font-mono text-sm tabular-nums md:block">
                     {row.set_point !== null ? row.set_point.toFixed(1) : '—'}
                   </span>
-                  <span role="cell" className="hidden font-mono text-xs leading-tight tabular-nums md:block">
+                  <span role="cell" className="hidden pl-4 font-mono text-xs leading-tight tabular-nums md:block">
                     {!row.isNewToday && <span className="block text-muted-foreground">{fmtDate(row.entry_date).slice(0, 5)}</span>}
-                    {fmtTime(row.entry_at)}
+                    {row.entry_label ? <span className="font-sans font-semibold">{row.entry_label}</span> : fmtTime(row.entry_at)}
                   </span>
-                  {rowEditable && (
-                    <div className="md:hidden">
-                      <RowActions yard={yard} date={date} row={row} />
-                    </div>
-                  )}
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 md:contents">
@@ -138,10 +138,6 @@ export function FridgeSheet({
 
                 <div role="cell">
                   <RemarkCell logId={row.id} date={date} initial={row.remark} disabled={!rowEditable} />
-                </div>
-
-                <div role="cell" className="hidden md:block">
-                  {rowEditable && <RowActions yard={yard} date={date} row={row} />}
                 </div>
               </div>
             </div>

@@ -48,26 +48,29 @@ export function RouteBoard({
         const count = positions.filter((p) => p.bay === bay.code).length
         return (
           <section key={bay.code} aria-label={`${bay.code} 底`} className="flex flex-col gap-3 rounded-lg border bg-card p-4">
-            <div className="flex items-baseline justify-between">
-              <h2 className="font-mono text-base font-bold tracking-wide">{bay.code}</h2>
-              <span className="text-xs text-muted-foreground">{count} 隻</span>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <h2 className="font-mono text-base font-bold tracking-wide">{bay.code}</h2>
+                <BayStatusCounts positions={positions.filter((p) => p.bay === bay.code)} />
+              </div>
+              <span className="shrink-0 text-xs text-muted-foreground">{count} 隻</span>
             </div>
             <div className="overflow-x-auto pb-1">
               <div className="flex w-max gap-2">
-                <div className="flex flex-col gap-1.5 pt-6">
+                <div className="flex flex-col gap-1 pt-5">
                   {tiers.map((t) => (
-                    <span key={t} className="flex h-20 items-center pr-1 text-xs text-muted-foreground">
+                    <span key={t} className="flex h-16 items-center pr-1 text-xs text-muted-foreground">
                       {t}樓
                     </span>
                   ))}
                 </div>
                 {rows.map((row) => (
-                  <div key={row} className="flex flex-col gap-1.5">
+                  <div key={row} className="flex flex-col gap-1">
                     <span className="h-5 text-center text-xs font-medium text-muted-foreground">{row} 行</span>
                     {tiers.map((tier) => {
                       const blocked = row === 1 && tier > bay.firstRowMaxTier
                       const pos = byCell.get(`${bay.code}|${row}|${tier}`)
-                      if (blocked) return <div key={tier} className="h-20 w-28 rounded-md" aria-hidden="true" />
+                      if (blocked) return <div key={tier} className="h-16 w-24 rounded-md" aria-hidden="true" />
                       if (pos) {
                         const toneClass = cellToneClass(pos.reading, pos.longRun)
                         const status = pos.reading?.status ?? 'normal'
@@ -80,7 +83,7 @@ export function RouteBoard({
                             onClick={() => (pos.remark ? setViewing(pos) : setTarget(toMoveTarget(pos)))}
                             aria-label={`${pos.containerNo}，${bay.code} 第 ${row} 行 ${tier} 樓${pos.longRun ? '，長打' : ''}${status !== 'normal' ? `，${STATUS_LABELS[status]}` : ''}${pos.remark ? `，備註：${pos.remark}` : ''}`}
                             className={cn(
-                              'relative flex h-20 w-28 flex-col justify-between rounded-md border-2 px-2 py-1 text-left transition-colors enabled:hover:ring-2 enabled:hover:ring-ring',
+                              'relative flex h-16 w-24 flex-col justify-between rounded-md border-2 px-1.5 py-0.5 text-left transition-colors enabled:hover:ring-2 enabled:hover:ring-ring',
                               toneClass,
                             )}
                           >
@@ -93,7 +96,7 @@ export function RouteBoard({
                                 {status !== 'normal' && <StatusIcon status={status} className="size-3.5" decorative />}
                                 {pos.longRun && <LongRunMark compact />}
                               </span>
-                              <span className="whitespace-nowrap font-mono text-xs font-semibold tracking-tight">
+                              <span className="whitespace-nowrap font-mono text-[11px] font-semibold leading-4 tracking-tight">
                                 {pos.containerNo}
                               </span>
                               {pos.remark ? (
@@ -113,13 +116,13 @@ export function RouteBoard({
                           key={tier}
                           type="button"
                           onClick={() => setPlaceAt({ bay: bay.code, row, tier })}
-                          className="flex h-20 w-28 items-center justify-center rounded-md border border-dashed text-muted-foreground hover:border-primary hover:text-primary"
+                          className="flex h-16 w-24 items-center justify-center rounded-md border border-dashed text-muted-foreground hover:border-primary hover:text-primary"
                           aria-label={`${bay.code} 第 ${row} 行 ${tier} 樓擺櫃`}
                         >
                           <Plus className="size-4" aria-hidden="true" />
                         </button>
                       ) : (
-                        <div key={tier} className="h-20 w-28 rounded-md border border-dashed" aria-hidden="true" />
+                        <div key={tier} className="h-16 w-24 rounded-md border border-dashed" aria-hidden="true" />
                       )
                     })}
                   </div>
@@ -223,24 +226,52 @@ function RemarkViewer({
   )
 }
 
-function Legend() {
+const FLAG_STATUSES = ['alarm', 'defrost', 'tripped', 'rotating_plug', 'not_visible'] as const
+
+function BayStatusCounts({ positions }: { positions: RoutePosition[] }) {
+  const counts = FLAG_STATUSES.map((s) => ({
+    status: s,
+    n: positions.filter((p) => p.reading?.status === s).length,
+  })).filter((c) => c.n > 0)
+  if (counts.length === 0) return null
   return (
-    <ul className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground" aria-label="圖例">
-      <li className="flex items-center gap-1.5">
-        <span className="size-3 rounded-sm border-2 border-primary/50 bg-primary/10" aria-hidden="true" />
-        已抄
-      </li>
-      <li className="flex items-center gap-1.5">
-        <span className="size-3 rounded-sm border-2 bg-card" aria-hidden="true" />
-        未抄
-      </li>
-      {(['alarm', 'defrost', 'tripped', 'rotating_plug', 'not_visible'] as const).map((s) => (
-        <li key={s} className="flex items-center gap-1.5">
-          <StatusIcon status={s} decorative />
-          {STATUS_LABELS[s]}
+    <ul className="flex flex-wrap items-center gap-2" aria-label="狀態數量">
+      {counts.map(({ status, n }) => (
+        <li
+          key={status}
+          className="flex items-center gap-1 rounded-full border bg-background px-1.5 py-0.5 text-xs"
+          aria-label={`${STATUS_LABELS[status]} ${n} 隻`}
+        >
+          <StatusIcon status={status} className="size-3.5" decorative />
+          <span className="font-mono tabular-nums">{n}</span>
         </li>
       ))}
     </ul>
+  )
+}
+
+function Legend() {
+  return (
+    <div className="flex flex-col gap-2 text-xs text-muted-foreground" aria-label="圖例" role="group">
+      <ul className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <li className="flex items-center gap-1.5">
+          <span className="size-3 rounded-sm border-2 border-primary/50 bg-primary/10" aria-hidden="true" />
+          已抄
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span className="size-3 rounded-sm border-2 bg-card" aria-hidden="true" />
+          未抄
+        </li>
+      </ul>
+      <ul className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {FLAG_STATUSES.map((s) => (
+          <li key={s} className="flex items-center gap-1.5">
+            <StatusIcon status={s} decorative />
+            {STATUS_LABELS[s]}
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 

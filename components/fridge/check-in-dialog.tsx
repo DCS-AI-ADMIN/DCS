@@ -19,6 +19,12 @@ import { checkIn } from '@/app/(app)/[yard]/fridge/actions'
 import { fmtDate, hkNowRounded } from '@/lib/dates'
 import { NEW_CUSTOMER, type ActionResult, type CustomerOption } from '@/lib/fridge-types'
 
+function shiftIsoDate(iso: string, days: number) {
+  const d = new Date(`${iso}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
 export function CheckInDialog({
   yard,
   date,
@@ -34,11 +40,28 @@ export function CheckInDialog({
   const handled = useRef<ActionResult | null>(null)
   const [customerChoice, setCustomerChoice] = useState(customers.length === 0 ? NEW_CUSTOMER : '')
   const isManual = customerChoice === NEW_CUSTOMER
-  const [entryTimeDefault, setEntryTimeDefault] = useState(hkNowRounded)
+  const [containerNo, setContainerNo] = useState('')
+  const [customerName, setCustomerName] = useState('')
+  const [setPoint, setSetPoint] = useState('')
+  const [entryTime, setEntryTime] = useState(hkNowRounded)
+  const [entryDate, setEntryDate] = useState(date)
+  const [isTransfer, setIsTransfer] = useState(false)
+  const noRef = useRef<HTMLInputElement>(null)
+  const minEntryDate = shiftIsoDate(date, -7)
+
+  function resetFields() {
+    setContainerNo('')
+    setCustomerName('')
+    setSetPoint('')
+    setEntryTime(hkNowRounded())
+    setEntryDate(date)
+    setIsTransfer(false)
+    setCustomerChoice(customers.length === 0 ? NEW_CUSTOMER : '')
+  }
 
   function handleOpenChange(next: boolean) {
     if (next) {
-      setEntryTimeDefault(hkNowRounded())
+      resetFields()
       setFormKey((k) => k + 1)
     }
     setOpen(next)
@@ -49,11 +72,14 @@ export function CheckInDialog({
     handled.current = state
     if (state.ok) {
       toast.success(state.ok)
-      setEntryTimeDefault(hkNowRounded())
+      resetFields()
       setFormKey((k) => k + 1)
-      setCustomerChoice(customers.length === 0 ? NEW_CUSTOMER : '')
+    } else if (state.error) {
+      noRef.current?.focus()
+      noRef.current?.select()
     }
-  }, [state, customers.length])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state])
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -75,7 +101,11 @@ export function CheckInDialog({
               <Label htmlFor="ci-no">櫃號</Label>
               <Input
                 id="ci-no"
+                ref={noRef}
                 name="container_no"
+                value={containerNo}
+                onChange={(e) => setContainerNo(e.target.value.toUpperCase())}
+                aria-invalid={Boolean(state.error) || undefined}
                 required
                 autoFocus
                 autoComplete="off"
@@ -114,6 +144,8 @@ export function CheckInDialog({
                   <Input
                     id="ci-cust-name"
                     name="customer_name"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
                     required
                     autoFocus
                     autoComplete="off"
@@ -137,21 +169,57 @@ export function CheckInDialog({
                   max={40}
                   inputMode="decimal"
                   placeholder="-18"
+                  value={setPoint}
+                  onChange={(e) => setSetPoint(e.target.value)}
                   className="h-11 text-base tabular-nums"
                 />
               </div>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="ci-time">入場時間</Label>
+                <Label htmlFor="ci-date">入場日期</Label>
                 <Input
-                  id="ci-time"
-                  name="entry_time"
-                  type="time"
-                  step={300}
+                  id="ci-date"
+                  name="entry_date"
+                  type="date"
                   required
-                  defaultValue={entryTimeDefault}
+                  min={minEntryDate}
+                  max={date}
+                  value={entryDate}
+                  onChange={(e) => setEntryDate(e.target.value)}
                   className="h-11 text-base tabular-nums"
                 />
               </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor={isTransfer ? undefined : 'ci-time'}>入場時間</Label>
+              <div className="flex items-center gap-2">
+                {isTransfer ? (
+                  <span className="flex h-11 flex-1 items-center rounded-md border border-input bg-muted px-3 text-base font-semibold">
+                    過貨
+                  </span>
+                ) : (
+                  <Input
+                    id="ci-time"
+                    name="entry_time"
+                    type="time"
+                    step={300}
+                    required
+                    value={entryTime}
+                    onChange={(e) => setEntryTime(e.target.value)}
+                    className="h-11 flex-1 text-base tabular-nums"
+                  />
+                )}
+                <Button
+                  type="button"
+                  variant={isTransfer ? 'default' : 'outline'}
+                  aria-pressed={isTransfer}
+                  onClick={() => setIsTransfer((v) => !v)}
+                  className="h-11 px-4"
+                >
+                  過貨
+                </Button>
+              </div>
+              {isTransfer && <input type="hidden" name="entry_label" value="過貨" />}
+              <p className="text-xs text-muted-foreground">入場日期可以改返過去 7 日內，儲存後會同步更新嗰幾日嘅雪櫃表。</p>
             </div>
             {state.error && (
               <p role="alert" className="text-sm text-destructive">

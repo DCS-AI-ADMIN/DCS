@@ -60,15 +60,25 @@ export function ReadingList({
 
   function liftToTop(el: HTMLElement) {
     const card = el.closest<HTMLElement>('[data-reading-card]') ?? el
-    const top = card.getBoundingClientRect().top + window.scrollY - 144
+    const top = card.getBoundingClientRect().top + window.scrollY - stickyOffset() - 8
     window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+  }
+
+  // Sum the heights of every sticky/fixed bar pinned to the top so the card lands just below them.
+  function stickyOffset() {
+    return [...document.querySelectorAll<HTMLElement>('header, [data-reading-sticky]')]
+      .filter((el) => {
+        const pos = getComputedStyle(el).position
+        return pos === 'sticky' || pos === 'fixed'
+      })
+      .reduce((sum, el) => sum + el.offsetHeight, 0)
   }
 
   const remaining = items.length - done.size
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="sticky top-0 z-10 -mx-4 flex items-center justify-between gap-3 border-b bg-background/95 px-4 py-2 backdrop-blur">
+      <div data-reading-sticky className="sticky top-0 z-10 -mx-4 flex items-center justify-between gap-3 border-b bg-background/95 px-4 py-2 backdrop-blur">
         <span className="text-sm font-medium" aria-live="polite">
           已抄 <span className="font-mono tabular-nums">{done.size}</span> / <span className="font-mono tabular-nums">{items.length}</span>
         </span>
