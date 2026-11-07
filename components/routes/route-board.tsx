@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { FolderPen, Plus, Thermometer } from 'lucide-react'
+import { ClipboardPen, Plus, Thermometer } from 'lucide-react'
 import { boardCellAnchor, readingBayAnchor } from '@/components/routes/anchors'
 import { useHashScroll } from '@/components/routes/use-hash-scroll'
 import { BackfillDialog } from '@/components/routes/backfill-dialog'
@@ -126,7 +126,7 @@ export function RouteBoard({
                             </span>
                             {pos.remark ? (
                               <span className="flex min-w-0 items-center gap-0.5 text-[10px] leading-3 text-foreground">
-                                <FolderPen className="size-2.5 shrink-0" aria-hidden="true" />
+                                <ClipboardPen className="size-2.5 shrink-0" aria-hidden="true" />
                                 <span className="truncate">{pos.remark}</span>
                               </span>
                             ) : (
@@ -237,7 +237,7 @@ function RemarkViewer({
             {pos.remark && (
               <div className="flex flex-col gap-1.5">
                 <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
-                  <FolderPen className="size-3.5" aria-hidden="true" />
+                  <ClipboardPen className="size-3.5" aria-hidden="true" />
                   備註
                 </span>
                 <p className="whitespace-pre-wrap break-words rounded-md bg-muted px-3 py-2 text-sm leading-relaxed">
