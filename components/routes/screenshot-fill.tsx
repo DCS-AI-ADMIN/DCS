@@ -285,6 +285,8 @@ export function ScreenshotFill({
       }
       setFailures(new Map())
       setExtracted(res.items)
+      setFile(null)
+      if (inputRef.current) inputRef.current.value = ''
       const pending = buildRows(res.items, positions, unplaced, bays).filter(
         (r) => r.proposed && !r.invalid && !sameSlot(r.current, r.proposed),
       )
@@ -398,7 +400,7 @@ export function ScreenshotFill({
       <p className="flex items-start gap-2 rounded-md bg-primary/10 px-3 py-2 text-xs leading-relaxed text-foreground">
         <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
         <span className="text-pretty">
-          提示：本功能設立於雪櫃列表清單內。Gemini AI 將自動讀取截圖中的淺藍色區域（雪櫃），只辨識雪櫃櫃號，並自動寫入此清單��應的底、行、樓位置。
+          提示：本功能設立於雪櫃列表清單內。Gemini AI 將自動讀取截圖中的淺藍色區域（雪櫃），只辨識雪櫃櫃號，並自動寫入此清單對應的底、行、樓位置。
         </span>
       </p>
 
