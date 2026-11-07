@@ -6,6 +6,7 @@ import { StatusIcon } from '@/components/status-icon'
 import { MoveDialog, type MoveTarget } from '@/components/routes/move-dialog'
 import { LongRunButton, RemarkButton } from '@/components/routes/container-tools'
 import { LongRunMark } from '@/components/long-run-mark'
+import { ScreenshotFill } from '@/components/routes/screenshot-fill'
 import type { Bay, LiveContainer, RoutePosition } from '@/lib/routes'
 
 function RemarkLine({ remark }: { remark: string }) {
@@ -37,6 +38,9 @@ export function RouteList({
 
   return (
     <div className="flex flex-col gap-4">
+      {editable && bays.length > 0 && (positions.length > 0 || unplaced.length > 0) && (
+        <ScreenshotFill yard={yard} date={date} bays={bays} positions={positions} unplaced={unplaced} />
+      )}
       {positions.length > 0 && (
         <section aria-labelledby="route-order-heading" className="flex flex-col gap-2 rounded-lg border bg-card p-4">
           <h2 id="route-order-heading" className="text-base font-semibold">
