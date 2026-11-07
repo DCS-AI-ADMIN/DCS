@@ -57,7 +57,7 @@ export function RouteReading({
   ]
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 pb-20 lg:pb-16">
       <div className="flex items-start gap-2">
       <nav aria-label="抄溫時段" className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1">
         {slots.map((s) => (
@@ -77,7 +77,7 @@ export function RouteReading({
       </nav>
       <Link
         href={`/${yard}/routes?date=${date}&tab=board`}
-        className="flex shrink-0 items-center gap-1.5 rounded-md border bg-card px-3 py-2 text-sm font-medium hover:bg-muted"
+        className="fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 flex h-12 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-lg ring-1 ring-primary/20 transition-transform hover:bg-primary/90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 lg:right-8 lg:bottom-8"
       >
         <LayoutGrid className="size-4" aria-hidden="true" />
         視覺圖
