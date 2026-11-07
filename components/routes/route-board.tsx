@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { FolderPen, Plus } from 'lucide-react'
+import { FolderPen, Plus, Thermometer } from 'lucide-react'
+import { BackfillDialog } from '@/components/routes/backfill-dialog'
 import { StatusIcon } from '@/components/status-icon'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,7 +17,7 @@ import { LongRunMark } from '@/components/long-run-mark'
 import { MoveDialog, type MoveTarget } from '@/components/routes/move-dialog'
 import { cellToneClass } from '@/components/routes/tone'
 import { STATUS_LABELS } from '@/lib/fridge-types'
-import type { Bay, LiveContainer, RoutePosition } from '@/lib/routes'
+import type { Bay, LiveContainer, RoutePosition, RouteSlot } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
 export function RouteBoard({
@@ -25,6 +26,8 @@ export function RouteBoard({
   bays,
   positions,
   unplaced,
+  slots,
+  slot,
   editable,
 }: {
   yard: string
@@ -32,9 +35,12 @@ export function RouteBoard({
   bays: Bay[]
   positions: RoutePosition[]
   unplaced: LiveContainer[]
+  slots: RouteSlot[]
+  slot: string | null
   editable: boolean
 }) {
   const [target, setTarget] = useState<MoveTarget | null>(null)
+  const [backfill, setBackfill] = useState<RoutePosition | null>(null)
   const [placeAt, setPlaceAt] = useState<{ bay: string; row: number; tier: number } | null>(null)
   const [viewing, setViewing] = useState<RoutePosition | null>(null)
   const byCell = new Map(positions.map((p) => [`${p.bay}|${p.row}|${p.tier}`, p]))
@@ -80,7 +86,7 @@ export function RouteBoard({
                             key={tier}
                             type="button"
                             disabled={!editable && !pos.remark}
-                            onClick={() => (pos.remark ? setViewing(pos) : setTarget(toMoveTarget(pos)))}
+                            onClick={() => setViewing(pos)}
                             aria-label={`${pos.containerNo}，${bay.code} 第 ${row} 行 ${tier} 樓${pos.longRun ? '，長打' : ''}${status !== 'normal' ? `，${STATUS_LABELS[status]}` : ''}${pos.remark ? `，備註：${pos.remark}` : ''}`}
                             className={cn(
                               'relative flex h-16 w-24 flex-col justify-center gap-1 rounded-md border-2 px-2 py-1 text-left transition-colors enabled:hover:ring-2 enabled:hover:ring-ring',
@@ -142,7 +148,12 @@ export function RouteBoard({
           setViewing(null)
           setTarget(toMoveTarget(p))
         }}
+        onBackfill={(p) => {
+          setViewing(null)
+          setBackfill(p)
+        }}
       />
+      <BackfillDialog pos={backfill} date={date} slots={slots} currentSlot={slot} onClose={() => setBackfill(null)} />
       <MoveDialog yard={yard} date={date} bays={bays} target={target} onClose={() => setTarget(null)} />
       <PlaceDialog
         yard={yard}
@@ -172,11 +183,13 @@ function RemarkViewer({
   editable,
   onClose,
   onMove,
+  onBackfill,
 }: {
   pos: RoutePosition | null
   editable: boolean
   onClose: () => void
   onMove: (pos: RoutePosition) => void
+  onBackfill: (pos: RoutePosition) => void
 }) {
   const status = pos?.reading?.status ?? 'normal'
   return (
@@ -191,7 +204,8 @@ function RemarkViewer({
               </DialogTitle>
               <DialogDescription className="flex flex-wrap items-center gap-2">
                 <span>
-                  {pos.bay} 第 {pos.row} 行 {pos.tier} 樓・#{pos.sequence}
+                  {pos.bay} 第 {pos.row} 行 {pos.tier} 樓
+                  {pos.reading?.value != null && `・${pos.reading.value.toFixed(1)}°C`}
                 </span>
                 {status !== 'normal' && (
                   <span className="flex items-center gap-1 text-foreground">
@@ -201,20 +215,28 @@ function RemarkViewer({
                 )}
               </DialogDescription>
             </DialogHeader>
-            <div className="flex flex-col gap-1.5">
-              <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
-                <FolderPen className="size-3.5" aria-hidden="true" />
-                備註
-              </span>
-              <p className="whitespace-pre-wrap break-words rounded-md bg-muted px-3 py-2 text-sm leading-relaxed">
-                {pos.remark}
-              </p>
-            </div>
+            {pos.remark && (
+              <div className="flex flex-col gap-1.5">
+                <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                  <FolderPen className="size-3.5" aria-hidden="true" />
+                  備註
+                </span>
+                <p className="whitespace-pre-wrap break-words rounded-md bg-muted px-3 py-2 text-sm leading-relaxed">
+                  {pos.remark}
+                </p>
+              </div>
+            )}
             <DialogFooter>
               {editable && (
-                <Button type="button" variant="outline" onClick={() => onMove(pos)}>
-                  移位
-                </Button>
+                <>
+                  <Button type="button" variant="outline" onClick={() => onMove(pos)}>
+                    移位
+                  </Button>
+                  <Button type="button" variant="outline" onClick={() => onBackfill(pos)}>
+                    <Thermometer className="size-4" aria-hidden="true" />
+                    後補溫度
+                  </Button>
+                </>
               )}
               <Button type="button" onClick={onClose}>
                 關閉

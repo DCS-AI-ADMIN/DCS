@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Lock, Thermometer } from 'lucide-react'
+import { Lock } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { CheckInDialog } from '@/components/fridge/check-in-dialog'
@@ -60,12 +60,6 @@ export default async function FridgePage({
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <DateBar yard={yard.code} date={date} basePath="fridge" />
-          {data.sheet && data.slots.length > 0 && (
-            <Button variant="outline" nativeButton={false} render={<Link href={`/${yard.code}/readings?date=${date}`} />}>
-              <Thermometer className="size-4" aria-hidden="true" />
-              抄溫模式
-            </Button>
-          )}
           {data.sheet && (
             <Button variant="outline" nativeButton={false} render={<Link href={`/${yard.code}/closing?date=${date}`} />}>
               <Lock className="size-4" aria-hidden="true" />

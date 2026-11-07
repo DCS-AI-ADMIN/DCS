@@ -21,7 +21,7 @@ export const metadata = { title: '路線圖｜港龍貨櫃' }
 const TABS = [
   { key: 'list', label: '列表清單', icon: ListOrdered },
   { key: 'board', label: '視覺圖', icon: LayoutGrid },
-  { key: 'reading', label: '抄溫模式', icon: Thermometer },
+  { key: 'reading', label: '抄溫度', icon: Thermometer },
 ] as const
 type Tab = (typeof TABS)[number]['key']
 
@@ -128,6 +128,8 @@ export default async function RoutesPage({
               bays={data.bays}
               positions={data.positions}
               unplaced={data.unplaced}
+              slots={data.slots}
+              slot={data.slot}
               editable={writer}
             />
           )}

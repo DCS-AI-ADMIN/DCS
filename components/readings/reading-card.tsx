@@ -172,6 +172,15 @@ export function ReadingCard({
                 <label htmlFor={`sp-${item.id}`} className="text-xs">
                   Set
                 </label>
+                <button
+                  type="button"
+                  onClick={() => setSpText((t) => (t.startsWith('-') ? t.slice(1) : `-${t}`))}
+                  disabled={spSaving}
+                  aria-label="負數"
+                  className="flex h-8 w-8 items-center justify-center rounded-md border bg-muted font-mono text-base font-bold text-foreground"
+                >
+                  -
+                </button>
                 <input
                   id={`sp-${item.id}`}
                   autoFocus

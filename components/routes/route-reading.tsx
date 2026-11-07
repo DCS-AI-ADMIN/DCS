@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { MapPin } from 'lucide-react'
+import { LayoutGrid, MapPin } from 'lucide-react'
 import { ReadingList, type ReadingItem } from '@/components/readings/reading-list'
 import { MoveDialog, type MoveTarget } from '@/components/routes/move-dialog'
 import { LongRunButton, RemarkButton } from '@/components/routes/container-tools'
@@ -58,7 +58,8 @@ export function RouteReading({
 
   return (
     <div className="flex flex-col gap-4">
-      <nav aria-label="抄溫時段" className="flex gap-2 overflow-x-auto pb-1">
+      <div className="flex items-start gap-2">
+      <nav aria-label="抄溫時段" className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1">
         {slots.map((s) => (
           <Link
             key={s.key}
@@ -74,6 +75,14 @@ export function RouteReading({
           </Link>
         ))}
       </nav>
+      <Link
+        href={`/${yard}/routes?date=${date}&tab=board`}
+        className="flex shrink-0 items-center gap-1.5 rounded-md border bg-card px-3 py-2 text-sm font-medium hover:bg-muted"
+      >
+        <LayoutGrid className="size-4" aria-hidden="true" />
+        視覺圖
+      </Link>
+      </div>
 
       {!slot ? (
         <p className="rounded-md border bg-card p-6 text-sm text-muted-foreground">呢日未有抄溫時段。</p>

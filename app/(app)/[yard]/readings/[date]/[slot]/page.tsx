@@ -10,7 +10,7 @@ import { loadFridgeSheet, paramToSlot, slotToParam } from '@/lib/fridge'
 import { getYardOrNotFound } from '@/lib/yard'
 import { cn } from '@/lib/utils'
 
-export const metadata = { title: '抄溫模式｜港龍貨櫃' }
+export const metadata = { title: '抄溫度｜港龍貨櫃' }
 
 export default async function ReadingModePage({
   params,
@@ -68,7 +68,7 @@ export default async function ReadingModePage({
         <p className="text-sm text-muted-foreground">
           {yard.name}・{fmtDate(date)} {fmtWeekday(date)}
         </p>
-        <h1 className="text-2xl font-bold">抄溫模式</h1>
+        <h1 className="text-2xl font-bold">抄溫度</h1>
       </header>
 
       <nav aria-label="抄溫時段" className="-mx-4 overflow-x-auto px-4">

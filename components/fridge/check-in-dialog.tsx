@@ -160,19 +160,26 @@ export function CheckInDialog({
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="ci-sp">Set Point (°C)</Label>
-                <Input
-                  id="ci-sp"
-                  name="set_point"
-                  type="number"
-                  step="0.1"
-                  min={-40}
-                  max={40}
-                  inputMode="decimal"
-                  placeholder="-18"
-                  value={setPoint}
-                  onChange={(e) => setSetPoint(e.target.value)}
-                  className="h-11 text-base tabular-nums"
-                />
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSetPoint((t) => (t.startsWith('-') ? t.slice(1) : `-${t}`))}
+                    aria-label="負數"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border bg-muted font-mono text-lg font-bold"
+                  >
+                    -
+                  </button>
+                  <Input
+                    id="ci-sp"
+                    name="set_point"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="-18"
+                    value={setPoint}
+                    onChange={(e) => setSetPoint(e.target.value.replace(/[^\d.\-]/g, ''))}
+                    className="h-11 text-base tabular-nums"
+                  />
+                </div>
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="ci-date">入場日期</Label>

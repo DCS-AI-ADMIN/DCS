@@ -3,6 +3,7 @@ import { ReadingCell } from '@/components/fridge/reading-cell'
 import { RemarkCell } from '@/components/fridge/remark-cell'
 import { LongRunMark } from '@/components/long-run-mark'
 import { RowActions } from '@/components/fridge/row-actions'
+import { SetPointCell } from '@/components/fridge/set-point-cell'
 import { fmtDate, fmtTime, slotKey } from '@/lib/dates'
 import type { FridgeRow, SheetSlot } from '@/lib/fridge-types'
 import { cn } from '@/lib/utils'
@@ -93,8 +94,14 @@ export function FridgeSheet({
                     </span>
                     <span className="text-base text-muted-foreground md:hidden">
                       {row.customer_name}・入場 {fmtDate(row.entry_date).slice(0, 5)} {row.entry_label ?? fmtTime(row.entry_at)}
-                      {row.set_point !== null && `・Set ${row.set_point.toFixed(1)}`}
+                      {!rowEditable && row.set_point !== null && `・Set ${row.set_point.toFixed(1)}`}
                     </span>
+                    {rowEditable && (
+                      <span className="flex items-center gap-2 text-base text-muted-foreground md:hidden">
+                        Set
+                        <SetPointCell logId={row.id} containerNo={row.container_no} initial={row.set_point} disabled={false} />
+                      </span>
+                    )}
                     {(exited || row.freeze_start_label) && (
                       <span className="flex flex-wrap gap-1">
                         {row.freeze_start_label && <Badge variant="secondary">{row.freeze_start_label}</Badge>}
@@ -110,9 +117,14 @@ export function FridgeSheet({
                   <span role="cell" className="hidden truncate text-base font-medium md:block">
                     {row.customer_name}
                   </span>
-                  <span role="cell" className="hidden text-right font-mono text-sm tabular-nums md:block">
-                    {row.set_point !== null ? row.set_point.toFixed(1) : '—'}
-                  </span>
+                  <div role="cell" className="hidden text-right md:block">
+                    <SetPointCell
+                      logId={row.id}
+                      containerNo={row.container_no}
+                      initial={row.set_point}
+                      disabled={!rowEditable}
+                    />
+                  </div>
                   <span role="cell" className="hidden pl-4 font-mono text-xs leading-tight tabular-nums md:block">
                     {!row.isNewToday && <span className="block text-muted-foreground">{fmtDate(row.entry_date).slice(0, 5)}</span>}
                     {row.entry_label ? <span className="font-sans font-semibold">{row.entry_label}</span> : fmtTime(row.entry_at)}
