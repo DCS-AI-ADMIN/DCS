@@ -34,15 +34,18 @@ export default async function FridgePage({
   const newToday = data.rows.filter((r) => r.isNewToday).length
 
   const readableSlots = data.slots.filter((s) => !s.forced_label).map((s) => slotKey(s.slot_time))
-  const missingBySlot: Record<string, number> = {}
+  const missingBySlot: Record<string, string[]> = {}
   for (const slot of readableSlots) {
     const at = new Date(`${date}T${slot}:00+08:00`).getTime()
-    missingBySlot[slot] = data.rows.filter(
-      (r) =>
-        new Date(r.entry_at).getTime() <= at &&
-        (!r.exit_at || new Date(r.exit_at).getTime() > at) &&
-        !r.readings[slot],
-    ).length
+    missingBySlot[slot] = data.rows
+      .filter((r) => {
+        if (r.exit_at || r.exit_date) return false
+        if (new Date(r.entry_at).getTime() > at) return false
+        const reading = r.readings[slot]
+        const recorded = reading && (reading.value !== null || reading.status !== null || reading.confirmed)
+        return !recorded
+      })
+      .map((r) => r.container_no)
   }
 
   return (

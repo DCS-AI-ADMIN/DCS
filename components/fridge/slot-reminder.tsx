@@ -41,9 +41,10 @@ export function SlotReminder({
   yard: string
   date: string
   slots: string[]
-  missingBySlot: Record<string, number>
+  missingBySlot: Record<string, string[]>
   editable: boolean
 }) {
+  const missingOf = (slot: string) => missingBySlot[slot] ?? []
   const [now, setNow] = useState<{ date: string; time: string } | null>(null)
   const [notifyOn, setNotifyOn] = useState(false)
   const [target, setTarget] = useState<string | null>(null)
@@ -62,7 +63,8 @@ export function SlotReminder({
   const passed = isPastDay ? slots : isToday ? slots.filter((s) => s <= now.time) : []
   const due = isToday ? passed.at(-1) ?? null : null
   const next = isToday ? slots.find((s) => s > now.time) ?? null : null
-  const dueMissing = due ? missingBySlot[due] ?? 0 : 0
+  const dueList = due ? missingOf(due) : []
+  const dueMissing = dueList.length
 
   useEffect(() => {
     if (!due || announced.current === due) return
@@ -125,7 +127,8 @@ export function SlotReminder({
     )
   }
 
-  const outstanding = passed.filter((s) => (missingBySlot[s] ?? 0) > 0)
+  const outstanding = passed.filter((s) => missingOf(s).length > 0)
+  const targetList = target ? missingOf(target) : []
 
   return (
     <section
@@ -141,7 +144,9 @@ export function SlotReminder({
             <BellRing className="size-4" aria-hidden="true" />
             夠鐘抄溫：<span className="font-mono">{due}</span>，尚有 {dueMissing} 隻櫃未抄
           </p>
-        ) : (
+        ) : null}
+        {due && dueMissing > 0 && <ContainerList items={dueList} />}
+        {due && dueMissing > 0 ? null : (
           <p className="font-semibold">{due ? `${due} 已抄齊` : '所有時段已過'}</p>
         )}
         <p className="text-muted-foreground">
@@ -174,10 +179,11 @@ export function SlotReminder({
           <DialogHeader>
             <DialogTitle>確認 {target} 全部正常？</DialogTitle>
             <DialogDescription>
-              {target ? `${missingBySlot[target] ?? 0} 隻未抄嘅櫃會記錄為你已巡查、運作正常。` : ''}
+              {target ? `${targetList.length} 隻未抄嘅櫃會記錄為你已巡查、運作正常。` : ''}
               已經抄咗嘅櫃唔會改。之後見到有異常，可以照樣喺格入面改。
             </DialogDescription>
           </DialogHeader>
+          {targetList.length > 0 && <ContainerList items={targetList} />}
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>取消</DialogClose>
             <Button disabled={pending} onClick={() => target && runConfirm(target)}>
@@ -187,6 +193,18 @@ export function SlotReminder({
         </DialogContent>
       </Dialog>
     </section>
+  )
+}
+
+function ContainerList({ items }: { items: string[] }) {
+  return (
+    <ul aria-label="未抄櫃號" className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
+      {items.map((no) => (
+        <li key={no} className="rounded border bg-background px-1.5 py-0.5 font-mono text-xs">
+          {no}
+        </li>
+      ))}
+    </ul>
   )
 }
 
