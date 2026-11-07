@@ -25,11 +25,16 @@ async function parseCommon(formData: FormData) {
 
 export async function createUser(_prev: UserFormState, formData: FormData): Promise<UserFormState> {
   await requireRole('admin')
-  const email = String(formData.get('email') ?? '').trim().toLowerCase()
+  const email = String(formData.get('email') ?? '')
+    .normalize('NFKC')
+    .replace(/\s/g, '')
+    .toLowerCase()
   const password = String(formData.get('password') ?? '')
   const { displayName, role, yardCodes, defaultYard, admin } = await parseCommon(formData)
 
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: '請輸入有效電郵。' }
+  if (!/^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(email)) {
+    return { error: '電郵格式唔啱，只可以用英文字母、數字同 . _ - + 符號，例如 staff01@company.com。' }
+  }
   if (!displayName) return { error: '請輸入顯示名稱。' }
   if (!ROLES.includes(role)) return { error: '請揀角色。' }
   if (password.length < 8) return { error: '初始密碼最少 8 個字元。' }
@@ -45,8 +50,13 @@ export async function createUser(_prev: UserFormState, formData: FormData): Prom
 
   if (error) {
     console.error('[users] create failed', error.code, error.status)
-    if (error.code === 'email_exists' || error.status === 422) return { error: '呢個電郵已經有帳號。' }
+    if (error.code === 'email_exists' || error.code === 'user_already_exists') {
+      return { error: '呢個電郵已經有帳號。' }
+    }
     if (error.code === 'weak_password') return { error: '密碼強度不足。' }
+    if (error.code === 'validation_failed' || error.code === 'email_address_invalid') {
+      return { error: '電郵格式唔啱，請檢查有冇全形字、空格或者中文字。' }
+    }
     return { error: '建立帳號失敗，請再試。' }
   }
 

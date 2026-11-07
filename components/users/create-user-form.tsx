@@ -21,6 +21,10 @@ export function CreateUserForm({ yards }: { yards: YardOption[] }) {
     }
   }, [state.ok])
 
+  useEffect(() => {
+    if (state.error) toast.error(state.error)
+  }, [state])
+
   return (
     <form
       key={formKey}
