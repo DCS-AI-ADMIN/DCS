@@ -2,7 +2,7 @@
 
 import { useOptimistic, useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { ClipboardPen, Zap } from 'lucide-react'
+import { NotebookPen, Zap } from 'lucide-react'
 import { RemarkDialog } from '@/components/remark-dialog'
 import { setLongRun } from '@/app/(app)/[yard]/fridge/actions'
 import { cn } from '@/lib/utils'
@@ -78,7 +78,7 @@ export function RemarkButton({
           has ? 'text-foreground' : 'text-muted-foreground',
         )}
       >
-        <ClipboardPen className={size === 'sm' ? 'size-3.5' : 'size-4'} aria-hidden="true" />
+        <NotebookPen className={size === 'sm' ? 'size-3.5' : 'size-4'} aria-hidden="true" />
         {has && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-primary" aria-hidden="true" />}
       </button>
       <RemarkDialog

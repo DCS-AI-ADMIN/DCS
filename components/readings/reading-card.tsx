@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { Check, ClipboardPen, Loader2, Pencil } from 'lucide-react'
+import { Check, NotebookPen, Loader2, Pencil } from 'lucide-react'
 import { LongRunMark } from '@/components/long-run-mark'
 import { saveReading, updateSetPoint } from '@/app/(app)/[yard]/fridge/actions'
 import type { ReadingItem } from '@/components/readings/reading-list'
@@ -240,7 +240,7 @@ export function ReadingCard({
           </span>
           {item.remark && (
             <span className="flex items-start gap-1 text-sm text-foreground">
-              <ClipboardPen className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <NotebookPen className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span className="sr-only">備註：</span>
               <span className="text-pretty">{item.remark}</span>
             </span>

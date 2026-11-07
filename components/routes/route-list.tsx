@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ClipboardPen, MapPin } from 'lucide-react'
+import { NotebookPen, MapPin } from 'lucide-react'
 import { StatusIcon } from '@/components/status-icon'
 import { MoveDialog, type MoveTarget } from '@/components/routes/move-dialog'
 import { LongRunButton, RemarkButton } from '@/components/routes/container-tools'
@@ -12,7 +12,7 @@ import type { Bay, LiveContainer, RoutePosition } from '@/lib/routes'
 function RemarkLine({ remark }: { remark: string }) {
   return (
     <span className="flex items-start gap-1 text-xs text-foreground">
-      <ClipboardPen className="mt-0.5 size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <NotebookPen className="mt-0.5 size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
       <span className="sr-only">備註：</span>
       <span className="line-clamp-2 text-pretty">{remark}</span>
     </span>
