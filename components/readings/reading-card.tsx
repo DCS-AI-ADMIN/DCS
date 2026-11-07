@@ -15,6 +15,23 @@ type SaveState = 'idle' | 'saving' | 'error'
 const PICKED_STYLE: Record<string, string> = {
   alarm: 'border-destructive bg-destructive/10 text-destructive',
   defrost: 'border-warning bg-warning/15 text-foreground',
+  tripped: 'border-caution bg-caution/15 text-foreground',
+  rotating_plug: 'border-success bg-success/15 text-foreground',
+}
+
+const CARD_BORDER: Partial<Record<ReadingStatus, string>> = {
+  alarm: 'border-destructive/60',
+  defrost: 'border-warning/60',
+  tripped: 'border-caution/60',
+  rotating_plug: 'border-success/60',
+}
+
+const FIELD_STYLE: Partial<Record<ReadingStatus, string>> = {
+  alarm: 'border-destructive/60 bg-destructive/5',
+  defrost: 'border-warning/60 bg-warning/10',
+  tripped: 'border-caution/60 bg-caution/10',
+  rotating_plug: 'border-success/60 bg-success/10',
+  not_visible: 'bg-muted',
 }
 
 export function ReadingCard({
@@ -139,8 +156,7 @@ export function ReadingCard({
       className={cn(
         'flex flex-col gap-3 rounded-lg border bg-card p-4 transition-colors',
         done && 'border-primary/40',
-        status === 'alarm' && 'border-destructive/60',
-        status === 'defrost' && 'border-warning/60',
+        CARD_BORDER[status],
         save === 'error' && 'border-destructive',
       )}
     >
@@ -247,9 +263,7 @@ export function ReadingCard({
         <div
           className={cn(
             'flex h-14 flex-1 items-center gap-2 rounded-md border bg-background px-3 focus-within:ring-2 focus-within:ring-ring',
-            status === 'alarm' && 'border-destructive/60 bg-destructive/5',
-            status === 'defrost' && 'border-warning/60 bg-warning/10',
-            flagged && status !== 'alarm' && status !== 'defrost' && 'bg-muted',
+            FIELD_STYLE[status],
           )}
         >
           {flagged && <StatusIcon status={status} className="size-5" decorative />}
