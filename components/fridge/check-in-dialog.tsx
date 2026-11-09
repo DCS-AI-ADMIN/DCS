@@ -39,6 +39,7 @@ export function CheckInDialog({
   const [formKey, setFormKey] = useState(0)
   const [state, action, pending] = useActionState<ActionResult, FormData>(checkIn, {})
   const handled = useRef<ActionResult | null>(null)
+  const closeAfterSave = useRef(false)
   const [customerChoice, setCustomerChoice] = useState(customers.length === 0 ? NEW_CUSTOMER : '')
   const isManual = customerChoice === NEW_CUSTOMER
   const [containerNo, setContainerNo] = useState('')
@@ -86,10 +87,13 @@ export function CheckInDialog({
   useEffect(() => {
     if (state === handled.current) return
     handled.current = state
+    const shouldClose = closeAfterSave.current
+    closeAfterSave.current = false
     if (state.ok) {
       toast.success(state.ok)
       resetFields()
       setFormKey((k) => k + 1)
+      if (shouldClose) setOpen(false)
     } else if (state.error) {
       noRef.current?.focus()
       noRef.current?.select()
@@ -267,8 +271,16 @@ export function CheckInDialog({
               </p>
             )}
             <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
-                完成
+              <Button
+                type={containerNo.trim() ? 'submit' : 'button'}
+                variant="outline"
+                disabled={pending || Boolean(noCheck.error)}
+                onClick={() => {
+                  if (containerNo.trim()) closeAfterSave.current = true
+                  else setOpen(false)
+                }}
+              >
+                {pending && closeAfterSave.current ? '保存中…' : '完成'}
               </Button>
               <Button type="submit" disabled={pending || Boolean(noCheck.error)}>
                 {pending ? '入場中…' : '確認入場，繼續輸入'}
