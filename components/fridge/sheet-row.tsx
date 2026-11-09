@@ -120,7 +120,7 @@ export function SheetRow({
       </div>
 
       <div className="grid grid-cols-3 gap-2 md:contents">
-        {slots.map((s) => {
+        {slots.map((s, slotIndex) => {
           const key = slotKey(s.slot_time)
           const isOut = exitTime != null && key > exitTime
           return (
@@ -135,6 +135,7 @@ export function SheetRow({
                   logId={row.id}
                   date={date}
                   slot={key}
+                  slotIndex={slotIndex}
                   label={`${row.container_no} ${s.label}`}
                   initial={row.readings[key]}
                   setPoint={row.set_point}

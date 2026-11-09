@@ -29,7 +29,7 @@ export function SetPointCell({
 
   if (disabled) {
     return (
-      <span className={cn('font-mono text-sm tabular-nums', className)}>{value === null ? '—' : value.toFixed(1)}</span>
+      <span className={cn('set-point font-mono text-sm tabular-nums', className)}>{value === null ? '—' : value.toFixed(1)}</span>
     )
   }
 
@@ -71,7 +71,7 @@ export function SetPointCell({
         }}
         aria-label={`修改 ${containerNo} Set Point`}
         className={cn(
-          'inline-flex items-center justify-end gap-1 rounded-md border border-dashed px-1.5 py-0.5 font-mono text-sm tabular-nums hover:border-primary hover:text-primary',
+          'set-point inline-flex items-center justify-end gap-1 rounded-md border border-dashed px-1.5 py-0.5 font-mono text-sm tabular-nums hover:border-primary hover:text-primary',
           value === null && 'text-muted-foreground',
           className,
         )}
@@ -110,7 +110,7 @@ export function SetPointCell({
             commit()
           } else if (e.key === 'Escape') setEditing(false)
         }}
-        className="h-8 w-16 rounded-md border bg-background px-1 text-center font-mono text-sm tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="set-point h-8 w-16 rounded-md border bg-background px-1 text-center font-mono text-sm tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
       {saving && <Loader2 className="size-3.5 animate-spin text-muted-foreground" aria-hidden="true" />}
     </span>

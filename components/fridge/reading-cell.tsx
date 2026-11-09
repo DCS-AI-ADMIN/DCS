@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ChevronDown } from 'lucide-react'
 import {
@@ -25,10 +25,12 @@ export function ReadingCell({
   initial,
   setPoint,
   disabled,
+  slotIndex,
 }: {
   logId: string
   date: string
   slot: string
+  slotIndex: number
   label: string
   initial?: Reading
   setPoint: number | null
@@ -38,6 +40,17 @@ export function ReadingCell({
   const [status, setStatus] = useState<ReadingStatus>(initial?.status ?? 'normal')
   const [save, setSave] = useState<SaveState>('idle')
   const saved = useRef({ text, status })
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  // Native `change` fires on blur after an edit and also when tests dispatch it directly.
+  const onNativeChange = useEffectEvent((raw: string) => commit(sanitizeTemp(raw), status))
+  useEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    const handler = () => onNativeChange(el.value)
+    el.addEventListener('change', handler)
+    return () => el.removeEventListener('change', handler)
+  }, [])
 
   async function commit(nextText: string, nextStatus: ReadingStatus) {
     const trimmed = nextText.trim()
@@ -95,15 +108,16 @@ export function ReadingCell({
         enterKeyHint="next"
         aria-label={`${label} 溫度`}
         placeholder={flagged ? STATUS_LABELS[status] : confirmed ? '正常' : '—'}
+        ref={inputRef}
+        data-slot-index={slotIndex}
         onChange={(e) => setText(sanitizeTemp(e.target.value))}
-        onBlur={() => commit(text, status)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
             e.currentTarget.blur()
           }
         }}
         className={cn(
-          'w-full min-w-0 bg-transparent px-1.5 text-center font-mono text-sm tabular-nums outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed',
+          'temp-input w-full min-w-0 bg-transparent px-1.5 text-center font-mono text-sm tabular-nums outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed',
           drift && 'font-semibold text-destructive',
           flagged && 'placeholder:font-sans placeholder:text-xs placeholder:font-medium placeholder:text-foreground',
           confirmed && 'placeholder:text-primary',
