@@ -35,6 +35,18 @@ export async function openDay(yard: string, date: string): Promise<ActionResult>
   return { ok: '已開日' }
 }
 
+export async function setDayHoliday(yard: string, date: string, holiday: boolean): Promise<ActionResult> {
+  await requireUser()
+  if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('set_day_holiday', { p_yard: yard, p_date: date, p_holiday: holiday })
+  if (error) return dbError(error)
+  refresh(yard)
+  revalidatePath(`/${yard}/readings`)
+  revalidatePath(`/${yard}/routes`)
+  return { ok: holiday ? '已設為假期時間表' : '已還原平日時間表' }
+}
+
 async function ensureManualCustomer(name: string, userId: string): Promise<{ id?: string; error?: string }> {
   const admin = createAdminClient()
   const { data: existing, error: findError } = await admin

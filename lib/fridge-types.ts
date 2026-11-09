@@ -44,6 +44,7 @@ export type CustomerOption = { id: string; name: string }
 export type SheetInfo = {
   status: 'open' | 'closed'
   opening_fridge_count: number
+  is_holiday: boolean
 }
 
 export type ActionResult = { error?: string; ok?: string }

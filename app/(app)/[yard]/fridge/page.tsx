@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { CheckInDialog } from '@/components/fridge/check-in-dialog'
 import { DateBar } from '@/components/fridge/date-bar'
 import { FridgeSheet } from '@/components/fridge/fridge-sheet'
+import { HolidayToggle } from '@/components/fridge/holiday-toggle'
 import { OpenDayPanel } from '@/components/fridge/open-day-panel'
 import { SlotReminder } from '@/components/fridge/slot-reminder'
 import { canWrite, requireUser } from '@/lib/auth'
@@ -60,6 +61,12 @@ export default async function FridgePage({
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <DateBar yard={yard.code} date={date} basePath="fridge" />
+          {data.sheet &&
+            (editable ? (
+              <HolidayToggle yard={yard.code} date={date} holiday={data.sheet.is_holiday} />
+            ) : (
+              data.sheet.is_holiday && <Badge variant="secondary">假期</Badge>
+            ))}
           {data.sheet && (
             <Button variant="outline" nativeButton={false} render={<Link href={`/${yard.code}/closing?date=${date}`} />}>
               <Lock className="size-4" aria-hidden="true" />
