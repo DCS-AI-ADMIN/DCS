@@ -46,7 +46,7 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="zh-Hant-HK" className={`${notoSansTC.variable} ${plexMono.variable} bg-background`}>
+    <html lang="zh-Hant-HK" suppressHydrationWarning className={`${notoSansTC.variable} ${plexMono.variable} bg-background`}>
       <body className="font-sans antialiased">
         {children}
         <Toaster richColors position="top-center" />
