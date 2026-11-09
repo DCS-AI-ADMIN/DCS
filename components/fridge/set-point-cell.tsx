@@ -5,11 +5,8 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Loader2, Pencil } from 'lucide-react'
 import { updateSetPoint } from '@/app/(app)/[yard]/fridge/actions'
+import { sanitizeTemp, toggleMinus } from '@/lib/temp-input'
 import { cn } from '@/lib/utils'
-
-export function toggleMinus(text: string) {
-  return text.startsWith('-') ? text.slice(1) : `-${text}`
-}
 
 export function SetPointCell({
   logId,
@@ -89,7 +86,7 @@ export function SetPointCell({
     <span className={cn('inline-flex items-center gap-1', className)}>
       <button
         type="button"
-        onMouseDown={(e) => e.preventDefault()}
+        onPointerDown={(e) => e.preventDefault()}
         onClick={() => setText(toggleMinus)}
         disabled={saving}
         aria-label="負數"
@@ -104,7 +101,7 @@ export function SetPointCell({
         autoComplete="off"
         disabled={saving}
         aria-label={`${containerNo} Set Point`}
-        onChange={(e) => setText(e.target.value.replace(/[^\d.\-]/g, ''))}
+        onChange={(e) => setText(sanitizeTemp(e.target.value))}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing || e.keyCode === 229) return

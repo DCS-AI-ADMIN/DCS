@@ -69,6 +69,24 @@ async function ensureManualCustomer(name: string, userId: string): Promise<{ id?
   return { error: '新增客戶失敗，請再試。' }
 }
 
+export async function checkContainerNo(yard: string, raw: string): Promise<ActionResult> {
+  await requireUser()
+  const containerNo = raw.toUpperCase().replace(/\s/g, '')
+  if (!containerNo) return {}
+  if (!/^\*?[A-Z]{4}\d{7}$/.test(containerNo)) return { error: '櫃號要係 4 個英文字母加 7 個數字，例如 MSCU1234565。' }
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('internal_fridge_logs')
+    .select('id')
+    .eq('yard_code', yard)
+    .eq('container_no', containerNo)
+    .is('exit_date', null)
+    .limit(1)
+  if (error) return dbError(error)
+  if (data && data.length > 0) return { error: '呢隻櫃已經在場。' }
+  return { ok: '櫃號可以用' }
+}
+
 export async function checkIn(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
   const session = await requireUser()
   const yard = str(fd, 'yard')

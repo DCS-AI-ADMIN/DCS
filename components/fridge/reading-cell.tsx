@@ -12,6 +12,7 @@ import {
 import { saveReading } from '@/app/(app)/[yard]/fridge/actions'
 import { StatusIcon } from '@/components/status-icon'
 import { STATUS_LABELS, STATUS_ORDER, type Reading, type ReadingStatus } from '@/lib/fridge-types'
+import { sanitizeTemp } from '@/lib/temp-input'
 import { cn } from '@/lib/utils'
 
 type SaveState = 'idle' | 'saving' | 'error'
@@ -82,9 +83,9 @@ export function ReadingCell({
       )}
       title={flagged ? STATUS_LABELS[status] : undefined}
     >
-      {flagged && !hasValue && (
+      {flagged && (
         <span className="flex items-center pl-1.5">
-          <StatusIcon status={status} decorative />
+          <StatusIcon status={status} decorative={!hasValue} />
         </span>
       )}
       <input
@@ -94,7 +95,7 @@ export function ReadingCell({
         enterKeyHint="next"
         aria-label={`${label} 溫度`}
         placeholder={flagged ? STATUS_LABELS[status] : confirmed ? '正常' : '—'}
-        onChange={(e) => setText(e.target.value.replace(/[^\d.\-]/g, ''))}
+        onChange={(e) => setText(sanitizeTemp(e.target.value))}
         onBlur={() => commit(text, status)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
@@ -108,11 +109,6 @@ export function ReadingCell({
           confirmed && 'placeholder:text-primary',
         )}
       />
-      {flagged && hasValue && (
-        <span className="flex items-center pr-1">
-          <StatusIcon status={status} />
-        </span>
-      )}
       {!disabled && (
         <DropdownMenu>
           <DropdownMenuTrigger

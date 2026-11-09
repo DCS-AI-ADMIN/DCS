@@ -8,6 +8,7 @@ import { saveReading, updateSetPoint } from '@/app/(app)/[yard]/fridge/actions'
 import type { ReadingItem } from '@/components/readings/reading-list'
 import { FLAG_STATUSES, StatusIcon } from '@/components/status-icon'
 import { STATUS_LABELS, type ReadingStatus } from '@/lib/fridge-types'
+import { parseTemp, sanitizeTemp, toggleMinus } from '@/lib/temp-input'
 import { cn } from '@/lib/utils'
 
 type SaveState = 'idle' | 'saving' | 'error'
@@ -67,6 +68,12 @@ export function ReadingCard({
   const [spText, setSpText] = useState('')
   const [spSaving, setSpSaving] = useState(false)
   const saved = useRef({ text, status })
+  const latest = useRef(text)
+
+  function updateText(next: string) {
+    latest.current = next
+    setText(next)
+  }
 
   async function commit(nextText: string, nextStatus: ReadingStatus) {
     const trimmed = nextText.trim()
@@ -97,14 +104,16 @@ export function ReadingCard({
     }
     const display = value === null ? '' : value.toFixed(1)
     saved.current = { text: display, status: nextStatus }
-    setText(display)
+    if (latest.current.trim() === trimmed) updateText(display)
     setSave('idle')
     onDoneChange(item.id, value !== null || nextStatus !== 'normal')
     return true
   }
 
   function toggleSign() {
-    setText((t) => (t.startsWith('-') ? t.slice(1) : `-${t}`))
+    const next = toggleMinus(latest.current)
+    updateText(next)
+    if (parseTemp(next) !== null) commit(next, status)
   }
 
   function pickStatus(s: ReadingStatus) {
@@ -175,7 +184,8 @@ export function ReadingCard({
                 </label>
                 <button
                   type="button"
-                  onClick={() => setSpText((t) => (t.startsWith('-') ? t.slice(1) : `-${t}`))}
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => setSpText(toggleMinus)}
                   disabled={spSaving}
                   aria-label="負數"
                   className="flex h-8 w-8 items-center justify-center rounded-md border bg-muted font-mono text-base font-bold text-foreground"
@@ -189,7 +199,7 @@ export function ReadingCard({
                   inputMode="decimal"
                   autoComplete="off"
                   disabled={spSaving}
-                  onChange={(e) => setSpText(e.target.value.replace(/[^\d.\-]/g, ''))}
+                  onChange={(e) => setSpText(sanitizeTemp(e.target.value))}
                   onKeyDown={(e) => {
                     if (e.nativeEvent.isComposing || e.keyCode === 229) return
                     if (e.key === 'Enter') {
@@ -263,6 +273,7 @@ export function ReadingCard({
       <div className="flex items-stretch gap-2">
         <button
           type="button"
+          onPointerDown={(e) => e.preventDefault()}
           onClick={toggleSign}
           disabled={!editable}
           aria-label="轉正負號"
@@ -287,12 +298,12 @@ export function ReadingCard({
             aria-label={`${item.containerNo} 溫度`}
             aria-invalid={save === 'error' || undefined}
             placeholder={flagged ? STATUS_LABELS[status] : undefined}
-            onChange={(e) => setText(e.target.value.replace(/[^\d.\-]/g, ''))}
-            onBlur={() => commit(text, status)}
+            onChange={(e) => updateText(sanitizeTemp(e.target.value))}
+            onBlur={() => commit(latest.current, status)}
             onKeyDown={async (e) => {
               if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                 e.preventDefault()
-                if (await commit(text, status)) onNext()
+                if (await commit(latest.current, status)) onNext()
               }
             }}
             className={cn(

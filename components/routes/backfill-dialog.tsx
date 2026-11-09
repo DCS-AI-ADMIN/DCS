@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { toggleMinus } from '@/components/fridge/set-point-cell'
+import { sanitizeTemp, toggleMinus } from '@/lib/temp-input'
 import type { RoutePosition, RouteSlot } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
@@ -144,7 +144,7 @@ function BackfillForm({
                 inputMode="decimal"
                 autoComplete="off"
                 aria-label={`${pos.containerNo} ${slot} 溫度`}
-                onChange={(e) => setText(e.target.value.replace(/[^\d.\-]/g, ''))}
+                onChange={(e) => setText(sanitizeTemp(e.target.value))}
                 className="w-full min-w-0 bg-transparent text-center font-mono text-2xl font-semibold tabular-nums outline-none"
               />
               <span className="font-mono text-sm text-muted-foreground" aria-hidden="true">

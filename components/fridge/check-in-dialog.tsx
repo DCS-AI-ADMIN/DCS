@@ -15,7 +15,8 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { checkIn } from '@/app/(app)/[yard]/fridge/actions'
+import { checkContainerNo, checkIn } from '@/app/(app)/[yard]/fridge/actions'
+import { sanitizeTemp, toggleMinus } from '@/lib/temp-input'
 import { fmtDate, hkNowRounded } from '@/lib/dates'
 import { NEW_CUSTOMER, type ActionResult, type CustomerOption } from '@/lib/fridge-types'
 
@@ -48,8 +49,23 @@ export function CheckInDialog({
   const [isTransfer, setIsTransfer] = useState(false)
   const noRef = useRef<HTMLInputElement>(null)
   const minEntryDate = shiftIsoDate(date, -7)
+  const [noCheck, setNoCheck] = useState<ActionResult & { value?: string }>({})
+  const checking = useRef('')
+
+  async function validateNo(value: string) {
+    const v = value.trim()
+    checking.current = v
+    if (!v) {
+      setNoCheck({})
+      return
+    }
+    const res = await checkContainerNo(yard, v)
+    if (checking.current === v) setNoCheck({ ...res, value: v })
+  }
 
   function resetFields() {
+    setNoCheck({})
+    checking.current = ''
     setContainerNo('')
     setCustomerName('')
     setSetPoint('')
@@ -104,17 +120,33 @@ export function CheckInDialog({
                 ref={noRef}
                 name="container_no"
                 value={containerNo}
-                onChange={(e) => setContainerNo(e.target.value.toUpperCase())}
-                aria-invalid={Boolean(state.error) || undefined}
+                onChange={(e) => {
+                  const v = e.target.value.toUpperCase()
+                  setContainerNo(v)
+                  const compact = v.replace(/\s/g, '')
+                  if (/^\*?[A-Z]{4}\d{7}$/.test(compact)) validateNo(compact)
+                  else if (noCheck.value) setNoCheck({})
+                }}
+                onBlur={(e) => validateNo(e.target.value.replace(/\s/g, ''))}
+                aria-invalid={Boolean(noCheck.error || state.error) || undefined}
+                aria-describedby="ci-no-hint"
                 required
                 autoFocus
                 autoComplete="off"
                 autoCapitalize="characters"
                 spellCheck={false}
-                placeholder="MSCU1234565"
+                placeholder="貨櫃號碼"
                 className="h-11 font-mono text-base uppercase tracking-wider"
               />
-              <p className="text-xs text-muted-foreground">私人櫃喺前面加 *</p>
+              <p
+                id="ci-no-hint"
+                aria-live="polite"
+                className={
+                  noCheck.error ? 'text-xs text-destructive' : noCheck.ok ? 'text-xs text-success' : 'text-xs text-muted-foreground'
+                }
+              >
+                {noCheck.error ?? noCheck.ok ?? '私人櫃喺前面加 *'}
+              </p>
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="ci-cust">客戶</Label>
@@ -163,20 +195,21 @@ export function CheckInDialog({
                 <div className="flex gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setSetPoint((t) => (t.startsWith('-') ? t.slice(1) : `-${t}`))}
-                    aria-label="負數"
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border bg-muted font-mono text-lg font-bold"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => setSetPoint(toggleMinus)}
+                    aria-label="轉換正負號"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border bg-muted font-mono text-base font-bold"
                   >
-                    -
+                    +/-
                   </button>
                   <Input
                     id="ci-sp"
                     name="set_point"
                     inputMode="decimal"
                     autoComplete="off"
-                    placeholder="-18"
+                    placeholder="溫度"
                     value={setPoint}
-                    onChange={(e) => setSetPoint(e.target.value.replace(/[^\d.\-]/g, ''))}
+                    onChange={(e) => setSetPoint(sanitizeTemp(e.target.value))}
                     className="h-11 text-base tabular-nums"
                   />
                 </div>
@@ -237,8 +270,8 @@ export function CheckInDialog({
               <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
                 完成
               </Button>
-              <Button type="submit" disabled={pending}>
-                {pending ? '入場中…' : '確認入場'}
+              <Button type="submit" disabled={pending || Boolean(noCheck.error)}>
+                {pending ? '入場中…' : '確認入場，繼續輸入'}
               </Button>
             </DialogFooter>
           </form>

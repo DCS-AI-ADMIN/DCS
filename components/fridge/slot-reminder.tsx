@@ -145,7 +145,6 @@ export function SlotReminder({
             夠鐘抄溫：<span className="font-mono">{due}</span>，尚有 {dueMissing} 隻櫃未抄
           </p>
         ) : null}
-        {due && dueMissing > 0 && <ContainerList items={dueList} />}
         {due && dueMissing > 0 ? null : (
           <p className="font-semibold">{due ? `${due} 已抄齊` : '所有時段已過'}</p>
         )}
@@ -183,7 +182,6 @@ export function SlotReminder({
               已經抄咗嘅櫃唔會改。之後見到有異常，可以照樣喺格入面改。
             </DialogDescription>
           </DialogHeader>
-          {targetList.length > 0 && <ContainerList items={targetList} />}
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>取消</DialogClose>
             <Button disabled={pending} onClick={() => target && runConfirm(target)}>
@@ -193,18 +191,6 @@ export function SlotReminder({
         </DialogContent>
       </Dialog>
     </section>
-  )
-}
-
-function ContainerList({ items }: { items: string[] }) {
-  return (
-    <ul aria-label="未抄櫃號" className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
-      {items.map((no) => (
-        <li key={no} className="rounded border bg-background px-1.5 py-0.5 font-mono text-xs">
-          {no}
-        </li>
-      ))}
-    </ul>
   )
 }
 

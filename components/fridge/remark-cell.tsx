@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { NotebookPen } from 'lucide-react'
 import { saveRemark } from '@/app/(app)/[yard]/fridge/actions'
 import { cn } from '@/lib/utils'
 
@@ -34,6 +35,11 @@ export function RemarkCell({
   }
 
   return (
+    <div className="relative flex items-center">
+      <NotebookPen
+        className="pointer-events-none absolute left-2 size-3.5 text-muted-foreground"
+        aria-hidden="true"
+      />
     <input
       value={text}
       disabled={disabled}
@@ -46,9 +52,10 @@ export function RemarkCell({
         if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) e.currentTarget.blur()
       }}
       className={cn(
-        'h-10 w-full min-w-0 rounded-md border bg-background px-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:border-transparent disabled:bg-transparent',
+        'h-10 w-full min-w-0 rounded-md border bg-background pl-7 pr-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:border-transparent disabled:bg-transparent',
         saving && 'opacity-70',
       )}
     />
+    </div>
   )
 }
