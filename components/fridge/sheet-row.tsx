@@ -35,6 +35,7 @@ export function SheetRow({
   const [editExit, setEditExit] = useState(false)
   const rowEditable = editable && (!exited || unlocked)
   const exitTime = exited ? fmtTime(row.exit_at) : null
+  const entryTime = row.entry_date === date && row.entry_at != null ? fmtTime(row.entry_at) : null
 
   return (
     <div
@@ -131,16 +132,18 @@ export function SheetRow({
         {slots.map((s, slotIndex) => {
           const key = slotKey(s.slot_time)
           const isOut = exitTime != null && key > exitTime
+          const isNil = !isOut && entryTime != null && key < entryTime && row.readings[key] == null
+          const fixedText = isOut ? '(OUT)' : isNil ? '<NIL>' : null
           return (
             <div role="cell" key={s.slot_time} data-slot={key} className="flex flex-col gap-1 md:block">
               <span className="font-mono text-xs text-muted-foreground md:hidden">{s.forced_label ?? s.label}</span>
-              {isOut ? (
+              {fixedText ? (
                 <input
                   readOnly
                   tabIndex={-1}
-                  value="(OUT)"
+                  value={fixedText}
                   data-slot-index={slotIndex}
-                  aria-label={`${row.container_no} ${s.label} 已離場`}
+                  aria-label={`${row.container_no} ${s.label} ${isOut ? '已離場' : '未入場'}`}
                   className="temp-input h-10 w-full cursor-default rounded-md bg-muted text-center font-mono text-sm font-semibold text-muted-foreground outline-none"
                 />
               ) : (
