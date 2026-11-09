@@ -39,6 +39,7 @@ export default async function RoutesPage({
   const tab: Tab = TABS.some((t) => t.key === rawTab) ? (rawTab as Tab) : 'list'
   const writer = canWrite(role)
   const data = await loadRoute(yard.code, date, { slot, writer })
+  const listLocked = data.status === 'published'
 
   return (
     <div className="flex flex-col gap-5">
@@ -47,17 +48,14 @@ export default async function RoutesPage({
           <p className="text-sm text-muted-foreground">{yard.name}</p>
           <h1 className="flex items-center gap-3 text-2xl font-bold">
             路線圖
-            {data.status === 'published' && <Badge>已發佈</Badge>}
-            {data.status === 'draft' && <Badge variant="secondary">草稿</Badge>}
+            {data.status === 'published' && <Badge>已鎖定</Badge>}
+            {data.status === 'draft' && <Badge variant="secondary">修改中</Badge>}
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <DateBar yard={yard.code} date={date} basePath="routes" />
           {writer && data.positions.length > 0 && (
-            <>
-              <ClearRouteButton yard={yard.code} date={date} count={data.positions.length} />
-              <PublishButton yard={yard.code} date={date} status={data.status ?? 'draft'} />
-            </>
+            <ClearRouteButton yard={yard.code} date={date} count={data.positions.length} />
           )}
         </div>
       </header>
@@ -74,7 +72,7 @@ export default async function RoutesPage({
             {TABS.map((t) => {
               const Icon = t.icon
               const active = t.key === tab
-              const href = `/${yard.code}/routes?date=${date}&tab=${t.key}${t.key === 'reading' && data.slot ? `&slot=${data.slot}` : ''}`
+              const href = `/${yard.code}/routes?date=${date}&tab=${t.key}${t.key !== 'list' && data.slot ? `&slot=${data.slot}` : ''}`
               return (
                 <Link
                   key={t.key}
@@ -102,7 +100,17 @@ export default async function RoutesPage({
 
           {tab === 'list' && (
             <>
-              {writer && (
+              {writer && data.positions.length > 0 && (
+                <div className="flex flex-col gap-2 rounded-lg border bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    {listLocked
+                      ? '列表已鎖定。經視覺圖或抄溫度移位會照樣同步到列表。'
+                      : '列表可以修改。改好之後按「鎖定路線圖」。'}
+                  </p>
+                  <PublishButton yard={yard.code} date={date} status={data.status ?? 'draft'} />
+                </div>
+              )}
+              {writer && !listLocked && (
                 <QuickEntry
                   yard={yard.code}
                   date={date}
@@ -117,7 +125,7 @@ export default async function RoutesPage({
                 bays={data.bays}
                 positions={data.positions}
                 unplaced={data.unplaced}
-                editable={writer}
+                editable={writer && !listLocked}
               />
             </>
           )}

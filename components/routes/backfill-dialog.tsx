@@ -3,9 +3,11 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { Loader2 } from 'lucide-react'
+import { Loader2, MoveRight, NotebookPen } from 'lucide-react'
 import { saveReading } from '@/app/(app)/[yard]/fridge/actions'
+import { StatusIcon } from '@/components/status-icon'
 import { Button } from '@/components/ui/button'
+import { STATUS_LABELS, type ReadingStatus } from '@/lib/fridge-types'
 import {
   Dialog,
   DialogContent,
@@ -18,23 +20,21 @@ import { sanitizeTemp, toggleMinus } from '@/lib/temp-input'
 import type { RoutePosition, RouteSlot } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
-export function BackfillDialog({
-  pos,
-  date,
-  slots,
-  currentSlot,
-  onClose,
-}: {
-  pos: RoutePosition | null
+const FLAG_STATUSES = ['alarm', 'defrost', 'tripped', 'rotating_plug', 'not_visible'] as const
+
+type BackfillProps = {
   date: string
   slots: RouteSlot[]
   currentSlot: string | null
   onClose: () => void
-}) {
+  onMove?: (pos: RoutePosition) => void
+}
+
+export function BackfillDialog({ pos, ...rest }: BackfillProps & { pos: RoutePosition | null }) {
   return (
-    <Dialog open={pos != null} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="sm:max-w-sm">
-        {pos && <BackfillForm key={pos.id} pos={pos} date={date} slots={slots} currentSlot={currentSlot} onClose={onClose} />}
+    <Dialog open={pos != null} onOpenChange={(v) => !v && rest.onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+        {pos && <BackfillForm key={pos.id} pos={pos} {...rest} />}
       </DialogContent>
     </Dialog>
   )
@@ -46,13 +46,8 @@ function BackfillForm({
   slots,
   currentSlot,
   onClose,
-}: {
-  pos: RoutePosition
-  date: string
-  slots: RouteSlot[]
-  currentSlot: string | null
-  onClose: () => void
-}) {
+  onMove,
+}: BackfillProps & { pos: RoutePosition }) {
   const router = useRouter()
   const readable = slots.filter((s) => !s.forced)
   const [slot, setSlot] = useState(
@@ -62,14 +57,24 @@ function BackfillForm({
   const [text, setText] = useState(
     isCurrent && pos.reading?.value != null ? pos.reading.value.toFixed(1) : '',
   )
+  const [status, setStatus] = useState<ReadingStatus>(isCurrent ? (pos.reading?.status ?? 'normal') : 'normal')
   const [saving, setSaving] = useState(false)
+  const currentStatus = pos.reading?.status ?? 'normal'
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     const trimmed = text.trim()
-    const value = Number(trimmed)
-    if (!trimmed || trimmed === '-' || !Number.isFinite(value) || value < -40 || value > 40) {
-      toast.error('溫度要喺 -40 至 40 之間')
+    let value: number | null = null
+    if (trimmed && trimmed !== '-') {
+      const n = Number(trimmed)
+      if (!Number.isFinite(n) || n < -40 || n > 40) {
+        toast.error('溫度要喺 -40 至 40 之間')
+        return
+      }
+      value = Math.round(n * 10) / 10
+    }
+    if (value === null && status === 'normal') {
+      toast.error('請輸入溫度或者揀狀態')
       return
     }
     setSaving(true)
@@ -77,8 +82,8 @@ function BackfillForm({
       logId: pos.logId,
       date,
       slot,
-      value: Math.round(value * 10) / 10,
-      status: isCurrent ? (pos.reading?.status ?? 'normal') : 'normal',
+      value,
+      status,
       mutationId: crypto.randomUUID(),
     })
     setSaving(false)
@@ -86,7 +91,8 @@ function BackfillForm({
       toast.error(`${pos.containerNo}：${res.error}`)
       return
     }
-    toast.success(`${pos.containerNo} ${slot} 已後補 ${value.toFixed(1)}°C`)
+    const parts = [value !== null ? `${value.toFixed(1)}°C` : null, status !== 'normal' ? STATUS_LABELS[status] : null]
+    toast.success(`${pos.containerNo} ${slot} 已後補 ${parts.filter(Boolean).join('・')}`)
     router.refresh()
     onClose()
   }
@@ -94,12 +100,34 @@ function BackfillForm({
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
       <DialogHeader>
-        <DialogTitle className="font-mono">後補溫度・{pos.containerNo}</DialogTitle>
+        <DialogTitle className="flex flex-wrap items-center gap-2 font-mono">
+          後補溫度・{pos.containerNo}
+          {currentStatus !== 'normal' && (
+            <span className="flex items-center gap-1 rounded-full border bg-muted px-2 py-0.5 font-sans text-xs font-medium">
+              <StatusIcon status={currentStatus} className="size-3.5" decorative />
+              {STATUS_LABELS[currentStatus]}
+            </span>
+          )}
+        </DialogTitle>
         <DialogDescription>
           {pos.bay} 第 {pos.row} 行 {pos.tier} 樓
           {pos.setPoint !== null && `・Set ${pos.setPoint.toFixed(1)}`}
         </DialogDescription>
       </DialogHeader>
+
+      {pos.remark && (
+        <p className="flex items-start gap-1.5 rounded-md bg-muted px-3 py-2 text-sm leading-relaxed">
+          <NotebookPen className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-label="備註" />
+          <span className="whitespace-pre-wrap break-words">{pos.remark}</span>
+        </p>
+      )}
+
+      {onMove && (
+        <Button type="button" variant="outline" className="self-start" onClick={() => onMove(pos)}>
+          <MoveRight className="size-4" aria-hidden="true" />
+          移位
+        </Button>
+      )}
 
       {readable.length === 0 ? (
         <p className="text-sm text-muted-foreground">呢日冇可抄嘅時段。</p>
@@ -116,6 +144,7 @@ function BackfillForm({
                   onClick={() => {
                     setSlot(s.key)
                     setText(s.key === currentSlot && pos.reading?.value != null ? pos.reading.value.toFixed(1) : '')
+                    setStatus(s.key === currentSlot ? currentStatus : 'normal')
                   }}
                   className={cn(
                     'rounded-md border px-3 py-1.5 font-mono text-sm tabular-nums',
@@ -131,11 +160,12 @@ function BackfillForm({
           <div className="flex items-stretch gap-2">
             <button
               type="button"
+              onPointerDown={(e) => e.preventDefault()}
               onClick={() => setText(toggleMinus)}
-              aria-label="負數"
-              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-md border bg-muted font-mono text-2xl font-bold"
+              aria-label="轉換正負號"
+              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-md border bg-muted font-mono text-lg font-bold"
             >
-              -
+              +/-
             </button>
             <div className="flex h-14 flex-1 items-center gap-2 rounded-md border bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
               <input
@@ -152,6 +182,27 @@ function BackfillForm({
               </span>
             </div>
           </div>
+
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-sm font-medium">狀態</legend>
+            <div className="grid grid-cols-5 gap-1.5">
+              {FLAG_STATUSES.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={status === s}
+                  onClick={() => setStatus((cur) => (cur === s ? 'normal' : s))}
+                  className={cn(
+                    'flex flex-col items-center justify-center gap-1 rounded-md border px-1 py-2 text-[11px] leading-tight',
+                    status === s ? 'border-primary bg-primary/10 ring-2 ring-primary' : 'bg-card hover:bg-muted',
+                  )}
+                >
+                  <StatusIcon status={s} className="size-4" decorative />
+                  {STATUS_LABELS[s]}
+                </button>
+              ))}
+            </div>
+          </fieldset>
         </>
       )}
 

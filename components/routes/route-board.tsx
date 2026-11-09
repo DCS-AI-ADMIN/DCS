@@ -51,6 +51,26 @@ export function RouteBoard({
 
   return (
     <div className="flex flex-col gap-4">
+      {slots.length > 0 && (
+        <nav aria-label="覆查時段" className="flex flex-col gap-2">
+          <span className="text-sm font-medium">覆查時段</span>
+          <div className="flex flex-wrap gap-2">
+            {slots.map((s) => (
+              <Link
+                key={s.key}
+                href={`/${yard}/routes?date=${date}&tab=board&slot=${s.key}`}
+                aria-current={s.key === slot ? 'true' : undefined}
+                className={cn(
+                  'rounded-md border px-3 py-1.5 font-mono text-sm tabular-nums',
+                  s.key === slot ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted',
+                )}
+              >
+                {s.label}
+              </Link>
+            ))}
+          </div>
+        </nav>
+      )}
       <Legend />
       {bays.map((bay) => {
         const rows = Array.from({ length: bay.rowCount }, (_, i) => bay.rowCount - i)
@@ -103,7 +123,7 @@ export function RouteBoard({
                             id={boardCellAnchor(pos.logId)}
                             type="button"
                             disabled={!editable && !pos.remark}
-                            onClick={() => setViewing(pos)}
+                            onClick={() => (editable ? setBackfill(pos) : setViewing(pos))}
                             aria-label={`${pos.containerNo}，${bay.code} 第 ${row} 行 ${tier} 樓${pos.longRun ? '，長打' : ''}${status !== 'normal' ? `，${STATUS_LABELS[status]}` : ''}${pos.remark ? `，備註：${pos.remark}` : ''}`}
                             className={cn(
                               'relative flex h-16 w-24 flex-col justify-center gap-1 rounded-md border-2 px-2 py-1 text-left transition-colors enabled:hover:ring-2 enabled:hover:ring-ring target:ring-4 target:ring-primary',
@@ -170,7 +190,17 @@ export function RouteBoard({
           setBackfill(p)
         }}
       />
-      <BackfillDialog pos={backfill} date={date} slots={slots} currentSlot={slot} onClose={() => setBackfill(null)} />
+      <BackfillDialog
+        pos={backfill}
+        date={date}
+        slots={slots}
+        currentSlot={slot}
+        onClose={() => setBackfill(null)}
+        onMove={(p) => {
+          setBackfill(null)
+          setTarget(toMoveTarget(p))
+        }}
+      />
       <MoveDialog yard={yard} date={date} bays={bays} target={target} onClose={() => setTarget(null)} />
       <PlaceDialog
         yard={yard}

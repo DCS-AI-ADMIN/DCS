@@ -79,18 +79,22 @@ export function RowActions({ yard, date, row }: { yard: string; date: string; ro
   )
 }
 
-function CheckOutDialog({
+export function CheckOutDialog({
   yard,
   date,
   row,
   open,
   onOpenChange,
+  defaultTime,
+  edit = false,
 }: {
   yard: string
   date: string
   row: FridgeRow
   open: boolean
   onOpenChange: (v: boolean) => void
+  defaultTime?: string
+  edit?: boolean
 }) {
   const [state, action, pending] = useActionState<ActionResult, FormData>(checkOut, {})
   const handled = useRef<ActionResult | null>(null)
@@ -118,6 +122,7 @@ function CheckOutDialog({
             <input type="hidden" name="yard" value={yard} />
             <input type="hidden" name="log_id" value={row.id} />
             <input type="hidden" name="date" value={date} />
+            {edit && <input type="hidden" name="mode" value="edit" />}
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-2">
                 <Label htmlFor={`co-t-${row.id}`}>離場時間</Label>
@@ -127,13 +132,19 @@ function CheckOutDialog({
                   type="time"
                   step={300}
                   required
-                  defaultValue={hkNowRounded()}
+                  defaultValue={defaultTime ?? hkNowRounded()}
                   className="h-11 text-base tabular-nums"
                 />
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor={`co-l-${row.id}`}>標記（可選）</Label>
-                <Input id={`co-l-${row.id}`} name="exit_label" placeholder="例如 過貨" className="h-11 text-base" />
+                <Input
+                  id={`co-l-${row.id}`}
+                  name="exit_label"
+                  placeholder="例如 過貨"
+                  defaultValue={edit ? (row.exit_label ?? '') : undefined}
+                  className="h-11 text-base"
+                />
               </div>
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">停凍時間會按入場時刻自動計，之後可以再改。</p>
@@ -147,7 +158,7 @@ function CheckOutDialog({
                 取消
               </Button>
               <Button type="submit" disabled={pending}>
-                {pending ? '處理中…' : '確認離場'}
+                {pending ? '處理中…' : edit ? '儲存離場時間' : '確認離場'}
               </Button>
             </DialogFooter>
           </form>

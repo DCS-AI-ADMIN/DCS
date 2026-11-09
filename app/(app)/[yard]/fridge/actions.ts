@@ -148,6 +148,11 @@ export async function checkOut(_prev: ActionResult, fd: FormData): Promise<Actio
   if (!TIME_RE.test(exitTime)) return { error: '請輸入離場時間。' }
 
   const supabase = await createClient()
+  const isEdit = str(fd, 'mode') === 'edit'
+  if (isEdit) {
+    const { error: undoError } = await supabase.rpc('undo_check_out', { p_log_id: logId })
+    if (undoError) return dbError(undoError)
+  }
   const { error } = await supabase.rpc('check_out', {
     p_log_id: logId,
     p_date: date,
@@ -156,7 +161,7 @@ export async function checkOut(_prev: ActionResult, fd: FormData): Promise<Actio
   })
   if (error) return dbError(error)
   refresh(yard)
-  return { ok: '已離場' }
+  return { ok: isEdit ? '離場時間已更新' : '已離場' }
 }
 
 export async function undoCheckOut(yard: string, logId: string): Promise<ActionResult> {
