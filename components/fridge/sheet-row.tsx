@@ -44,6 +44,8 @@ export function SheetRow({
         exited && 'bg-muted/50',
       )}
       style={{ gridTemplateColumns: gridCols }}
+      data-log-id={row.id}
+      data-container-no={row.container_no}
     >
       <div className="flex items-start gap-2 md:contents">
         <span role="cell" className="hidden font-mono text-xs tabular-nums text-muted-foreground md:block">
@@ -69,7 +71,13 @@ export function SheetRow({
           {rowEditable && (
             <span className="flex items-center gap-2 text-base text-muted-foreground md:hidden">
               Set
-              <SetPointCell logId={row.id} containerNo={row.container_no} initial={row.set_point} disabled={false} />
+              <SetPointCell
+                logId={row.id}
+                containerNo={row.container_no}
+                initial={row.set_point}
+                disabled={false}
+                inputClassName="set-point-mobile"
+              />
             </span>
           )}
           {(exited || row.freeze_start_label) && (
@@ -124,12 +132,17 @@ export function SheetRow({
           const key = slotKey(s.slot_time)
           const isOut = exitTime != null && key > exitTime
           return (
-            <div role="cell" key={s.slot_time} className="flex flex-col gap-1 md:block">
+            <div role="cell" key={s.slot_time} data-slot={key} className="flex flex-col gap-1 md:block">
               <span className="font-mono text-xs text-muted-foreground md:hidden">{s.forced_label ?? s.label}</span>
               {isOut ? (
-                <span className="flex h-9 items-center justify-center rounded-md bg-muted font-mono text-sm font-semibold text-muted-foreground">
-                  (OUT)
-                </span>
+                <input
+                  readOnly
+                  tabIndex={-1}
+                  value="(OUT)"
+                  data-slot-index={slotIndex}
+                  aria-label={`${row.container_no} ${s.label} 已離場`}
+                  className="temp-input h-10 w-full cursor-default rounded-md bg-muted text-center font-mono text-sm font-semibold text-muted-foreground outline-none"
+                />
               ) : (
                 <ReadingCell
                   logId={row.id}

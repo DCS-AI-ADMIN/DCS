@@ -1,51 +1,62 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { Loader2, Pencil } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { updateSetPoint } from '@/app/(app)/[yard]/fridge/actions'
 import { sanitizeTemp, toggleMinus } from '@/lib/temp-input'
 import { cn } from '@/lib/utils'
+
+const fmt = (v: number | null) => (v === null ? '' : v.toFixed(1))
 
 export function SetPointCell({
   logId,
   containerNo,
   initial,
   disabled,
+  inputClassName = 'set-point',
   className,
 }: {
   logId: string
   containerNo: string
   initial: number | null
   disabled: boolean
+  inputClassName?: string
   className?: string
 }) {
   const router = useRouter()
-  const [value, setValue] = useState(initial)
-  const [editing, setEditing] = useState(false)
-  const [text, setText] = useState('')
+  const [text, setText] = useState(fmt(initial))
+  const [focused, setFocused] = useState(false)
   const [saving, setSaving] = useState(false)
+  const saved = useRef(initial)
+  const inputRef = useRef<HTMLInputElement>(null)
 
-  if (disabled) {
-    return (
-      <span className={cn('set-point font-mono text-sm tabular-nums', className)}>{value === null ? '—' : value.toFixed(1)}</span>
-    )
-  }
+  // Native `change` fires on blur after an edit and when tests dispatch it directly.
+  const onNativeChange = useEffectEvent((raw: string) => commit(sanitizeTemp(raw)))
+  useEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    const handler = () => onNativeChange(el.value)
+    el.addEventListener('change', handler)
+    return () => el.removeEventListener('change', handler)
+  }, [])
 
-  async function commit() {
-    const trimmed = text.trim()
+  async function commit(raw: string) {
+    if (disabled) return
+    const trimmed = raw.trim()
     let next: number | null = null
     if (trimmed && trimmed !== '-') {
       next = Number(trimmed)
       if (!Number.isFinite(next) || next < -40 || next > 40) {
         toast.error('Set Point 要喺 -40 至 40 之間')
+        setText(fmt(saved.current))
         return
       }
       next = Math.round(next * 10) / 10
     }
-    if (next === value) {
-      setEditing(false)
+    if (next === saved.current) {
+      setText(fmt(next))
       return
     }
     setSaving(true)
@@ -53,64 +64,59 @@ export function SetPointCell({
     setSaving(false)
     if (res.error) {
       toast.error(`${containerNo}：${res.error}`)
+      setText(fmt(saved.current))
       return
     }
-    setValue(next)
-    setEditing(false)
+    saved.current = next
+    setText(fmt(next))
     toast.success(`${containerNo} Set Point 已改為 ${next === null ? '—' : next.toFixed(1)}`)
     router.refresh()
   }
 
-  if (!editing) {
-    return (
-      <button
-        type="button"
-        onClick={() => {
-          setText(value === null ? '' : value.toFixed(1))
-          setEditing(true)
-        }}
-        aria-label={`修改 ${containerNo} Set Point`}
-        className={cn(
-          'set-point inline-flex items-center justify-end gap-1 rounded-md border border-dashed px-1.5 py-0.5 font-mono text-sm tabular-nums hover:border-primary hover:text-primary',
-          value === null && 'text-muted-foreground',
-          className,
-        )}
-      >
-        {value === null ? '—' : value.toFixed(1)}
-        <Pencil className="size-3" aria-hidden="true" />
-      </button>
-    )
-  }
-
   return (
-    <span className={cn('inline-flex items-center gap-1', className)}>
-      <button
-        type="button"
-        onPointerDown={(e) => e.preventDefault()}
-        onClick={() => setText(toggleMinus)}
-        disabled={saving}
-        aria-label="負數"
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border bg-muted font-mono text-base font-bold"
-      >
-        -
-      </button>
+    <span className={cn('inline-flex items-center justify-end gap-1', className)}>
+      {focused && !disabled && (
+        <button
+          type="button"
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={() => setText(toggleMinus)}
+          disabled={saving}
+          aria-label="切換正負號"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border bg-muted font-mono text-xs font-bold"
+        >
+          +/-
+        </button>
+      )}
       <input
-        autoFocus
+        ref={inputRef}
         value={text}
+        readOnly={disabled}
+        disabled={saving}
         inputMode="decimal"
         autoComplete="off"
-        disabled={saving}
+        placeholder="—"
         aria-label={`${containerNo} Set Point`}
+        data-log-id={logId}
         onChange={(e) => setText(sanitizeTemp(e.target.value))}
-        onBlur={commit}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing || e.keyCode === 229) return
           if (e.key === 'Enter') {
             e.preventDefault()
-            commit()
-          } else if (e.key === 'Escape') setEditing(false)
+            e.currentTarget.blur()
+          } else if (e.key === 'Escape') {
+            setText(fmt(saved.current))
+            e.currentTarget.blur()
+          }
         }}
-        className="set-point h-8 w-16 rounded-md border bg-background px-1 text-center font-mono text-sm tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className={cn(
+          inputClassName,
+          'h-8 w-16 rounded-md bg-background px-1 text-center font-mono text-sm tabular-nums outline-none placeholder:text-muted-foreground',
+          disabled
+            ? 'cursor-default border-transparent bg-transparent'
+            : 'border border-dashed hover:border-primary focus-visible:border-solid focus-visible:ring-2 focus-visible:ring-ring',
+        )}
       />
       {saving && <Loader2 className="size-3.5 animate-spin text-muted-foreground" aria-hidden="true" />}
     </span>
