@@ -14,6 +14,7 @@ export function LoginForm() {
       <div className="flex flex-col gap-2">
         <Label htmlFor="email">電郵</Label>
         <Input
+          key={state.email ?? ''}
           id="email"
           name="email"
           type="email"
