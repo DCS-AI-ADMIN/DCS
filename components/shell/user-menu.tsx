@@ -14,6 +14,7 @@ import {
 import { signOut } from '@/lib/auth-actions'
 
 const ROLE_LABELS = { admin: '管理員', staff: '員工', readonly: '只讀' } as const
+const SIGN_OUT_FORM_ID = 'sign-out-form'
 
 export function UserMenu({
   user,
@@ -55,11 +56,15 @@ export function UserMenu({
           )}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onClick={() => signOut()}>
+        <DropdownMenuItem
+          variant="destructive"
+          render={<button type="submit" form={SIGN_OUT_FORM_ID} className="w-full" />}
+        >
           <LogOut aria-hidden="true" />
           登出
         </DropdownMenuItem>
       </DropdownMenuContent>
+      <form id={SIGN_OUT_FORM_ID} action={signOut} hidden />
     </DropdownMenu>
   )
 }
