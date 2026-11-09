@@ -58,6 +58,7 @@ export function UserMenu({
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
+          nativeButton
           render={<button type="submit" form={SIGN_OUT_FORM_ID} className="w-full" />}
         >
           <LogOut aria-hidden="true" />
