@@ -96,7 +96,7 @@ export function FloatingDataButton({
       toast.error(res.error)
     } else {
       toast.success(res.ok || `已自動填入 ${items.length} 個估算溫度`)
-      router.refresh()
+      window.location.reload()
     }
   }
 
