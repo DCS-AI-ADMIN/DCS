@@ -225,14 +225,18 @@ export async function saveReading(input: {
   })
   if (error) return dbError(error)
 
-  // Explicitly clear is_estimated flag on manual edit if column exists
+  // Try clearing is_estimated flag on manual edit if column exists
   if (value !== null || status !== 'normal') {
-    await supabase
-      .from('temperature_readings')
-      .update({ is_estimated: false })
-      .eq('fridge_log_id', logId)
-      .eq('business_date', date)
-      .eq('slot_time', slot)
+    try {
+      await supabase
+        .from('temperature_readings')
+        .update({ is_estimated: false })
+        .eq('fridge_log_id', logId)
+        .eq('business_date', date)
+        .eq('slot_time', slot)
+    } catch {
+      // Ignore if is_estimated column is absent
+    }
   }
 
   return { ok: 'saved' }

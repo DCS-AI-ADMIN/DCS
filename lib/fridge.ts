@@ -101,31 +101,52 @@ export async function loadFridgeSheet(yard: string, date: string) {
   const logList = logs ?? []
   const ids = logList.map((l) => l.id)
 
-  const [{ data: readings }, { data: notes }] = ids.length
-    ? await Promise.all([
-        supabase
+  let readingsRes: {
+    data:
+      | {
+          fridge_log_id: string
+          slot_time: string
+          value: number | null
+          status: Reading['status']
+          confirmed_normal: boolean
+          is_estimated?: boolean
+        }[]
+      | null
+    error: any
+  } = ids.length
+    ? await supabase
+        .from('temperature_readings')
+        .select('fridge_log_id, slot_time, value, status, confirmed_normal, is_estimated')
+        .eq('business_date', date)
+        .in('fridge_log_id', ids)
+    : { data: [], error: null }
+
+  if (readingsRes.error) {
+    readingsRes = ids.length
+      ? await supabase
           .from('temperature_readings')
-          .select('fridge_log_id, slot_time, value, status, confirmed_normal, is_estimated')
+          .select('fridge_log_id, slot_time, value, status, confirmed_normal')
           .eq('business_date', date)
           .in('fridge_log_id', ids)
-          .returns<
-            {
-              fridge_log_id: string
-              slot_time: string
-              value: number | null
-              status: Reading['status']
-              confirmed_normal: boolean
-              is_estimated?: boolean
-            }[]
-          >(),
-        supabase
-          .from('fridge_daily_notes')
-          .select('fridge_log_id, remark')
-          .eq('business_date', date)
-          .in('fridge_log_id', ids)
-          .returns<{ fridge_log_id: string; remark: string }[]>(),
-      ])
-    : [{ data: [] }, { data: [] }]
+      : { data: [], error: null }
+  }
+
+  const { data: notes } = ids.length
+    ? await supabase
+        .from('fridge_daily_notes')
+        .select('fridge_log_id, remark')
+        .eq('business_date', date)
+        .in('fridge_log_id', ids)
+    : { data: [] }
+
+  const readings = (readingsRes.data ?? []) as {
+    fridge_log_id: string
+    slot_time: string
+    value: number | null
+    status: Reading['status']
+    confirmed_normal: boolean
+    is_estimated?: boolean
+  }[]
 
   const rank = new Map(customerList.map((c, i) => [c.id, i]))
   const nameOf = new Map(customerList.map((c) => [c.id, c.name]))
