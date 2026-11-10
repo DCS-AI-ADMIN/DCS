@@ -330,6 +330,7 @@ export async function generateFloatingData(
   }
 
   refresh(yard)
+  revalidatePath(`/${yard}/fridge`)
   revalidatePath(`/${yard}/readings`)
   return { ok: `已成功根據 Set Point 為空白欄位填入 ${safeItems.length} 個估算溫度。` }
 }

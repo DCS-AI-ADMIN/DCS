@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { Sparkles, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -31,6 +32,7 @@ export function FloatingDataButton({
   slots: SheetSlot[]
   disabled?: boolean
 }) {
+  const router = useRouter()
   const [loading, setLoading] = useState(false)
 
   async function handleGenerate() {
@@ -94,6 +96,7 @@ export function FloatingDataButton({
       toast.error(res.error)
     } else {
       toast.success(res.ok || `已自動填入 ${items.length} 個估算溫度`)
+      router.refresh()
     }
   }
 
