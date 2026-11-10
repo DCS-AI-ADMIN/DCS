@@ -57,13 +57,13 @@ export function FloatingDataButton({
         const isNil = !isOut && entryTime != null && key < entryTime
         if (isOut || isNil) continue
 
-        const reading = row.readings[key]
+        const reading = row.readings[key] || row.readings[s.slot_time]
         const hasManualReading =
-          reading &&
-          (reading.value !== null || reading.status !== 'normal' || reading.confirmed) &&
-          !reading.isEstimated
+          Boolean(reading) &&
+          (reading.value !== null || reading.status !== 'normal' || Boolean(reading.confirmed)) &&
+          !Boolean(reading.isEstimated)
 
-        // Keep manual input intact; only fill unentered (null/blank) or existing estimated fields
+        // Keep manual input intact (numeric values, non-normal status, confirmed normal); only fill unentered (null/blank) or existing estimated fields
         if (hasManualReading) continue
 
         const offset = OFFSETS[Math.floor(Math.random() * OFFSETS.length)]

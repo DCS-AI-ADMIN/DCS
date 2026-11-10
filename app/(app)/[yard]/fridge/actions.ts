@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireUser } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { ISO_DATE_RE } from '@/lib/dates'
+import { ISO_DATE_RE, slotKey } from '@/lib/dates'
 import { NEW_CUSTOMER, STATUS_ORDER, type ActionResult, type ReadingStatus } from '@/lib/fridge-types'
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -253,7 +253,51 @@ export async function generateFloatingData(
 
   const supabase = await createClient()
 
-  const payload = items.map((item) => ({
+  // 1. Double-check live database to fetch ALL existing readings for these logs
+  const logIds = Array.from(new Set(items.map((i) => i.logId)))
+  
+  let dbReadingsRes: { data: any[] | null; error: any } = await supabase
+    .from('temperature_readings')
+    .select('fridge_log_id, slot_time, value, status, confirmed_normal, is_estimated')
+    .eq('business_date', date)
+    .in('fridge_log_id', logIds)
+
+  if (dbReadingsRes.error) {
+    dbReadingsRes = await supabase
+      .from('temperature_readings')
+      .select('fridge_log_id, slot_time, value, status, confirmed_normal')
+      .eq('business_date', date)
+      .in('fridge_log_id', logIds)
+  }
+
+  // 2. Identify manual readings (numeric values, non-normal statuses, confirmed normal, or non-estimated)
+  const manualSet = new Set<string>()
+  for (const r of (dbReadingsRes.data ?? []) as any[]) {
+    const keyShort = slotKey(r.slot_time)
+    const isManual =
+      (r.value !== null || r.status !== 'normal' || Boolean(r.confirmed_normal)) &&
+      !Boolean(r.is_estimated)
+
+    if (isManual) {
+      manualSet.add(`${r.fridge_log_id}_${keyShort}`)
+      manualSet.add(`${r.fridge_log_id}_${r.slot_time}`)
+    }
+  }
+
+  // 3. Strictly filter out any item that has a manual reading in database
+  const safeItems = items.filter((item) => {
+    const keyShort = slotKey(item.slot)
+    if (manualSet.has(`${item.logId}_${keyShort}`) || manualSet.has(`${item.logId}_${item.slot}`)) {
+      return false
+    }
+    return true
+  })
+
+  if (!safeItems.length) {
+    return { ok: '現時所有欄位皆有人手輸入數據，未有覆蓋任何資料。' }
+  }
+
+  const payload = safeItems.map((item) => ({
     fridge_log_id: item.logId,
     yard_code: yard,
     business_date: date,
@@ -270,7 +314,7 @@ export async function generateFloatingData(
 
   if (error) {
     // Fallback if is_estimated column is not created yet
-    const fallbackPayload = items.map((item) => ({
+    const fallbackPayload = safeItems.map((item) => ({
       fridge_log_id: item.logId,
       yard_code: yard,
       business_date: date,
@@ -287,7 +331,7 @@ export async function generateFloatingData(
 
   refresh(yard)
   revalidatePath(`/${yard}/readings`)
-  return { ok: `已成功根據 Set Point 自動產生 ${items.length} 個估算溫度。` }
+  return { ok: `已成功根據 Set Point 為空白欄位填入 ${safeItems.length} 個估算溫度。` }
 }
 
 export async function confirmSlotNormal(yard: string, date: string, slot: string): Promise<ActionResult> {
