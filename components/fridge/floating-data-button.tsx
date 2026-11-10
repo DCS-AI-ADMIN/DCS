@@ -104,7 +104,7 @@ export function FloatingDataButton({
       size="sm"
       disabled={disabled || loading}
       onClick={handleGenerate}
-      title="根據 Set Point 自動為空白欄位填入浮動估算溫度（不會覆蓋人手輸入）"
+      title="根據 Set Point 自動為空白欄位填入自動估算溫度（不會覆蓋人手輸入）"
       className="gap-1.5 border-dashed border-primary/40 text-primary hover:bg-primary/10 hover:text-primary"
     >
       {loading ? (
@@ -112,7 +112,7 @@ export function FloatingDataButton({
       ) : (
         <Sparkles className="size-4 text-amber-500" aria-hidden="true" />
       )}
-      浮動數據
+      自動數據
     </Button>
   )
 }
