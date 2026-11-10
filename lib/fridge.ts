@@ -105,7 +105,7 @@ export async function loadFridgeSheet(yard: string, date: string) {
     ? await Promise.all([
         supabase
           .from('temperature_readings')
-          .select('fridge_log_id, slot_time, value, status, confirmed_normal')
+          .select('fridge_log_id, slot_time, value, status, confirmed_normal, is_estimated')
           .eq('business_date', date)
           .in('fridge_log_id', ids)
           .returns<
@@ -115,6 +115,7 @@ export async function loadFridgeSheet(yard: string, date: string) {
               value: number | null
               status: Reading['status']
               confirmed_normal: boolean
+              is_estimated?: boolean
             }[]
           >(),
         supabase
@@ -135,6 +136,7 @@ export async function loadFridgeSheet(yard: string, date: string) {
       value: r.value === null ? null : Number(r.value),
       status: r.status,
       confirmed: r.confirmed_normal,
+      isEstimated: Boolean(r.is_estimated),
     }
     readingMap.set(r.fridge_log_id, m)
   }

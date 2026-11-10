@@ -11,7 +11,7 @@ export const STATUS_LABELS: Record<ReadingStatus, string> = {
 
 export const STATUS_ORDER: ReadingStatus[] = ['normal', 'alarm', 'defrost', 'tripped', 'rotating_plug', 'not_visible']
 
-export type Reading = { value: number | null; status: ReadingStatus; confirmed?: boolean }
+export type Reading = { value: number | null; status: ReadingStatus; confirmed?: boolean; isEstimated?: boolean }
 
 export type SheetSlot = { slot_time: string; label: string; forced_label: string | null }
 

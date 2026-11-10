@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { CheckInDialog } from '@/components/fridge/check-in-dialog'
 import { DateBar } from '@/components/fridge/date-bar'
+import { FloatingDataButton } from '@/components/fridge/floating-data-button'
 import { FridgeSheet } from '@/components/fridge/fridge-sheet'
 import { HolidayToggle } from '@/components/fridge/holiday-toggle'
 import { OpenDayPanel } from '@/components/fridge/open-day-panel'
@@ -63,7 +64,10 @@ export default async function FridgePage({
           <DateBar yard={yard.code} date={date} basePath="fridge" />
           {data.sheet &&
             (editable ? (
-              <HolidayToggle yard={yard.code} date={date} holiday={data.sheet.is_holiday} />
+              <>
+                <FloatingDataButton yard={yard.code} date={date} rows={data.rows} slots={data.slots} />
+                <HolidayToggle yard={yard.code} date={date} holiday={data.sheet.is_holiday} />
+              </>
             ) : (
               data.sheet.is_holiday && <Badge variant="secondary">假期</Badge>
             ))}

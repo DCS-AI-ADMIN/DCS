@@ -1,0 +1,118 @@
+'use client'
+
+import { useState } from 'react'
+import { Sparkles, Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { generateFloatingData } from '@/app/(app)/[yard]/fridge/actions'
+import { slotKey } from '@/lib/dates'
+import type { FridgeRow, SheetSlot } from '@/lib/fridge-types'
+
+function fmtTime(iso: string) {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return null
+  const h = String(d.getHours()).padStart(2, '0')
+  const m = String(d.getMinutes()).padStart(2, '0')
+  return `${h}:${m}`
+}
+
+const OFFSETS = [-0.5, -0.4, -0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3, 0.4, 0.5]
+
+export function FloatingDataButton({
+  yard,
+  date,
+  rows,
+  slots,
+  disabled,
+}: {
+  yard: string
+  date: string
+  rows: FridgeRow[]
+  slots: SheetSlot[]
+  disabled?: boolean
+}) {
+  const [loading, setLoading] = useState(false)
+
+  async function handleGenerate() {
+    if (disabled || loading) return
+
+    const items: Array<{ logId: string; slot: string; value: number }> = []
+    let skippedNoSetPoint = 0
+
+    for (const row of rows) {
+      if (row.set_point === null) {
+        skippedNoSetPoint++
+        continue
+      }
+
+      const exited = Boolean(row.exit_at) || Boolean(row.exit_date)
+      const exitTime = exited && row.exit_at ? fmtTime(row.exit_at) : null
+      const entryTime = row.entry_date === date && row.entry_at ? fmtTime(row.entry_at) : null
+
+      for (const s of slots) {
+        const key = slotKey(s.slot_time)
+
+        // Skip if before entry (<NIL>) or after exit ((OUT))
+        const isOut = exitTime != null && key > exitTime
+        const isNil = !isOut && entryTime != null && key < entryTime
+        if (isOut || isNil) continue
+
+        const reading = row.readings[key]
+        const hasManualReading =
+          reading &&
+          (reading.value !== null || reading.status !== 'normal' || reading.confirmed) &&
+          !reading.isEstimated
+
+        // Keep manual input intact; only fill unentered (null/blank) or existing estimated fields
+        if (hasManualReading) continue
+
+        const offset = OFFSETS[Math.floor(Math.random() * OFFSETS.length)]
+        const estValue = Math.round((row.set_point + offset) * 10) / 10
+
+        items.push({
+          logId: row.id,
+          slot: s.slot_time,
+          value: estValue,
+        })
+      }
+    }
+
+    if (items.length === 0) {
+      if (skippedNoSetPoint > 0 && rows.length === skippedNoSetPoint) {
+        toast.info('因目前場內雪櫃皆未設定 Set Point，無法進行估算。')
+      } else {
+        toast.info('現時沒有需要估算的空白溫度欄位。')
+      }
+      return
+    }
+
+    setLoading(true)
+    const res = await generateFloatingData(yard, date, items)
+    setLoading(false)
+
+    if (res.error) {
+      toast.error(res.error)
+    } else {
+      toast.success(res.ok || `已自動填入 ${items.length} 個估算溫度`)
+    }
+  }
+
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={disabled || loading}
+      onClick={handleGenerate}
+      title="根據 Set Point 自動為空白欄位填入浮動估算溫度（不會覆蓋人手輸入）"
+      className="gap-1.5 border-dashed border-primary/40 text-primary hover:bg-primary/10 hover:text-primary"
+    >
+      {loading ? (
+        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+      ) : (
+        <Sparkles className="size-4 text-amber-500" aria-hidden="true" />
+      )}
+      浮動數據
+    </Button>
+  )
+}

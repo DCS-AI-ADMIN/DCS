@@ -38,9 +38,22 @@ export function ReadingCell({
 }) {
   const [text, setText] = useState(initial?.value != null ? initial.value.toFixed(1) : '')
   const [status, setStatus] = useState<ReadingStatus>(initial?.status ?? 'normal')
+  const [isEstimated, setIsEstimated] = useState(initial?.isEstimated ?? false)
   const [save, setSave] = useState<SaveState>('idle')
-  const saved = useRef({ text, status })
+  const saved = useRef({ text, status, isEstimated })
   const inputRef = useRef<HTMLInputElement>(null)
+
+  // Sync state if initial props change
+  useEffect(() => {
+    setText(initial?.value != null ? initial.value.toFixed(1) : '')
+    setStatus(initial?.status ?? 'normal')
+    setIsEstimated(initial?.isEstimated ?? false)
+    saved.current = {
+      text: initial?.value != null ? initial.value.toFixed(1) : '',
+      status: initial?.status ?? 'normal',
+      isEstimated: initial?.isEstimated ?? false,
+    }
+  }, [initial?.value, initial?.status, initial?.isEstimated])
 
   // Native `change` fires on blur after an edit and also when tests dispatch it directly.
   const onNativeChange = useEffectEvent((raw: string) => commit(sanitizeTemp(raw), status))
@@ -54,7 +67,7 @@ export function ReadingCell({
 
   async function commit(nextText: string, nextStatus: ReadingStatus) {
     const trimmed = nextText.trim()
-    if (trimmed === saved.current.text && nextStatus === saved.current.status) return
+    if (trimmed === saved.current.text && nextStatus === saved.current.status && !isEstimated) return
     let value: number | null = null
     if (trimmed) {
       value = Number(trimmed)
@@ -73,8 +86,9 @@ export function ReadingCell({
       return
     }
     const display = value === null ? '' : value.toFixed(1)
-    saved.current = { text: display, status: nextStatus }
+    saved.current = { text: display, status: nextStatus, isEstimated: false }
     setText(display)
+    setIsEstimated(false)
     setSave('idle')
   }
 
@@ -87,14 +101,15 @@ export function ReadingCell({
   return (
     <div
       className={cn(
-        'flex h-10 items-stretch overflow-hidden rounded-md border bg-background transition-colors focus-within:ring-2 focus-within:ring-ring',
+        'relative flex h-10 items-stretch overflow-hidden rounded-md border bg-background transition-colors focus-within:ring-2 focus-within:ring-ring',
         status === 'alarm' && 'border-destructive/60 bg-destructive/10',
         status === 'defrost' && 'border-warning/60 bg-warning/10',
         flagged && status !== 'alarm' && status !== 'defrost' && 'bg-muted',
+        isEstimated && hasValue && 'border-amber-500/40 bg-amber-500/5 dark:bg-amber-500/10',
         save === 'error' && 'border-destructive',
         save === 'saving' && 'opacity-70',
       )}
-      title={flagged ? STATUS_LABELS[status] : undefined}
+      title={isEstimated ? `${label}：自動估算數據` : flagged ? STATUS_LABELS[status] : undefined}
     >
       {flagged && (
         <span className="flex items-center pl-1.5">
@@ -106,11 +121,14 @@ export function ReadingCell({
         disabled={disabled}
         inputMode="decimal"
         enterKeyHint="next"
-        aria-label={`${label} 溫度`}
+        aria-label={`${label} 溫度${isEstimated ? '（估算數據）' : ''}`}
         placeholder={flagged ? STATUS_LABELS[status] : confirmed ? '正常' : '—'}
         ref={inputRef}
         data-slot-index={slotIndex}
-        onChange={(e) => setText(sanitizeTemp(e.target.value))}
+        onChange={(e) => {
+          setIsEstimated(false)
+          setText(sanitizeTemp(e.target.value))
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
             e.currentTarget.blur()
@@ -119,10 +137,16 @@ export function ReadingCell({
         className={cn(
           'temp-input w-full min-w-0 bg-transparent px-1.5 text-center font-mono text-sm tabular-nums outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed',
           drift && 'font-semibold text-destructive',
+          isEstimated && hasValue && 'italic font-medium text-amber-700 dark:text-amber-300',
           flagged && 'placeholder:font-sans placeholder:text-xs placeholder:font-medium placeholder:text-foreground',
           confirmed && 'placeholder:text-primary',
         )}
       />
+      {isEstimated && hasValue && (
+        <span className="pointer-events-none absolute right-5 top-0.5 text-[8px] font-semibold tracking-tighter text-amber-600/80 dark:text-amber-400/80">
+          估算
+        </span>
+      )}
       {!disabled && (
         <DropdownMenu>
           <DropdownMenuTrigger

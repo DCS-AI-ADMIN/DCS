@@ -224,7 +224,66 @@ export async function saveReading(input: {
     p_client_mutation_id: mutationId,
   })
   if (error) return dbError(error)
+
+  // Explicitly clear is_estimated flag on manual edit if column exists
+  if (value !== null || status !== 'normal') {
+    await supabase
+      .from('temperature_readings')
+      .update({ is_estimated: false })
+      .eq('fridge_log_id', logId)
+      .eq('business_date', date)
+      .eq('slot_time', slot)
+  }
+
   return { ok: 'saved' }
+}
+
+export async function generateFloatingData(
+  yard: string,
+  date: string,
+  items: Array<{ logId: string; slot: string; value: number }>
+): Promise<ActionResult> {
+  await requireUser()
+  if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
+  if (!items.length) return { ok: '沒有需要填入的空白欄位。' }
+
+  const supabase = await createClient()
+
+  const payload = items.map((item) => ({
+    fridge_log_id: item.logId,
+    yard_code: yard,
+    business_date: date,
+    slot_time: item.slot,
+    value: item.value,
+    status: 'normal',
+    is_estimated: true,
+    recorded_at: new Date().toISOString(),
+  }))
+
+  const { error } = await supabase
+    .from('temperature_readings')
+    .upsert(payload, { onConflict: 'fridge_log_id,business_date,slot_time' })
+
+  if (error) {
+    // Fallback if is_estimated column is not created yet
+    const fallbackPayload = items.map((item) => ({
+      fridge_log_id: item.logId,
+      yard_code: yard,
+      business_date: date,
+      slot_time: item.slot,
+      value: item.value,
+      status: 'normal',
+      recorded_at: new Date().toISOString(),
+    }))
+    const { error: fallbackError } = await supabase
+      .from('temperature_readings')
+      .upsert(fallbackPayload, { onConflict: 'fridge_log_id,business_date,slot_time' })
+    if (fallbackError) return dbError(fallbackError)
+  }
+
+  refresh(yard)
+  revalidatePath(`/${yard}/readings`)
+  return { ok: `已成功根據 Set Point 自動產生 ${items.length} 個估算溫度。` }
 }
 
 export async function confirmSlotNormal(yard: string, date: string, slot: string): Promise<ActionResult> {
