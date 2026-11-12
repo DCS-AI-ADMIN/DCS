@@ -58,6 +58,13 @@ export default async function FridgePage({
           <h1 className="flex items-center gap-3 text-2xl font-bold">
             內部雪櫃表
             {data.sheet?.status === 'closed' && <Badge variant="secondary">已埋數</Badge>}
+            {data.sheet?.business_status === 'CLOSED' && <Badge variant="destructive">全日休息</Badge>}
+            {data.sheet?.business_status === 'SHORTENED' && (
+              <Badge variant="outline" className="font-mono">
+                縮短營業 {data.sheet.business_start?.slice(0, 5)}–{data.sheet.business_end?.slice(0, 5)}
+              </Badge>
+            )}
+            {data.sheet?.is_custom_schedule && <Badge variant="outline">自訂時段</Badge>}
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-3">

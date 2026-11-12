@@ -45,6 +45,10 @@ export type SheetInfo = {
   status: 'open' | 'closed'
   opening_fridge_count: number
   is_holiday: boolean
+  business_status: 'NORMAL' | 'SHORTENED' | 'CLOSED'
+  business_start: string | null
+  business_end: string | null
+  is_custom_schedule: boolean
 }
 
 export type ActionResult = { error?: string; ok?: string }

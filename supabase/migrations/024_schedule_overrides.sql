@@ -1,0 +1,6 @@
+-- Applied via Supabase MCP as migration "schedule_overrides".
+-- Adds public.schedule_overrides (per yard/date business status + custom temperature slots),
+-- daily_sheets.business_status/business_start/business_end/is_custom_schedule,
+-- and functions effective_slots, sync_day_schedule, save_schedule_override,
+-- delete_schedule_override. open_day and set_day_holiday now call sync_day_schedule,
+-- so slots on an open sheet follow the override; slots with temperature readings are never removed.
