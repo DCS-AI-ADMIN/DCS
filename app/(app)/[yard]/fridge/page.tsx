@@ -7,6 +7,7 @@ import { DateBar } from '@/components/fridge/date-bar'
 import { FloatingDataButton } from '@/components/fridge/floating-data-button'
 import { FridgeSheet } from '@/components/fridge/fridge-sheet'
 import { HolidayToggle } from '@/components/fridge/holiday-toggle'
+import { EarlyCloseDialog } from '@/components/fridge/early-close-dialog'
 import { OpenDayPanel } from '@/components/fridge/open-day-panel'
 import { SlotReminder } from '@/components/fridge/slot-reminder'
 import { canWrite, requireUser } from '@/lib/auth'
@@ -74,9 +75,24 @@ export default async function FridgePage({
               <>
                 <FloatingDataButton yard={yard.code} date={date} rows={data.rows} slots={data.slots} />
                 <HolidayToggle yard={yard.code} date={date} holiday={data.sheet.is_holiday} />
+                {data.sheet.business_status !== 'CLOSED' && (
+                  <EarlyCloseDialog
+                    yard={yard.code}
+                    date={date}
+                    closeAt={data.sheet.early_close_at}
+                    reason={data.sheet.early_close_reason}
+                  />
+                )}
               </>
             ) : (
-              data.sheet.is_holiday && <Badge variant="secondary">假期</Badge>
+              <>
+                {data.sheet.is_holiday && <Badge variant="secondary">假期</Badge>}
+                {data.sheet.early_close_at && (
+                  <Badge variant="destructive" className="font-mono">
+                    {data.sheet.early_close_reason ?? '打風'} {data.sheet.early_close_at.slice(0, 5)} 收工
+                  </Badge>
+                )}
+              </>
             ))}
           {data.sheet && (
             <Button variant="outline" nativeButton={false} render={<Link href={`/${yard.code}/closing?date=${date}`} />}>

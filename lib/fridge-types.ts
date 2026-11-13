@@ -49,6 +49,8 @@ export type SheetInfo = {
   business_start: string | null
   business_end: string | null
   is_custom_schedule: boolean
+  early_close_at: string | null
+  early_close_reason: string | null
 }
 
 export type ActionResult = { error?: string; ok?: string }

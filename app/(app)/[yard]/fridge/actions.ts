@@ -47,6 +47,29 @@ export async function setDayHoliday(yard: string, date: string, holiday: boolean
   return { ok: holiday ? '已設為假期時間表' : '已還原平日時間表' }
 }
 
+export async function setEarlyClose(
+  yard: string,
+  date: string,
+  time: string | null,
+  reason: string,
+): Promise<ActionResult> {
+  await requireUser()
+  if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
+  if (time !== null && !TIME_RE.test(time)) return { error: '時間格式唔啱。' }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('set_early_close', {
+    p_yard: yard,
+    p_date: date,
+    p_time: time,
+    p_reason: reason.slice(0, 50),
+  })
+  if (error) return dbError(error)
+  refresh(yard)
+  revalidatePath(`/${yard}/readings`)
+  revalidatePath(`/${yard}/routes`)
+  return { ok: time ? `已設定 ${time} 提早收工` : '已取消提早收工' }
+}
+
 async function ensureManualCustomer(name: string, userId: string): Promise<{ id?: string; error?: string }> {
   const admin = createAdminClient()
   const { data: existing, error: findError } = await admin
