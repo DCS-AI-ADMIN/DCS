@@ -96,7 +96,7 @@ export default async function FridgePage({
             ))}
           {data.sheet && (
             <Button variant="outline" nativeButton={false} render={<Link href={`/${yard.code}/closing?date=${date}`} />}>
-              <Lock className="size-4" aria-hidden="true" />
+                <Lock className="size-4 text-lock" strokeWidth={2.5} aria-hidden="true" />
               {data.sheet.status === 'closed' ? '客戶雪櫃表' : '埋數'}
             </Button>
           )}
