@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { CloudLightning } from 'lucide-react'
+import { CloudRainWind, Tornado, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -18,6 +19,25 @@ import { Label } from '@/components/ui/label'
 import { setEarlyClose } from '@/app/(app)/[yard]/fridge/actions'
 
 const REASONS = ['打風', '黑雨', '其他']
+
+const REASON_ICON: Record<string, { icon: LucideIcon; className: string }> = {
+  打風: { icon: Tornado, className: 'bg-typhoon text-typhoon-foreground' },
+  黑雨: { icon: CloudRainWind, className: 'bg-black-rain text-black-rain-foreground' },
+  其他: { icon: TriangleAlert, className: 'bg-muted text-muted-foreground' },
+}
+
+function ReasonIcon({ reason, className }: { reason: string; className?: string }) {
+  const meta = REASON_ICON[reason] ?? REASON_ICON['其他']
+  const Icon = meta.icon
+  return (
+    <span
+      aria-hidden="true"
+      className={cn('inline-flex size-5 shrink-0 items-center justify-center rounded', meta.className, className)}
+    >
+      <Icon className="size-3.5" strokeWidth={2.5} />
+    </span>
+  )
+}
 
 export function EarlyCloseDialog({
   yard,
@@ -51,7 +71,7 @@ export function EarlyCloseDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button variant={active ? 'destructive' : 'outline'} />}>
-        <CloudLightning className="size-4" aria-hidden="true" />
+        <ReasonIcon reason={active ? (reason ?? '打風') : '打風'} />
         {active ? `${reason ?? '打風'} ${closeAt?.slice(0, 5)} 收工` : '打風收工'}
       </DialogTrigger>
       <DialogContent className="sm:max-w-sm">
@@ -95,6 +115,7 @@ export function EarlyCloseDialog({
                   aria-pressed={why === r}
                   onClick={() => setWhy(r)}
                 >
+                  <ReasonIcon reason={r} />
                   {r}
                 </Button>
               ))}
