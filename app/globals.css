@@ -25,6 +25,7 @@
   --color-border: var(--border);
   --color-destructive: var(--destructive);
   --color-warning: var(--warning);
+  --color-lock: var(--lock);
   --color-typhoon: var(--typhoon);
   --color-typhoon-foreground: var(--typhoon-foreground);
   --color-black-rain: var(--black-rain);
@@ -73,6 +74,7 @@
   --accent-foreground: oklch(0.26 0.04 60);
   --destructive: oklch(0.56 0.2 27);
   --warning: oklch(0.68 0.16 58);
+  --lock: oklch(0.85 0.17 90);
   --typhoon: oklch(0.55 0.17 255);
   --typhoon-foreground: oklch(0.98 0.01 255);
   --black-rain: oklch(0.2 0.01 250);

@@ -25,7 +25,7 @@ export function HolidayToggle({ yard, date, holiday }: { yard: string; date: str
       onClick={toggle}
       title="假期：首輪 8:30、尾輪 20:30，取消 19:30"
     >
-      <CalendarHeart className="size-4" aria-hidden="true" />
+      <CalendarHeart className="size-4 text-destructive" strokeWidth={2.5} aria-hidden="true" />
       {holiday ? '假期' : '設為假期'}
     </Button>
   )

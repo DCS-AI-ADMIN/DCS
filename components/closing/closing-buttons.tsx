@@ -37,7 +37,7 @@ export function FinalizeButton({ yard, date, disabled }: { yard: string; date: s
   return (
     <>
       <Button onClick={() => setOpen(true)} disabled={disabled} className="shrink-0">
-        <Lock className="size-4" aria-hidden="true" />
+        <Lock className="size-4 text-lock" strokeWidth={2.5} aria-hidden="true" />
         確認埋數
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
