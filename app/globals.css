@@ -73,8 +73,8 @@
   --accent-foreground: oklch(0.26 0.04 60);
   --destructive: oklch(0.56 0.2 27);
   --warning: oklch(0.68 0.16 58);
-  --typhoon: oklch(0.76 0.16 70);
-  --typhoon-foreground: oklch(0.2 0.03 60);
+  --typhoon: oklch(0.55 0.17 255);
+  --typhoon-foreground: oklch(0.98 0.01 255);
   --black-rain: oklch(0.2 0.01 250);
   --black-rain-foreground: oklch(0.97 0 0);
   --caution: oklch(0.78 0.16 92);

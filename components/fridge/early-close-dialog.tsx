@@ -2,8 +2,10 @@
 
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { CloudRainWind, Tornado, TriangleAlert, type LucideIcon } from 'lucide-react'
+import type { ComponentType } from 'react'
+import { CloudRainWind, TriangleAlert } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { CycloneIcon } from '@/components/icons/cyclone-icon'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -20,8 +22,10 @@ import { setEarlyClose } from '@/app/(app)/[yard]/fridge/actions'
 
 const REASONS = ['打風', '黑雨', '其他']
 
-const REASON_ICON: Record<string, { icon: LucideIcon; className: string }> = {
-  打風: { icon: Tornado, className: 'bg-typhoon text-typhoon-foreground' },
+type ReasonIconComponent = ComponentType<{ className?: string; strokeWidth?: number }>
+
+const REASON_ICON: Record<string, { icon: ReasonIconComponent; className: string }> = {
+  打風: { icon: CycloneIcon, className: 'bg-typhoon text-typhoon-foreground' },
   黑雨: { icon: CloudRainWind, className: 'bg-black-rain text-black-rain-foreground' },
   其他: { icon: TriangleAlert, className: 'bg-muted text-muted-foreground' },
 }
