@@ -80,8 +80,66 @@ export function ReopenButton({ yard, date }: { yard: string; date: string }) {
         })
       }
     >
-      <LockOpen className="size-4" aria-hidden="true" />
+      <LockOpen className="size-4 text-lock" strokeWidth={2.5} aria-hidden="true" />
       {pending ? '重開中…' : '重開呢日'}
     </Button>
+  )
+}
+
+export function ClosedBadge({ yard, date, canReopen }: { yard: string; date: string; canReopen: boolean }) {
+  const [armed, setArmed] = useState(false)
+  const [pending, start] = useTransition()
+  const router = useRouter()
+
+  const lockedLabel = (
+    <>
+      <Lock className="size-4 text-lock" strokeWidth={2.5} aria-hidden="true" />
+      已埋數
+    </>
+  )
+
+  if (!canReopen) {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-md bg-secondary px-2 py-1 text-sm font-medium text-secondary-foreground">
+        {lockedLabel}
+      </span>
+    )
+  }
+
+  if (!armed) {
+    return (
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() => setArmed(true)}
+        aria-label="已埋數，按一下顯示重開埋數"
+      >
+        {lockedLabel}
+      </Button>
+    )
+  }
+
+  const reopen = () =>
+    start(async () => {
+      const res = await reopenDay(yard, date)
+      if (res.error) {
+        toast.error(res.error)
+        return
+      }
+      toast.success('已重開埋數，可以再改')
+      setArmed(false)
+      router.refresh()
+    })
+
+  return (
+    <span className="inline-flex items-center gap-1">
+      <Button variant="outline" size="sm" onClick={reopen} disabled={pending} autoFocus>
+        <LockOpen className="size-4 text-lock" strokeWidth={2.5} aria-hidden="true" />
+        {pending ? '重開中…' : '重開埋數'}
+      </Button>
+      <Button variant="ghost" size="sm" onClick={() => setArmed(false)} disabled={pending}>
+        取消
+      </Button>
+    </span>
   )
 }

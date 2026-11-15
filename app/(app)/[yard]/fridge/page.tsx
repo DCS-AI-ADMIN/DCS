@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { Lock } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ClosedBadge } from '@/components/closing/closing-buttons'
 import { CheckInDialog } from '@/components/fridge/check-in-dialog'
 import { DateBar } from '@/components/fridge/date-bar'
 import { FloatingDataButton } from '@/components/fridge/floating-data-button'
@@ -58,7 +59,9 @@ export default async function FridgePage({
           <p className="text-sm text-muted-foreground">{yard.name}</p>
           <h1 className="flex items-center gap-3 text-2xl font-bold">
             內部雪櫃表
-            {data.sheet?.status === 'closed' && <Badge variant="secondary">已埋數</Badge>}
+            {data.sheet?.status === 'closed' && (
+              <ClosedBadge yard={yard.code} date={date} canReopen={role === 'admin'} />
+            )}
             {data.sheet?.business_status === 'CLOSED' && <Badge variant="destructive">全日休息</Badge>}
             {data.sheet?.business_status === 'SHORTENED' && (
               <Badge variant="outline" className="font-mono">
