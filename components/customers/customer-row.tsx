@@ -34,7 +34,7 @@ export function CustomerRow({ customer }: { customer: Customer }) {
       </div>
       {open && (
         <div id={`cust-${customer.id}`} className="border-t p-4">
-          <CustomerForm customer={customer} onDone={close} />
+          <CustomerForm key={JSON.stringify(customer)} customer={customer} onDone={close} />
         </div>
       )}
     </div>
