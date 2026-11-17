@@ -181,7 +181,10 @@ export async function checkOut(_prev: ActionResult, fd: FormData): Promise<Actio
   const exitTime = str(fd, 'exit_time')
   if (!UUID_RE.test(logId) || !ISO_DATE_RE.test(date)) return { error: '資料唔齊。' }
   if (!TIME_RE.test(exitTime)) return { error: '請輸入離場時間。' }
-
+  const freezeStop = str(fd, 'freeze_stop_time')
+  if (freezeStop && !TIME_RE.test(freezeStop)) return { error: '停凍時間格式唔啱。' }
+  if (freezeStop && freezeStop > exitTime) return { error: '停凍時間唔可以遲過離場時間。' }
+  
   const supabase = await createClient()
   const isEdit = str(fd, 'mode') === 'edit'
   if (isEdit) {
@@ -193,6 +196,7 @@ export async function checkOut(_prev: ActionResult, fd: FormData): Promise<Actio
     p_date: date,
     p_exit_time: exitTime,
     p_exit_label: str(fd, 'exit_label').slice(0, 20),
+  p_freeze_stop_time: freezeStop || null,
   })
   if (error) return dbError(error)
   refresh(yard)

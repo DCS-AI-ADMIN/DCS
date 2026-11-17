@@ -21,7 +21,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { checkOut, deleteCheckIn, setLongRun, undoCheckOut } from '@/app/(app)/[yard]/fridge/actions'
-import { fmtDate, hkNowRounded } from '@/lib/dates'
+import { fmtDate, fmtTime, hkDateOf, hkNowRounded } from '@/lib/dates'
 import type { ActionResult, FridgeRow } from '@/lib/fridge-types'
 
 export function RowActions({ yard, date, row }: { yard: string; date: string; row: FridgeRow }) {
@@ -79,6 +79,88 @@ export function RowActions({ yard, date, row }: { yard: string; date: string; ro
   )
 }
 
+function defaultFreezeStop(row: FridgeRow, date: string, exitTime: string) {
+  const entryTime = fmtTime(row.entry_at)
+  if (hkDateOf(row.entry_at) >= date) return entryTime
+  return exitTime && exitTime < entryTime ? exitTime : entryTime
+}
+
+function CheckOutTimes({
+  row,
+  date,
+  initialExit,
+  initialLabel,
+}: {
+  row: FridgeRow
+  date: string
+  initialExit: string
+  initialLabel: string
+}) {
+  const [exitTime, setExitTime] = useState(initialExit)
+  const [manualStop, setManualStop] = useState<string | null>(null)
+  const autoStop = defaultFreezeStop(row, date, exitTime)
+  const stop = manualStop ?? autoStop
+  const overtime = manualStop !== null && manualStop !== autoStop
+
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-4">
+        <div className="flex flex-col gap-2">
+          <Label htmlFor={`co-t-${row.id}`}>離場時間</Label>
+          <Input
+            id={`co-t-${row.id}`}
+            name="exit_time"
+            type="time"
+            step={300}
+            required
+            value={exitTime}
+            onChange={(e) => setExitTime(e.target.value)}
+            className="h-11 text-base tabular-nums"
+          />
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor={`co-l-${row.id}`}>標記（可選）</Label>
+          <Input
+            id={`co-l-${row.id}`}
+            name="exit_label"
+            placeholder="例如 過貨"
+            defaultValue={initialLabel}
+            className="h-11 text-base"
+          />
+        </div>
+      </div>
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor={`co-f-${row.id}`}>停凍時間</Label>
+          {overtime && (
+            <button
+              type="button"
+              onClick={() => setManualStop(null)}
+              className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+            >
+              {`還原預設 ${autoStop}`}
+            </button>
+          )}
+        </div>
+        <Input
+          id={`co-f-${row.id}`}
+          type="time"
+          step={300}
+          value={stop}
+          onChange={(e) => setManualStop(e.target.value || null)}
+          className="h-11 text-base tabular-nums"
+        />
+        {overtime && <input type="hidden" name="freeze_stop_time" value={manualStop ?? ''} />}
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {overtime
+            ? '已手動設定停凍時間，會按呢個時間計超時停凍。'
+            : `預設按入場時刻 ${fmtTime(row.entry_at)} 自動計；有超時停凍先需要改。`}
+        </p>
+      </div>
+    </>
+  )
+}
+
 export function CheckOutDialog({
   yard,
   date,
@@ -123,31 +205,12 @@ export function CheckOutDialog({
             <input type="hidden" name="log_id" value={row.id} />
             <input type="hidden" name="date" value={date} />
             {edit && <input type="hidden" name="mode" value="edit" />}
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-2">
-                <Label htmlFor={`co-t-${row.id}`}>離場時間</Label>
-                <Input
-                  id={`co-t-${row.id}`}
-                  name="exit_time"
-                  type="time"
-                  step={300}
-                  required
-                  defaultValue={defaultTime ?? hkNowRounded()}
-                  className="h-11 text-base tabular-nums"
-                />
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor={`co-l-${row.id}`}>標記（可選）</Label>
-                <Input
-                  id={`co-l-${row.id}`}
-                  name="exit_label"
-                  placeholder="例如 過貨"
-                  defaultValue={edit ? (row.exit_label ?? '') : undefined}
-                  className="h-11 text-base"
-                />
-              </div>
-            </div>
-            <p className="text-xs leading-relaxed text-muted-foreground">停凍時間會按入場時刻自動計，之後可以再改。</p>
+            <CheckOutTimes
+              row={row}
+              date={date}
+              initialExit={defaultTime ?? hkNowRounded()}
+              initialLabel={edit ? (row.exit_label ?? '') : ''}
+            />
             {state.error && (
               <p role="alert" className="text-sm text-destructive">
                 {state.error}
