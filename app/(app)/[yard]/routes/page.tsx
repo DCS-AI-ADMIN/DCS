@@ -17,6 +17,7 @@ import { getYardOrNotFound } from '@/lib/yard'
 import { cn } from '@/lib/utils'
 
 export const metadata = { title: '路線圖｜港龍貨櫃' }
+export const maxDuration = 300
 
 const TABS = [
   { key: 'list', label: '列表清單', icon: ListOrdered },
