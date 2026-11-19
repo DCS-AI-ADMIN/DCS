@@ -21,6 +21,8 @@ export type Customer = {
   tel: string | null
   fax: string | null
   emails: string[]
+  freeze_window_start?: string | null
+  freeze_window_end?: string | null
   is_active: boolean
 }
 
@@ -90,6 +92,36 @@ export function CustomerForm({
           />
         </Field>
       </div>
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-sm font-medium">指定打凍時段（留空即 24 小時打凍）</legend>
+        <div className="flex flex-wrap items-center gap-2">
+          <Label htmlFor={`${p}-fws`} className="sr-only">
+            打凍開始時間
+          </Label>
+          <Input
+            id={`${p}-fws`}
+            name="freeze_window_start"
+            type="time"
+            step={60}
+            defaultValue={customer?.freeze_window_start?.slice(0, 5) ?? ''}
+            className="h-10 w-32"
+          />
+          <span className="text-sm text-muted-foreground">至</span>
+          <Label htmlFor={`${p}-fwe`} className="sr-only">
+            打凍結束時間
+          </Label>
+          <Input
+            id={`${p}-fwe`}
+            name="freeze_window_end"
+            type="time"
+            step={60}
+            defaultValue={customer?.freeze_window_end?.slice(0, 5) ?? ''}
+            className="h-10 w-32"
+          />
+          <span className="text-xs text-muted-foreground">其他時段雪櫃表顯示 NIL</span>
+        </div>
+      </fieldset>
 
       <div className="flex flex-wrap gap-x-8 gap-y-3">
         <Toggle id={`${p}-print`} name="print_customer_sheet" label="需要客戶雪櫃表" defaultChecked={customer?.print_customer_sheet} />

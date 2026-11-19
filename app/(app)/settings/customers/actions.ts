@@ -8,6 +8,7 @@ export type CustomerFormState = { error?: string; ok?: string; savedAt?: number 
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const SHORT_CODE_RE = /^[A-Z0-9][A-Z0-9_-]{0,19}$/
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 
 function text(formData: FormData, key: string, max = 120) {
   const v = String(formData.get(key) ?? '').trim()
@@ -33,6 +34,12 @@ export async function saveCustomer(_prev: CustomerFormState, formData: FormData)
   const badEmail = emails.find((e) => !EMAIL_RE.test(e))
   if (badEmail) return { error: `電郵格式唔啱：${badEmail}` }
 
+  const windowStart = text(formData, 'freeze_window_start', 5)
+  const windowEnd = text(formData, 'freeze_window_end', 5)
+  if (Boolean(windowStart) !== Boolean(windowEnd)) return { error: '打凍時段要同時填開始及結束時間。' }
+  if (windowStart && (!TIME_RE.test(windowStart) || !TIME_RE.test(windowEnd!))) return { error: '打凍時段時間格式唔啱。' }
+  if (windowStart && windowStart === windowEnd) return { error: '打凍時段開始及結束時間不可相同。' }
+
   let vipOrder: number | null = null
   if (isVip && vipOrderRaw) {
     vipOrder = Number.parseInt(vipOrderRaw, 10)
@@ -51,6 +58,8 @@ export async function saveCustomer(_prev: CustomerFormState, formData: FormData)
     tel: text(formData, 'tel', 80),
     fax: text(formData, 'fax', 80),
     emails,
+    freeze_window_start: windowStart,
+    freeze_window_end: windowStart ? windowEnd : null,
     is_active: id ? formData.get('is_active') === 'on' : true,
   }
 
