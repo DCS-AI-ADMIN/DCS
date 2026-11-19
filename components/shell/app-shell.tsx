@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Building2, CalendarClock, FileText, Fuel, LayoutGrid, Route, Snowflake, Truck, Users } from 'lucide-react'
+import { Building2, CalendarClock, FileText, Fuel, LayoutGrid, Route, Rows3, Snowflake, Truck, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { UserMenu } from '@/components/shell/user-menu'
 import { YardSwitcher } from '@/components/shell/yard-switcher'
@@ -40,6 +40,7 @@ export function AppShell({
       ? [
           { href: '/settings/customers', label: '客戶管理', icon: Building2 },
           { href: '/settings/schedule', label: '假期時段', icon: CalendarClock },
+          { href: '/settings/bays', label: '場地底位', icon: Rows3 },
           { href: '/settings/users', label: '用戶管理', icon: Users },
         ]
       : []),
