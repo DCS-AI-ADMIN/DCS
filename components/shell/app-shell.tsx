@@ -47,7 +47,7 @@ export function AppShell({
 
   return (
     <div className="flex min-h-svh flex-col lg:flex-row">
-      <aside className="hidden w-60 shrink-0 flex-col gap-6 bg-sidebar px-3 py-5 text-sidebar-foreground lg:flex">
+      <aside className="hidden w-60 shrink-0 flex-col gap-6 overflow-y-auto bg-sidebar px-3 py-5 text-sidebar-foreground lg:sticky lg:top-0 lg:flex lg:h-svh">
         <Link href="/" className="flex items-center gap-3 px-2">
           <span className="flex size-8 items-center justify-center rounded-md bg-sidebar-primary font-mono text-xs font-semibold text-sidebar-primary-foreground">
             DC
@@ -76,7 +76,7 @@ export function AppShell({
           </nav>
         )}
 
-        <nav aria-label="系統" className="mt-auto flex flex-col gap-1 border-t border-sidebar-border pt-4">
+        <nav aria-label="系統" className="flex flex-col gap-1 border-t border-sidebar-border pt-4">
           {globalNav.map((item) => (
             <SidebarLink
               key={item.href}

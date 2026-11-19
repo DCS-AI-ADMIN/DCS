@@ -27,7 +27,7 @@ export function FridgeSheet({
   }
 
   return (
-    <div className="overflow-x-auto rounded-lg border bg-card">
+    <div className="overflow-x-auto rounded-lg border bg-card md:max-h-[calc(100svh-7.5rem)] md:overflow-auto md:overscroll-contain">
       <div role="table" aria-label={`${fmtDate(date)} 內部雪櫃表`} className="flex min-w-full flex-col md:w-max">
         <div
           role="row"

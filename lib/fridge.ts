@@ -59,7 +59,13 @@ export async function loadFridgeSheet(yard: string, date: string) {
       .eq('business_date', date)
       .maybeSingle<SheetInfo>(),
     getSheetDates(yard),
-    supabase.from('customers').select('id, name, is_active').order('name').returns<(CustomerOption & { is_active: boolean })[]>(),
+    supabase
+      .from('customers')
+      .select('id, name, is_active, freeze_window_start, freeze_window_end')
+      .order('name')
+      .returns<
+        (CustomerOption & { is_active: boolean; freeze_window_start: string | null; freeze_window_end: string | null })[]
+      >(),
   ])
 
   const customerList = customers ?? []
@@ -88,13 +94,16 @@ export async function loadFridgeSheet(yard: string, date: string) {
     supabase
       .from('internal_fridge_logs')
       .select(
-        'id, container_no, customer_id, set_point, entry_date, entry_at, entry_label, exit_date, exit_at, exit_label, freeze_start_label, source, custom_fields',
+        'id, container_no, customer_id, set_point, entry_date, entry_at, entry_label, exit_date, exit_at, exit_label, freeze_start_label, freeze_stop_at, source, custom_fields',
       )
       .eq('yard_code', yard)
       .lte('entry_date', date)
       .or(`exit_date.is.null,exit_date.gte.${date}`)
       .returns<
-        (Omit<FridgeRow, 'customer_name' | 'isNewToday' | 'readings' | 'remark' | 'long_run'> & { custom_fields: unknown })[]
+        (Omit<
+          FridgeRow,
+          'customer_name' | 'isNewToday' | 'readings' | 'remark' | 'long_run' | 'freeze_window_start' | 'freeze_window_end'
+        > & { custom_fields: unknown })[]
       >(),
   ])
 
@@ -150,6 +159,7 @@ export async function loadFridgeSheet(yard: string, date: string) {
 
   const rank = new Map(customerList.map((c, i) => [c.id, i]))
   const nameOf = new Map(customerList.map((c) => [c.id, c.name]))
+  const windowOf = new Map(customerList.map((c) => [c.id, c]))
   const readingMap = new Map<string, Record<string, Reading>>()
   for (const r of readings ?? []) {
     const m = readingMap.get(r.fridge_log_id) ?? {}
@@ -169,6 +179,8 @@ export async function loadFridgeSheet(yard: string, date: string) {
       long_run: isLongRun(custom_fields),
       set_point: l.set_point === null ? null : Number(l.set_point),
       customer_name: nameOf.get(l.customer_id) ?? '—',
+      freeze_window_start: windowOf.get(l.customer_id)?.freeze_window_start?.slice(0, 5) ?? null,
+      freeze_window_end: windowOf.get(l.customer_id)?.freeze_window_end?.slice(0, 5) ?? null,
       isNewToday: l.entry_date === date,
       readings: readingMap.get(l.id) ?? {},
       remark: noteMap.get(l.id) ?? '',

@@ -28,6 +28,9 @@ export type FridgeRow = {
   exit_at: string | null
   exit_label: string | null
   freeze_start_label: string | null
+  freeze_stop_at: string | null
+  freeze_window_start: string | null
+  freeze_window_end: string | null
   source: 'check_in' | 'transfer_freeze'
   isNewToday: boolean
   readings: Record<string, Reading>

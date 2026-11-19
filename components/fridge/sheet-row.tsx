@@ -9,9 +9,14 @@ import { RemarkCell } from '@/components/fridge/remark-cell'
 import { LongRunMark } from '@/components/long-run-mark'
 import { CheckOutDialog, RowActions } from '@/components/fridge/row-actions'
 import { SetPointCell } from '@/components/fridge/set-point-cell'
-import { fmtDate, fmtTime, slotKey } from '@/lib/dates'
+import { fmtDate, fmtTime, hkDateOf, slotKey } from '@/lib/dates'
 import type { FridgeRow, SheetSlot } from '@/lib/fridge-types'
 import { cn } from '@/lib/utils'
+
+function inFreezeWindow(key: string, start: string | null, end: string | null) {
+  if (!start || !end) return true
+  return start < end ? key >= start && key <= end : key >= start || key <= end
+}
 
 export function SheetRow({
   yard,
@@ -36,6 +41,9 @@ export function SheetRow({
   const rowEditable = editable && (!exited || unlocked)
   const exitTime = exited ? fmtTime(row.exit_at) : null
   const entryTime = row.entry_date === date && row.entry_at != null ? fmtTime(row.entry_at) : null
+  const freezeStopDate = row.freeze_stop_at ? hkDateOf(row.freeze_stop_at) : null
+  const freezeStopTime =
+    freezeStopDate == null || freezeStopDate > date ? null : freezeStopDate < date ? '' : fmtTime(row.freeze_stop_at)
 
   return (
     <div
@@ -131,8 +139,13 @@ export function SheetRow({
       <div className="grid grid-cols-3 gap-2 md:contents">
         {slots.map((s, slotIndex) => {
           const key = slotKey(s.slot_time)
-          const isOut = exitTime != null && key > exitTime
-          const isNil = !isOut && entryTime != null && key < entryTime && row.readings[key] == null
+          const hasReading = row.readings[key] != null
+          const isOut =
+            (exitTime != null && key > exitTime) || (freezeStopTime != null && key > freezeStopTime && !hasReading)
+          const isNil =
+            !isOut &&
+            !hasReading &&
+            ((entryTime != null && key < entryTime) || !inFreezeWindow(key, row.freeze_window_start, row.freeze_window_end))
           const fixedText = isOut ? '(OUT)' : isNil ? '<NIL>' : null
           return (
             <div role="cell" key={s.slot_time} data-slot={key} className="flex flex-col gap-1 md:block">
