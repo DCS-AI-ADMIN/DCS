@@ -25,22 +25,15 @@ const REASONS = ['打風', '黑雨', '其他']
 type ReasonIconComponent = ComponentType<{ className?: string; strokeWidth?: number }>
 
 const REASON_ICON: Record<string, { icon: ReasonIconComponent; className: string }> = {
-  打風: { icon: CycloneIcon, className: 'bg-typhoon text-typhoon-foreground' },
-  黑雨: { icon: CloudRainWind, className: 'bg-black-rain text-black-rain-foreground' },
-  其他: { icon: TriangleAlert, className: 'bg-muted text-muted-foreground' },
+  打風: { icon: CycloneIcon, className: 'text-typhoon' },
+  黑雨: { icon: CloudRainWind, className: 'text-black-rain' },
+  其他: { icon: TriangleAlert, className: 'text-muted-foreground' },
 }
 
 function ReasonIcon({ reason, className }: { reason: string; className?: string }) {
   const meta = REASON_ICON[reason] ?? REASON_ICON['其他']
   const Icon = meta.icon
-  return (
-    <span
-      aria-hidden="true"
-      className={cn('inline-flex size-5 shrink-0 items-center justify-center rounded', meta.className, className)}
-    >
-      <Icon className="size-3.5" strokeWidth={2.5} />
-    </span>
-  )
+  return <Icon aria-hidden="true" className={cn('size-4 shrink-0', meta.className, className)} strokeWidth={2.5} />
 }
 
 export function EarlyCloseDialog({
@@ -74,7 +67,14 @@ export function EarlyCloseDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button variant={active ? 'destructive' : 'outline'} />}>
+      <DialogTrigger
+        render={
+          <Button
+            variant="outline"
+            className={cn(active && 'border-destructive text-destructive hover:text-destructive')}
+          />
+        }
+      >
         <ReasonIcon reason={active ? (reason ?? '打風') : '打風'} />
         {active ? `${reason ?? '打風'} ${closeAt?.slice(0, 5)} 收工` : '打風收工'}
       </DialogTrigger>
@@ -115,8 +115,9 @@ export function EarlyCloseDialog({
                   key={r}
                   type="button"
                   size="sm"
-                  variant={why === r ? 'default' : 'outline'}
+                  variant="outline"
                   aria-pressed={why === r}
+                  className={cn(why === r && 'border-primary bg-accent ring-2 ring-primary/30')}
                   onClick={() => setWhy(r)}
                 >
                   <ReasonIcon reason={r} />
