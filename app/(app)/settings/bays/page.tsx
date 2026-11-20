@@ -1,3 +1,4 @@
+import { AddBayForm } from '@/components/bays/add-bay-form'
 import { BayDefaultsRow, type BayRow } from '@/components/bays/bay-defaults-row'
 import { getAccessibleYards, requireRole } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
@@ -22,7 +23,7 @@ export default async function BaysPage() {
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold">場地底位預設值</h1>
         <p className="text-pretty text-sm leading-relaxed text-muted-foreground">
-          設定每個底嘅行數、最高樓數同第 1 行可疊幾多樓。改完之後路線圖即時跟新數；如果今日或之後嘅路線圖已有櫃放喺會被收走嘅位，系統唔會俾你收細。
+          設定每個底嘅行數、最高樓數同第 1 行可疊幾多樓，亦可即時新增或刪除永久底位。改完之後路線圖即時跟新數；如果收細或刪除會影響今日或之後路線圖已放好嘅櫃，系統會先提你確認，確認後嗰啲櫃會移出路線圖，轉為未有櫃位。
         </p>
       </header>
 
@@ -44,6 +45,7 @@ export default async function BaysPage() {
                 ))}
               </ul>
             )}
+            <AddBayForm yardCode={yard.code} bayCodes={list.map((b) => b.code)} />
           </section>
         )
       })}
