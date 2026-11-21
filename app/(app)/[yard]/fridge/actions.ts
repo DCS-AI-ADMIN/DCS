@@ -213,6 +213,32 @@ export async function undoCheckOut(yard: string, logId: string): Promise<ActionR
   return { ok: '已取消離場' }
 }
 
+export async function changeEntryDate(input: {
+  yard: string
+  logId: string
+  date: string
+  newDate: string
+  backfill: boolean
+}): Promise<ActionResult> {
+  await requireUser()
+  const { yard, logId, date, newDate, backfill } = input
+  if (!UUID_RE.test(logId) || !ISO_DATE_RE.test(date) || !ISO_DATE_RE.test(newDate)) {
+    return { error: '資料唔齊。' }
+  }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('change_entry_date', {
+    p_log_id: logId,
+    p_date: date,
+    p_new_date: newDate,
+    p_backfill: backfill,
+  })
+  if (error) return dbError(error)
+  refresh(yard)
+  revalidatePath(`/${yard}/readings`)
+  const filled = Number(data ?? 0)
+  return { ok: backfill && filled > 0 ? `已改入場日期，補咗 ${filled} 格 Set Point 溫度` : '已改入場日期' }
+}
+
 export async function deleteCheckIn(yard: string, logId: string): Promise<ActionResult> {
   await requireUser()
   if (!UUID_RE.test(logId)) return { error: '資料唔齊。' }

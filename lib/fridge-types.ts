@@ -22,6 +22,7 @@ export type FridgeRow = {
   customer_name: string
   set_point: number | null
   entry_date: string
+  declared_entry_date: string | null
   entry_at: string
   entry_label: string | null
   exit_date: string | null

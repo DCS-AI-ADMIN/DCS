@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { LogOut, MoreHorizontal, Trash2, Undo2, Zap } from 'lucide-react'
+import { CalendarDays, LogOut, MoreHorizontal, Trash2, Undo2, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -20,12 +20,13 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { checkOut, deleteCheckIn, setLongRun, undoCheckOut } from '@/app/(app)/[yard]/fridge/actions'
+import { changeEntryDate, checkOut, deleteCheckIn, setLongRun, undoCheckOut } from '@/app/(app)/[yard]/fridge/actions'
 import { fmtDate, fmtTime, hkDateOf, hkNowRounded } from '@/lib/dates'
 import type { ActionResult, FridgeRow } from '@/lib/fridge-types'
 
 export function RowActions({ yard, date, row }: { yard: string; date: string; row: FridgeRow }) {
   const [outOpen, setOutOpen] = useState(false)
+  const [entryOpen, setEntryOpen] = useState(false)
   const [pending, start] = useTransition()
   const exitedToday = row.exit_date === date
   const canDelete = row.isNewToday && !row.exit_at && row.source === 'check_in' && Object.keys(row.readings).length === 0
@@ -49,6 +50,10 @@ export function RowActions({ yard, date, row }: { yard: string; date: string; ro
           <DropdownMenuItem onClick={() => run(() => setLongRun({ yard, logId: row.id, on: !row.long_run }))}>
             <Zap className="size-4 text-info" aria-hidden="true" />
             {row.long_run ? '取消長打' : '設為長打'}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setEntryOpen(true)}>
+            <CalendarDays className="size-4" aria-hidden="true" />
+            修改入場日期
           </DropdownMenuItem>
           {exitedToday ? (
             <DropdownMenuItem onClick={() => run(() => undoCheckOut(yard, row.id))}>
@@ -75,7 +80,133 @@ export function RowActions({ yard, date, row }: { yard: string; date: string; ro
         </DropdownMenuContent>
       </DropdownMenu>
       <CheckOutDialog yard={yard} date={date} row={row} open={outOpen} onOpenChange={setOutOpen} />
+      {entryOpen && <EntryDateDialog yard={yard} date={date} row={row} open={entryOpen} onOpenChange={setEntryOpen} />}
     </>
+  )
+}
+
+function shiftDate(iso: string, days: number) {
+  const d = new Date(`${iso}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
+function EntryDateDialog({
+  yard,
+  date,
+  row,
+  open,
+  onOpenChange,
+}: {
+  yard: string
+  date: string
+  row: FridgeRow
+  open: boolean
+  onOpenChange: (v: boolean) => void
+}) {
+  const current = row.declared_entry_date ?? row.entry_date
+  const minDate = shiftDate(date, -7)
+  const [value, setValue] = useState(current)
+  const [askBackfill, setAskBackfill] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [pending, start] = useTransition()
+
+  const close = (v: boolean) => {
+    if (!v) {
+      setValue(current)
+      setAskBackfill(false)
+      setError(null)
+    }
+    onOpenChange(v)
+  }
+
+  const submit = (backfill: boolean) =>
+    start(async () => {
+      const res = await changeEntryDate({ yard, logId: row.id, date, newDate: value, backfill })
+      if (res.error) {
+        setError(res.error)
+        setAskBackfill(false)
+        return
+      }
+      toast.success(`${row.container_no} ${res.ok}`)
+      close(false)
+    })
+
+  const onSave = () => {
+    setError(null)
+    if (!value || value < minDate || value > date) {
+      setError(`入場日期只可以揀 ${fmtDate(minDate)} 至 ${fmtDate(date)}`)
+      return
+    }
+    if (value === current) {
+      close(false)
+      return
+    }
+    if (value < date) setAskBackfill(true)
+    else submit(false)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="font-mono">{row.container_no}</DialogTitle>
+          <DialogDescription>
+            {askBackfill
+              ? `是否連同 ${fmtDate(value)} 至昨天的雪櫃表舊紀錄一併修改？`
+              : `修改入場日期（現時 ${fmtDate(current)}）`}
+          </DialogDescription>
+        </DialogHeader>
+        {askBackfill ? (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              一併修改：已有紀錄會保留已填溫度；未有紀錄嘅日子會自動加返呢隻櫃，所有時段預設填 Set Point
+              {row.set_point === null ? '（呢隻櫃未有 Set Point，會留空）' : `（${row.set_point.toFixed(1)}）`}
+              ，之後可以再改。
+            </p>
+            <DialogFooter className="flex-col gap-2 sm:flex-col">
+              <Button disabled={pending} onClick={() => submit(true)}>
+                {pending ? '處理中…' : '是，一併修改'}
+              </Button>
+              <Button variant="outline" disabled={pending} onClick={() => submit(false)}>
+                否，只由今日起修改
+              </Button>
+            </DialogFooter>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor={`ed-${row.id}`}>入場日期</Label>
+              <Input
+                id={`ed-${row.id}`}
+                type="date"
+                min={minDate}
+                max={date}
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                className="h-11 text-base tabular-nums"
+              />
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {`最多只可以揀 ${fmtDate(date)} 起計前 7 日內`}
+              </p>
+            </div>
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => close(false)}>
+                取消
+              </Button>
+              <Button type="button" disabled={pending} onClick={onSave}>
+                {pending ? '處理中…' : '儲存'}
+              </Button>
+            </DialogFooter>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }
 
