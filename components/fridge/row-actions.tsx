@@ -53,7 +53,7 @@ export function RowActions({ yard, date, row }: { yard: string; date: string; ro
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setEntryOpen(true)}>
             <CalendarDays className="size-4" aria-hidden="true" />
-            修改入場日期
+            修改入場日期／時間
           </DropdownMenuItem>
           {exitedToday ? (
             <DropdownMenuItem onClick={() => run(() => undoCheckOut(yard, row.id))}>
@@ -106,7 +106,9 @@ function EntryDateDialog({
 }) {
   const current = row.declared_entry_date ?? row.entry_date
   const minDate = shiftDate(date, -7)
+  const currentTime = fmtTime(row.entry_at)
   const [value, setValue] = useState(current)
+  const [time, setTime] = useState(currentTime)
   const [askBackfill, setAskBackfill] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
@@ -114,6 +116,7 @@ function EntryDateDialog({
   const close = (v: boolean) => {
     if (!v) {
       setValue(current)
+      setTime(currentTime)
       setAskBackfill(false)
       setError(null)
     }
@@ -122,7 +125,7 @@ function EntryDateDialog({
 
   const submit = (backfill: boolean) =>
     start(async () => {
-      const res = await changeEntryDate({ yard, logId: row.id, date, newDate: value, backfill })
+      const res = await changeEntryDate({ yard, logId: row.id, date, newDate: value, newTime: time, backfill })
       if (res.error) {
         setError(res.error)
         setAskBackfill(false)
@@ -138,11 +141,15 @@ function EntryDateDialog({
       setError(`入場日期只可以揀 ${fmtDate(minDate)} 至 ${fmtDate(date)}`)
       return
     }
-    if (value === current) {
+    if (!time) {
+      setError('請填入場時間')
+      return
+    }
+    if (value === current && time === currentTime) {
       close(false)
       return
     }
-    if (value < date) setAskBackfill(true)
+    if (value !== current && value < date) setAskBackfill(true)
     else submit(false)
   }
 
@@ -154,7 +161,7 @@ function EntryDateDialog({
           <DialogDescription>
             {askBackfill
               ? `是否連同 ${fmtDate(value)} 至昨天的雪櫃表舊紀錄一併修改？`
-              : `修改入場日期（現時 ${fmtDate(current)}）`}
+              : `修改入場日期及時間（現時 ${fmtDate(current)} ${currentTime}）`}
           </DialogDescription>
         </DialogHeader>
         {askBackfill ? (
@@ -176,16 +183,31 @@ function EntryDateDialog({
         ) : (
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
-              <Label htmlFor={`ed-${row.id}`}>入場日期</Label>
-              <Input
-                id={`ed-${row.id}`}
-                type="date"
-                min={minDate}
-                max={date}
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                className="h-11 text-base tabular-nums"
-              />
+              <div className="grid grid-cols-[3fr_2fr] gap-3">
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor={`ed-${row.id}`}>入場日期</Label>
+                  <Input
+                    id={`ed-${row.id}`}
+                    type="date"
+                    min={minDate}
+                    max={date}
+                    value={value}
+                    onChange={(e) => setValue(e.target.value)}
+                    className="h-11 text-base tabular-nums"
+                  />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor={`et-${row.id}`}>入場時間</Label>
+                  <Input
+                    id={`et-${row.id}`}
+                    type="time"
+                    step={300}
+                    value={time}
+                    onChange={(e) => setTime(e.target.value)}
+                    className="h-11 text-base tabular-nums"
+                  />
+                </div>
+              </div>
               <p className="text-xs leading-relaxed text-muted-foreground">
                 {`最多只可以揀 ${fmtDate(date)} 起計前 7 日內`}
               </p>
