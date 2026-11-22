@@ -199,6 +199,11 @@ export async function checkOut(_prev: ActionResult, fd: FormData): Promise<Actio
   p_freeze_stop_time: freezeStop || null,
   })
   if (error) return dbError(error)
+  const { error: bkError } = await createAdminClient()
+    .from('internal_fridge_logs')
+    .update({ bk_at: null, bk_remind_at: null })
+    .eq('id', logId)
+  if (bkError) console.error('[fridge] clear bk failed', bkError.code, bkError.message)
   refresh(yard)
   return { ok: isEdit ? '離場時間已更新' : '已離場' }
 }
@@ -464,4 +469,54 @@ export async function setLongRun(input: { yard: string; logId: string; on: boole
   refresh(log.yard_code)
   revalidatePath(`/${log.yard_code}/routes`)
   return { ok: input.on ? '已設為長打' : '已取消長打' }
+}
+
+async function writeBk(
+  logId: string,
+  patch: { bk_at?: string | null; bk_remind_at: string | null },
+): Promise<ActionResult | null> {
+  const session = await requireUser()
+  if (!UUID_RE.test(logId)) return { error: '資料唔齊。' }
+  const supabase = await createClient()
+  const { data: log } = await supabase
+    .from('internal_fridge_logs')
+    .select('yard_code, exit_date')
+    .eq('id', logId)
+    .maybeSingle<{ yard_code: string; exit_date: string | null }>()
+  if (!log) return { error: '搵唔到呢隻櫃。' }
+  if (log.exit_date && patch.bk_remind_at) return { error: '呢隻櫃已經離場。' }
+  const { data: allowed } = await supabase.rpc('can_write_yard', { p_yard: log.yard_code })
+  if (!allowed) return { error: '你冇權限修改呢個場。' }
+
+  const admin = createAdminClient()
+  const { error } = await admin
+    .from('internal_fridge_logs')
+    .update({ ...patch, updated_by: session.user.id })
+    .eq('id', logId)
+  if (error) return dbError(error)
+  refresh(log.yard_code)
+  return null
+}
+
+export async function setBk(input: { logId: string; date: string; time: string }): Promise<ActionResult> {
+  if (!ISO_DATE_RE.test(input.date)) return { error: '請揀走櫃日期。' }
+  if (!TIME_RE.test(input.time)) return { error: '請揀提示時間。' }
+  const at = new Date(`${input.date}T${input.time}:00+08:00`)
+  if (Number.isNaN(at.getTime())) return { error: '日期格式唔啱。' }
+  if (at.getTime() < Date.now() - 60_000) return { error: '提示時間已過，請揀遲啲嘅時間。' }
+  if (at.getTime() > Date.now() + 60 * 86_400_000) return { error: '走櫃日期唔可以超過 60 日後。' }
+  const iso = at.toISOString()
+  const failed = await writeBk(input.logId, { bk_at: iso, bk_remind_at: iso })
+  return failed ?? { ok: `已設定 BK ${input.time}` }
+}
+
+export async function cancelBk(logId: string): Promise<ActionResult> {
+  const failed = await writeBk(logId, { bk_at: null, bk_remind_at: null })
+  return failed ?? { ok: '已取消 BK 預約' }
+}
+
+export async function snoozeBk(logId: string): Promise<ActionResult> {
+  const next = new Date(Date.now() + 10 * 60_000).toISOString()
+  const failed = await writeBk(logId, { bk_remind_at: next })
+  return failed ?? { ok: '10 分鐘後再提醒' }
 }

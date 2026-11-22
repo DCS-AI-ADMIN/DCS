@@ -37,6 +37,8 @@ export type FridgeRow = {
   readings: Record<string, Reading>
   remark: string
   long_run: boolean
+  bk_at: string | null
+  bk_remind_at: string | null
 }
 
 export function isLongRun(customFields: unknown) {
