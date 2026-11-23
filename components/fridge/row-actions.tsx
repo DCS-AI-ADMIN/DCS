@@ -54,8 +54,8 @@ export function RowActions({ yard, date, row }: { yard: string; date: string; ro
             {row.long_run ? '取消長打' : '設為長打'}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setEntryOpen(true)}>
-            <CalendarDays className="size-4" aria-hidden="true" />
-            修改入場日期／時間
+            <CalendarDays className="size-4 text-success" aria-hidden="true" />
+            修改入場日期
           </DropdownMenuItem>
           {!row.exit_at && (
             <DropdownMenuItem onClick={() => setBkOpen(true)}>
@@ -70,7 +70,7 @@ export function RowActions({ yard, date, row }: { yard: string; date: string; ro
             </DropdownMenuItem>
           ) : (
             <DropdownMenuItem onClick={() => setOutOpen(true)}>
-              <LogOut className="size-4" aria-hidden="true" />
+              <LogOut className="size-4 text-destructive" aria-hidden="true" />
               離場
             </DropdownMenuItem>
           )}
