@@ -2,7 +2,8 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { CalendarDays, LogOut, MoreHorizontal, Trash2, Undo2, Zap } from 'lucide-react'
+import { CalendarDays, LogOut, MoreHorizontal, Trash2, Truck, Undo2, Zap } from 'lucide-react'
+import { BkDialog } from '@/components/fridge/bk'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -27,6 +28,7 @@ import type { ActionResult, FridgeRow } from '@/lib/fridge-types'
 export function RowActions({ yard, date, row }: { yard: string; date: string; row: FridgeRow }) {
   const [outOpen, setOutOpen] = useState(false)
   const [entryOpen, setEntryOpen] = useState(false)
+  const [bkOpen, setBkOpen] = useState(false)
   const [pending, start] = useTransition()
   const exitedToday = row.exit_date === date
   const canDelete = row.isNewToday && !row.exit_at && row.source === 'check_in' && Object.keys(row.readings).length === 0
@@ -55,6 +57,12 @@ export function RowActions({ yard, date, row }: { yard: string; date: string; ro
             <CalendarDays className="size-4" aria-hidden="true" />
             修改入場日期／時間
           </DropdownMenuItem>
+          {!row.exit_at && (
+            <DropdownMenuItem onClick={() => setBkOpen(true)}>
+              <Truck className="size-4 text-accent" aria-hidden="true" />
+              {row.bk_at ? '修改 BK' : '設定 BK'}
+            </DropdownMenuItem>
+          )}
           {exitedToday ? (
             <DropdownMenuItem onClick={() => run(() => undoCheckOut(yard, row.id))}>
               <Undo2 className="size-4" aria-hidden="true" />
@@ -81,6 +89,7 @@ export function RowActions({ yard, date, row }: { yard: string; date: string; ro
       </DropdownMenu>
       <CheckOutDialog yard={yard} date={date} row={row} open={outOpen} onOpenChange={setOutOpen} />
       {entryOpen && <EntryDateDialog yard={yard} date={date} row={row} open={entryOpen} onOpenChange={setEntryOpen} />}
+      <BkDialog row={row} open={bkOpen} onOpenChange={setBkOpen} />
     </>
   )
 }

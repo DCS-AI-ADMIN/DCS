@@ -194,54 +194,58 @@ function BkForm({
   )
 }
 
+export function BkDialog({
+  row,
+  open,
+  onOpenChange,
+}: {
+  row: FridgeRow
+  open: boolean
+  onOpenChange: (v: boolean) => void
+}) {
+  const label = row.bk_at ? bkLabel(row.bk_at) : null
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="font-mono">{row.container_no}</DialogTitle>
+          <DialogDescription>{label ? `修改 BK 走櫃時間（現時 ${label.slice(4)}）` : '設定 BK 走櫃時間'}</DialogDescription>
+        </DialogHeader>
+        {open && (
+          <BkForm
+            idPrefix={`bk-${row.id}`}
+            logId={row.id}
+            initialAt={row.bk_at}
+            submitLabel={label ? '儲存' : '設定 BK'}
+            onDone={() => onOpenChange(false)}
+            onCancelBk={label ? () => onOpenChange(false) : undefined}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function BkControl({ row, editable }: { row: FridgeRow; editable: boolean }) {
   const [open, setOpen] = useState(false)
-  if (!row.bk_at && !editable) return null
+  if (!row.bk_at) return null
 
-  const label = row.bk_at ? bkLabel(row.bk_at) : null
-  const badge = label ? (
+  const label = bkLabel(row.bk_at)
+  const badge = (
     <Badge variant="outline" className="gap-1 border-accent bg-accent/10 font-mono text-foreground">
       <Truck className="size-3" aria-hidden="true" />
       {label}
     </Badge>
-  ) : null
+  )
+
+  if (!editable) return badge
 
   return (
     <>
-      {editable ? (
-        badge ? (
-          <button type="button" onClick={() => setOpen(true)} aria-label={`修改 ${row.container_no} ${label}`}>
-            {badge}
-          </button>
-        ) : (
-          <Button type="button" variant="outline" size="xs" onClick={() => setOpen(true)}>
-            <Truck aria-hidden="true" />
-            設定 BK
-          </Button>
-        )
-      ) : (
-        badge
-      )}
-      {editable && (
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent className="sm:max-w-sm">
-            <DialogHeader>
-              <DialogTitle className="font-mono">{row.container_no}</DialogTitle>
-              <DialogDescription>{label ? `修改 BK 走櫃時間（現時 ${label.slice(4)}）` : '設定 BK 走櫃時間'}</DialogDescription>
-            </DialogHeader>
-            {open && (
-              <BkForm
-                idPrefix={`bk-${row.id}`}
-                logId={row.id}
-                initialAt={row.bk_at}
-                submitLabel={label ? '儲存' : '設定 BK'}
-                onDone={() => setOpen(false)}
-                onCancelBk={label ? () => setOpen(false) : undefined}
-              />
-            )}
-          </DialogContent>
-        </Dialog>
-      )}
+      <button type="button" onClick={() => setOpen(true)} aria-label={`修改 ${row.container_no} ${label}`}>
+        {badge}
+      </button>
+      <BkDialog row={row} open={open} onOpenChange={setOpen} />
     </>
   )
 }

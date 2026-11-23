@@ -124,7 +124,7 @@ export function SheetRow({
               )}
             </span>
           )}
-          {!exited && (row.bk_at || rowEditable) && (
+          {!exited && row.bk_at && (
             <span className="flex">
               <BkControl row={row} editable={rowEditable} />
             </span>
