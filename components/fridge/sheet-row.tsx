@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Lock, Pencil } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { BkControl } from '@/components/fridge/bk'
 import { ReadingCell } from '@/components/fridge/reading-cell'
 import { RemarkCell } from '@/components/fridge/remark-cell'
 import { LongRunMark } from '@/components/long-run-mark'
@@ -121,6 +122,11 @@ export function SheetRow({
                   )}
                 </>
               )}
+            </span>
+          )}
+          {!exited && (row.bk_at || rowEditable) && (
+            <span className="flex">
+              <BkControl row={row} editable={rowEditable} />
             </span>
           )}
         </div>

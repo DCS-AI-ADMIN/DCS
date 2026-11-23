@@ -3,6 +3,7 @@ import { Lock } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ClosedBadge } from '@/components/closing/closing-buttons'
+import { BkReminder } from '@/components/fridge/bk'
 import { CheckInDialog } from '@/components/fridge/check-in-dialog'
 import { DateBar } from '@/components/fridge/date-bar'
 import { FloatingDataButton } from '@/components/fridge/floating-data-button'
@@ -125,6 +126,9 @@ export default async function FridgePage({
               missingBySlot={missingBySlot}
               editable={editable}
             />
+          )}
+          {editable && (
+            <BkReminder yard={yard.code} date={date} rows={data.rows.filter((r) => r.bk_remind_at && !r.exit_date)} />
           )}
           <FridgeSheet yard={yard.code} date={date} rows={data.rows} slots={data.slots} editable={editable} />
           {!writer && <p className="text-sm text-muted-foreground">你嘅帳戶只可以睇。</p>}
