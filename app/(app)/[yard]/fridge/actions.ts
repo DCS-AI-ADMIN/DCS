@@ -143,6 +143,14 @@ export async function checkIn(_prev: ActionResult, fd: FormData): Promise<Action
   if (!/^\*?[A-Z]{4}\d{7}$/.test(containerNo)) return { error: '櫃號要係 4 個英文字母加 7 個數字，例如 MSCU1234565。' }
   if (isManual ? !manualName : !UUID_RE.test(customerId)) return { error: isManual ? '請輸入客戶名稱。' : '請揀客戶。' }
   if (!TIME_RE.test(entryTime)) return { error: '請輸入入場時間。' }
+  const wantsBk = str(fd, 'bk_on') === '1'
+  const bkTransfer = str(fd, 'bk_transfer') === '1'
+  let bkIso: string | null = null
+  if (wantsBk) {
+    const ts = bkTimestamp(str(fd, 'bk_date'), str(fd, 'bk_time'))
+    if ('error' in ts) return { error: `預定 BK：${ts.error}` }
+    bkIso = ts.iso
+  }
   let setPoint: number | null = null
   if (setPointRaw) {
   setPoint = Number(setPointRaw)
@@ -169,8 +177,28 @@ export async function checkIn(_prev: ActionResult, fd: FormData): Promise<Action
     p_entry_label: isTransfer ? '過貨' : null,
   })
   if (error) return dbError(error)
+
+  let bkNote = ''
+  if (bkIso) {
+    const { data: log } = await supabase
+      .from('internal_fridge_logs')
+      .select('id')
+      .eq('yard_code', yard)
+      .eq('container_no', containerNo)
+      .is('exit_date', null)
+      .order('entry_at', { ascending: false })
+      .limit(1)
+      .maybeSingle<{ id: string }>()
+    const { error: bkError } = log
+      ? await createAdminClient()
+          .from('internal_fridge_logs')
+          .update({ bk_at: bkIso, bk_remind_at: bkIso, bk_transfer: bkTransfer, updated_by: session.user.id })
+          .eq('id', log.id)
+      : { error: true }
+    bkNote = bkError ? '（預定 BK 未能設定，請喺「⋯」再設定）' : `，已預定${bkTransfer ? '過貨' : ' BK'}`
+  }
   refresh(yard)
-  return { ok: `${containerNo} 已入場` }
+  return { ok: `${containerNo} 已入場${bkNote}` }
 }
 
 export async function checkOut(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
@@ -473,7 +501,7 @@ export async function setLongRun(input: { yard: string; logId: string; on: boole
 
 async function writeBk(
   logId: string,
-  patch: { bk_at?: string | null; bk_remind_at: string | null },
+  patch: { bk_at?: string | null; bk_remind_at: string | null; bk_transfer?: boolean },
 ): Promise<ActionResult | null> {
   const session = await requireUser()
   if (!UUID_RE.test(logId)) return { error: '資料唔齊。' }
@@ -498,20 +526,31 @@ async function writeBk(
   return null
 }
 
-export async function setBk(input: { logId: string; date: string; time: string }): Promise<ActionResult> {
-  if (!ISO_DATE_RE.test(input.date)) return { error: '請揀走櫃日期。' }
-  if (!TIME_RE.test(input.time)) return { error: '請揀提示時間。' }
-  const at = new Date(`${input.date}T${input.time}:00+08:00`)
+function bkTimestamp(date: string, time: string): { iso: string } | { error: string } {
+  if (!ISO_DATE_RE.test(date)) return { error: '請揀走櫃日期。' }
+  if (!TIME_RE.test(time)) return { error: '請揀提示時間。' }
+  const at = new Date(`${date}T${time}:00+08:00`)
   if (Number.isNaN(at.getTime())) return { error: '日期格式唔啱。' }
   if (at.getTime() < Date.now() - 60_000) return { error: '提示時間已過，請揀遲啲嘅時間。' }
   if (at.getTime() > Date.now() + 60 * 86_400_000) return { error: '走櫃日期唔可以超過 60 日後。' }
-  const iso = at.toISOString()
-  const failed = await writeBk(input.logId, { bk_at: iso, bk_remind_at: iso })
-  return failed ?? { ok: `已設定 BK ${input.time}` }
+  return { iso: at.toISOString() }
+}
+
+export async function setBk(input: {
+  logId: string
+  date: string
+  time: string
+  transfer?: boolean
+}): Promise<ActionResult> {
+  const ts = bkTimestamp(input.date, input.time)
+  if ('error' in ts) return ts
+  const transfer = input.transfer === true
+  const failed = await writeBk(input.logId, { bk_at: ts.iso, bk_remind_at: ts.iso, bk_transfer: transfer })
+  return failed ?? { ok: `已設定 ${transfer ? '過貨' : 'BK'} ${input.time}` }
 }
 
 export async function cancelBk(logId: string): Promise<ActionResult> {
-  const failed = await writeBk(logId, { bk_at: null, bk_remind_at: null })
+  const failed = await writeBk(logId, { bk_at: null, bk_remind_at: null, bk_transfer: false })
   return failed ?? { ok: '已取消 BK 預約' }
 }
 

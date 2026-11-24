@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { AlarmClock, Truck } from 'lucide-react'
+import { AlarmClock, ArrowLeftRight, Truck } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -27,7 +27,7 @@ const TIME_PRESETS = [
   { label: '晚上', time: '21:00' },
 ] as const
 
-export function bkLabel(at: string, today = hkToday()) {
+export function bkLabel(at: string, today = hkToday(), transfer = false) {
   const day = hkDateOf(at)
   const prefix =
     day === today
@@ -37,7 +37,11 @@ export function bkLabel(at: string, today = hkToday()) {
         : day === addDays(today, -1)
           ? '昨日'
           : fmtDate(day).slice(0, 5)
-  return `BK: ${prefix} ${fmtTime(at)}`
+  return `${transfer ? '過貨' : 'BK'}: ${prefix} ${fmtTime(at)}`
+}
+
+function bkWhen(at: string) {
+  return bkLabel(at).replace(/^BK: /, '')
 }
 
 function Choice({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -54,63 +58,56 @@ function Choice({ active, onClick, children }: { active: boolean; onClick: () =>
   )
 }
 
-function BkForm({
+export function BkFields({
   idPrefix,
-  initialAt,
-  submitLabel,
-  onDone,
-  onCancelBk,
-  onBack,
-  logId,
+  day,
+  time,
+  transfer,
+  onDayChange,
+  onTimeChange,
+  onTransferChange,
+  initialCustomDay = false,
+  initialCustomTime = false,
 }: {
   idPrefix: string
-  initialAt: string | null
-  submitLabel: string
-  onDone: () => void
-  onCancelBk?: () => void
-  onBack?: () => void
-  logId: string
+  day: string
+  time: string
+  transfer: boolean
+  onDayChange: (v: string) => void
+  onTimeChange: (v: string) => void
+  onTransferChange: (v: boolean) => void
+  initialCustomDay?: boolean
+  initialCustomTime?: boolean
 }) {
   const today = hkToday()
   const tomorrow = addDays(today, 1)
-  const initialDay = initialAt && hkDateOf(initialAt) >= today ? hkDateOf(initialAt) : today
-  const initialTime = initialAt ? fmtTime(initialAt) : '18:00'
-  const [day, setDay] = useState(initialDay)
-  const [customDay, setCustomDay] = useState(initialDay !== today && initialDay !== tomorrow)
-  const [time, setTime] = useState(initialTime)
-  const [customTime, setCustomTime] = useState(!TIME_PRESETS.some((p) => p.time === initialTime))
-  const [error, setError] = useState<string | null>(null)
-  const [pending, start] = useTransition()
-
-  const submit = () => {
-    setError(null)
-    if (!day || day < today) return setError('走櫃日期唔可以早過今日')
-    if (!time) return setError('請揀提示時間')
-    start(async () => {
-      const res = await setBk({ logId, date: day, time })
-      if (res.error) return setError(res.error)
-      toast.success(res.ok)
-      onDone()
-    })
-  }
-
-  const cancel = () =>
-    start(async () => {
-      const res = await cancelBk(logId)
-      if (res.error) return setError(res.error)
-      toast.success(res.ok)
-      onCancelBk?.()
-    })
+  const [customDay, setCustomDay] = useState(initialCustomDay)
+  const [customTime, setCustomTime] = useState(initialCustomTime)
 
   return (
-    <div className="flex flex-col gap-5">
+    <>
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm font-medium">走櫃日期</legend>
+        <legend className="mb-2 text-sm font-medium">類型</legend>
         <div className="flex gap-2">
-          <Choice active={!customDay && day === today} onClick={() => (setCustomDay(false), setDay(today))}>
+          <Choice active={!transfer} onClick={() => onTransferChange(false)}>
+            走櫃
+          </Choice>
+          <Choice active={transfer} onClick={() => onTransferChange(true)}>
+            <span className="flex items-center gap-1">
+              <ArrowLeftRight className="size-4" aria-hidden="true" />
+              過貨
+            </span>
+          </Choice>
+        </div>
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-2 text-sm font-medium">{transfer ? '過貨日期' : '走櫃日期'}</legend>
+        <div className="flex gap-2">
+          <Choice active={!customDay && day === today} onClick={() => (setCustomDay(false), onDayChange(today))}>
             今日
           </Choice>
-          <Choice active={!customDay && day === tomorrow} onClick={() => (setCustomDay(false), setDay(tomorrow))}>
+          <Choice active={!customDay && day === tomorrow} onClick={() => (setCustomDay(false), onDayChange(tomorrow))}>
             明日
           </Choice>
           <Choice active={customDay} onClick={() => setCustomDay(true)}>
@@ -120,14 +117,14 @@ function BkForm({
         {customDay && (
           <>
             <Label htmlFor={`${idPrefix}-d`} className="sr-only">
-              自選走櫃日期
+              自選日期
             </Label>
             <Input
               id={`${idPrefix}-d`}
               type="date"
               min={today}
               value={day}
-              onChange={(e) => setDay(e.target.value)}
+              onChange={(e) => onDayChange(e.target.value)}
               className="h-11 text-base tabular-nums"
             />
           </>
@@ -141,7 +138,7 @@ function BkForm({
             <Choice
               key={p.time}
               active={!customTime && time === p.time}
-              onClick={() => (setCustomTime(false), setTime(p.time))}
+              onClick={() => (setCustomTime(false), onTimeChange(p.time))}
             >
               <span>{p.label}</span>
               <span className="font-mono text-xs opacity-80">{p.time}</span>
@@ -161,12 +158,78 @@ function BkForm({
               type="time"
               step={300}
               value={time}
-              onChange={(e) => setTime(e.target.value)}
+              onChange={(e) => onTimeChange(e.target.value)}
               className="h-11 text-base tabular-nums"
             />
           </>
         )}
       </fieldset>
+    </>
+  )
+}
+
+function BkForm({
+  idPrefix,
+  initialAt,
+  initialTransfer = false,
+  submitLabel,
+  onDone,
+  onCancelBk,
+  onBack,
+  logId,
+}: {
+  idPrefix: string
+  initialAt: string | null
+  initialTransfer?: boolean
+  submitLabel: string
+  onDone: () => void
+  onCancelBk?: () => void
+  onBack?: () => void
+  logId: string
+}) {
+  const today = hkToday()
+  const tomorrow = addDays(today, 1)
+  const initialDay = initialAt && hkDateOf(initialAt) >= today ? hkDateOf(initialAt) : today
+  const initialTime = initialAt ? fmtTime(initialAt) : '18:00'
+  const [day, setDay] = useState(initialDay)
+  const [time, setTime] = useState(initialTime)
+  const [transfer, setTransfer] = useState(initialTransfer)
+  const [error, setError] = useState<string | null>(null)
+  const [pending, start] = useTransition()
+
+  const submit = () => {
+    setError(null)
+    if (!day || day < today) return setError('日期唔可以早過今日')
+    if (!time) return setError('請揀提示時間')
+    start(async () => {
+      const res = await setBk({ logId, date: day, time, transfer })
+      if (res.error) return setError(res.error)
+      toast.success(res.ok)
+      onDone()
+    })
+  }
+
+  const cancel = () =>
+    start(async () => {
+      const res = await cancelBk(logId)
+      if (res.error) return setError(res.error)
+      toast.success(res.ok)
+      onCancelBk?.()
+    })
+
+  return (
+    <div className="flex flex-col gap-5">
+      <BkFields
+        idPrefix={idPrefix}
+        day={day}
+        time={time}
+        transfer={transfer}
+        onDayChange={setDay}
+        onTimeChange={setTime}
+        onTransferChange={setTransfer}
+        initialCustomDay={initialDay !== today && initialDay !== tomorrow}
+        initialCustomTime={!TIME_PRESETS.some((p) => p.time === initialTime)}
+      />
 
       {error && (
         <p role="alert" className="text-sm text-destructive">
@@ -203,19 +266,22 @@ export function BkDialog({
   open: boolean
   onOpenChange: (v: boolean) => void
 }) {
-  const label = row.bk_at ? bkLabel(row.bk_at) : null
+  const label = row.bk_at ? bkLabel(row.bk_at, undefined, row.bk_transfer) : null
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle className="font-mono">{row.container_no}</DialogTitle>
-          <DialogDescription>{label ? `修改 BK 走櫃時間（現時 ${label.slice(4)}）` : '設定 BK 走櫃時間'}</DialogDescription>
+          <DialogDescription>
+            {row.bk_at ? `修改 BK 時間（現時 ${label}）` : '設定 BK 走櫃／過貨時間'}
+          </DialogDescription>
         </DialogHeader>
         {open && (
           <BkForm
             idPrefix={`bk-${row.id}`}
             logId={row.id}
             initialAt={row.bk_at}
+            initialTransfer={row.bk_transfer}
             submitLabel={label ? '儲存' : '設定 BK'}
             onDone={() => onOpenChange(false)}
             onCancelBk={label ? () => onOpenChange(false) : undefined}
@@ -230,10 +296,11 @@ export function BkControl({ row, editable }: { row: FridgeRow; editable: boolean
   const [open, setOpen] = useState(false)
   if (!row.bk_at) return null
 
-  const label = bkLabel(row.bk_at)
+  const label = bkLabel(row.bk_at, undefined, row.bk_transfer)
+  const Icon = row.bk_transfer ? ArrowLeftRight : Truck
   const badge = (
     <Badge variant="outline" className="gap-1 border-accent bg-accent/10 font-mono text-foreground">
-      <Truck className="size-3" aria-hidden="true" />
+      <Icon className="size-3" aria-hidden="true" />
       {label}
     </Badge>
   )
@@ -323,8 +390,9 @@ export function BkReminder({ yard, date, rows }: { yard: string; date: string; r
                 <span className="text-sm text-muted-foreground">
                   {current.customer_name}・原定提示{' '}
                   <span className="font-mono font-semibold text-foreground">
-                    {current.bk_at ? bkLabel(current.bk_at).slice(4) : ''}
+                    {current.bk_at ? bkWhen(current.bk_at) : ''}
                   </span>
+                  {current.bk_transfer && '・過貨'}
                   {snoozed && '（已延後）'}
                 </span>
               </div>

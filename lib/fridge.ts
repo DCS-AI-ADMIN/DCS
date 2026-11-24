@@ -94,7 +94,7 @@ export async function loadFridgeSheet(yard: string, date: string) {
     supabase
       .from('internal_fridge_logs')
       .select(
-        'id, container_no, customer_id, set_point, entry_date, declared_entry_date, entry_at, entry_label, exit_date, exit_at, exit_label, freeze_start_label, freeze_stop_at, source, custom_fields, bk_at, bk_remind_at',
+        'id, container_no, customer_id, set_point, entry_date, declared_entry_date, entry_at, entry_label, exit_date, exit_at, exit_label, freeze_start_label, freeze_stop_at, source, custom_fields, bk_at, bk_remind_at, bk_transfer',
       )
       .eq('yard_code', yard)
       .lte('entry_date', date)

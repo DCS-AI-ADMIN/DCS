@@ -39,6 +39,7 @@ export type FridgeRow = {
   long_run: boolean
   bk_at: string | null
   bk_remind_at: string | null
+  bk_transfer: boolean
 }
 
 export function isLongRun(customFields: unknown) {

@@ -2,7 +2,8 @@
 
 import { useActionState, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Plus } from 'lucide-react'
+import { Plus, Truck } from 'lucide-react'
+import { BkFields } from '@/components/fridge/bk'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -17,7 +18,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { checkContainerNo, checkIn } from '@/app/(app)/[yard]/fridge/actions'
 import { sanitizeTemp, toggleMinus } from '@/lib/temp-input'
-import { fmtDate, hkNowRounded } from '@/lib/dates'
+import { fmtDate, hkNowRounded, hkToday } from '@/lib/dates'
 import { NEW_CUSTOMER, type ActionResult, type CustomerOption } from '@/lib/fridge-types'
 
 function shiftIsoDate(iso: string, days: number) {
@@ -48,6 +49,10 @@ export function CheckInDialog({
   const [entryTime, setEntryTime] = useState(hkNowRounded)
   const [entryDate, setEntryDate] = useState(date)
   const [isTransfer, setIsTransfer] = useState(false)
+  const [bkOn, setBkOn] = useState(false)
+  const [bkDay, setBkDay] = useState(hkToday)
+  const [bkTime, setBkTime] = useState('18:00')
+  const [bkTransfer, setBkTransfer] = useState(false)
   const noRef = useRef<HTMLInputElement>(null)
   const minEntryDate = shiftIsoDate(date, -7)
   const [noCheck, setNoCheck] = useState<ActionResult & { value?: string }>({})
@@ -73,6 +78,10 @@ export function CheckInDialog({
     setEntryTime(hkNowRounded())
     setEntryDate(date)
     setIsTransfer(false)
+    setBkOn(false)
+    setBkDay(hkToday())
+    setBkTime('18:00')
+    setBkTransfer(false)
     setCustomerChoice(customers.length === 0 ? NEW_CUSTOMER : '')
   }
 
@@ -264,6 +273,42 @@ export function CheckInDialog({
               </div>
               {isTransfer && <input type="hidden" name="entry_label" value="過貨" />}
               <p className="text-xs text-muted-foreground">入場日期可以改返過去 7 日內，儲存後會同步更新嗰幾日嘅雪櫃表。</p>
+            </div>
+            <div className="flex flex-col gap-4 rounded-lg border p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 text-sm font-medium">
+                  <Truck className="size-4 text-muted-foreground" aria-hidden="true" />
+                  預定 BK
+                </span>
+                <Button
+                  type="button"
+                  variant={bkOn ? 'default' : 'outline'}
+                  size="sm"
+                  aria-pressed={bkOn}
+                  aria-expanded={bkOn}
+                  onClick={() => setBkOn((v) => !v)}
+                >
+                  {bkOn ? '已開啟' : '設定'}
+                </Button>
+              </div>
+              {bkOn && (
+                <>
+                  <input type="hidden" name="bk_on" value="1" />
+                  <input type="hidden" name="bk_date" value={bkDay} />
+                  <input type="hidden" name="bk_time" value={bkTime} />
+                  <input type="hidden" name="bk_transfer" value={bkTransfer ? '1' : '0'} />
+                  <BkFields
+                    idPrefix="ci-bk"
+                    day={bkDay}
+                    time={bkTime}
+                    transfer={bkTransfer}
+                    onDayChange={setBkDay}
+                    onTimeChange={setBkTime}
+                    onTransferChange={setBkTransfer}
+                  />
+                  <p className="text-xs text-muted-foreground">入場後會同步到雪櫃表「設定 BK」。</p>
+                </>
+              )}
             </div>
             {state.error && (
               <p role="alert" className="text-sm text-destructive">

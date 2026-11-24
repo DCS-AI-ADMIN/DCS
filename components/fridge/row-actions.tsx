@@ -146,8 +146,8 @@ function EntryDateDialog({
 
   const onSave = () => {
     setError(null)
-    if (!value || value < minDate || value > date) {
-      setError(`入場日期只可以揀 ${fmtDate(minDate)} 至 ${fmtDate(date)}`)
+    if (!value || value > date) {
+      setError(`入場日期唔可以遲過 ${fmtDate(date)}`)
       return
     }
     if (!time) {
@@ -158,7 +158,7 @@ function EntryDateDialog({
       close(false)
       return
     }
-    if (value !== current && value < date) setAskBackfill(true)
+    if (value !== current && value < date && value >= minDate) setAskBackfill(true)
     else submit(false)
   }
 
@@ -198,7 +198,6 @@ function EntryDateDialog({
                   <Input
                     id={`ed-${row.id}`}
                     type="date"
-                    min={minDate}
                     max={date}
                     value={value}
                     onChange={(e) => setValue(e.target.value)}
@@ -218,7 +217,7 @@ function EntryDateDialog({
                 </div>
               </div>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                {`最多只可以揀 ${fmtDate(date)} 起計前 7 日內`}
+                {`可自由揀日期；${fmtDate(minDate)} 或之後會問係咪一併修改舊紀錄，更早嘅日期只會由今日起修改。`}
               </p>
             </div>
             {error && (

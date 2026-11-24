@@ -13,7 +13,7 @@ import { EarlyCloseDialog } from '@/components/fridge/early-close-dialog'
 import { OpenDayPanel } from '@/components/fridge/open-day-panel'
 import { SlotReminder } from '@/components/fridge/slot-reminder'
 import { canWrite, requireUser } from '@/lib/auth'
-import { ISO_DATE_RE, slotKey } from '@/lib/dates'
+import { hkDateOf, ISO_DATE_RE, slotKey } from '@/lib/dates'
 import { loadFridgeSheet, resolveDefaultDate } from '@/lib/fridge'
 import { getYardOrNotFound } from '@/lib/yard'
 
@@ -37,6 +37,7 @@ export default async function FridgePage({
   const onSite = data.rows.filter((r) => r.exit_date !== date).length
   const exitedToday = data.rows.length - onSite
   const newToday = data.rows.filter((r) => r.isNewToday).length
+  const bkToday = data.rows.filter((r) => r.bk_remind_at && hkDateOf(r.bk_remind_at) === date).length
 
   const readableSlots = data.slots.filter((s) => !s.forced_label).map((s) => slotKey(s.slot_time))
   const missingBySlot: Record<string, string[]> = {}
@@ -116,6 +117,7 @@ export default async function FridgePage({
             <Stat label="上日在場" value={data.sheet.opening_fridge_count} />
             <Stat label="今日入場" value={newToday} />
             <Stat label="今日離場" value={exitedToday} />
+            <Stat label="今日 BK" value={bkToday} />
             <Stat label="現時在場" value={onSite} strong />
           </dl>
           {data.sheet.status === 'open' && (
