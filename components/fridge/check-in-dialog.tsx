@@ -278,7 +278,7 @@ export function CheckInDialog({
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-2 text-sm font-medium">
                   <Truck className="size-4 text-muted-foreground" aria-hidden="true" />
-                  預定 BK
+                  設定 BK
                 </span>
                 <Button
                   type="button"
@@ -286,7 +286,7 @@ export function CheckInDialog({
                   size="sm"
                   aria-pressed={bkOn}
                   aria-expanded={bkOn}
-  aria-label={bkOn ? '收起預定 BK' : '打開預定 BK'}
+  aria-label={bkOn ? '收起設定 BK' : '打開設定 BK'}
   onClick={() => setBkOn((v) => !v)}
   >
   <span aria-hidden="true">{bkOn ? '收起 ↑' : '打開 ↓'}</span>

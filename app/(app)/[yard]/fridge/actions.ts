@@ -148,7 +148,7 @@ export async function checkIn(_prev: ActionResult, fd: FormData): Promise<Action
   let bkIso: string | null = null
   if (wantsBk) {
     const ts = bkTimestamp(str(fd, 'bk_date'), str(fd, 'bk_time'))
-    if ('error' in ts) return { error: `預定 BK：${ts.error}` }
+    if ('error' in ts) return { error: `設定 BK：${ts.error}` }
     bkIso = ts.iso
   }
   let setPoint: number | null = null
@@ -195,7 +195,7 @@ export async function checkIn(_prev: ActionResult, fd: FormData): Promise<Action
           .update({ bk_at: bkIso, bk_remind_at: bkIso, bk_transfer: bkTransfer, updated_by: session.user.id })
           .eq('id', log.id)
       : { error: true }
-    bkNote = bkError ? '（預定 BK 未能設定，請喺「⋯」再設定）' : `，已預定${bkTransfer ? '過貨' : ' BK'}`
+    bkNote = bkError ? '（設定 BK 未能設定，請喺「⋯」再設定）' : `，已設定${bkTransfer ? '過貨' : ' BK'}`
   }
   refresh(yard)
   return { ok: `${containerNo} 已入場${bkNote}` }
