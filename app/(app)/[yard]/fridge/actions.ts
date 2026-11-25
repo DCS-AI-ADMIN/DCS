@@ -253,8 +253,9 @@ export async function changeEntryDate(input: {
   newDate: string
   newTime: string
   backfill: boolean
+  transfer?: boolean
 }): Promise<ActionResult> {
-  await requireUser()
+  const session = await requireUser()
   const { yard, logId, date, newDate, newTime, backfill } = input
   if (!UUID_RE.test(logId) || !ISO_DATE_RE.test(date) || !ISO_DATE_RE.test(newDate)) {
     return { error: '資料唔齊。' }
@@ -269,6 +270,13 @@ export async function changeEntryDate(input: {
     p_new_time: newTime,
   })
   if (error) return dbError(error)
+  if (typeof input.transfer === 'boolean') {
+    const { error: labelError } = await createAdminClient()
+      .from('internal_fridge_logs')
+      .update({ entry_label: input.transfer ? '過貨' : null, updated_by: session.user.id })
+      .eq('id', logId)
+    if (labelError) return dbError(labelError)
+  }
   refresh(yard)
   revalidatePath(`/${yard}/readings`)
   const filled = Number(data ?? 0)

@@ -42,6 +42,7 @@ export function SheetRow({
   const rowEditable = editable && (!exited || unlocked)
   const exitTime = exited ? fmtTime(row.exit_at) : null
   const entryTime = row.entry_date === date && row.entry_at != null ? fmtTime(row.entry_at) : null
+  const shownEntryDate = row.declared_entry_date ?? row.entry_date
   const freezeStopDate = row.freeze_stop_at ? hkDateOf(row.freeze_stop_at) : null
   const freezeStopTime =
     freezeStopDate == null || freezeStopDate > date ? null : freezeStopDate < date ? '' : fmtTime(row.freeze_stop_at)
@@ -75,7 +76,7 @@ export function SheetRow({
             </span>
           </span>
           <span className="text-base text-muted-foreground md:hidden">
-            {row.customer_name}・入場 {fmtDate(row.entry_date).slice(0, 5)} {row.entry_label ?? fmtTime(row.entry_at)}
+            {row.customer_name}・入場 {fmtDate(shownEntryDate).slice(0, 5)} {row.entry_label ?? fmtTime(row.entry_at)}
             {!rowEditable && row.set_point !== null && `・Set ${row.set_point.toFixed(1)}`}
           </span>
           {rowEditable && (
@@ -137,7 +138,9 @@ export function SheetRow({
           <SetPointCell logId={row.id} containerNo={row.container_no} initial={row.set_point} disabled={!rowEditable} />
         </div>
         <span role="cell" className="hidden pl-4 font-mono text-xs leading-tight tabular-nums md:block">
-          {!row.isNewToday && <span className="block text-muted-foreground">{fmtDate(row.entry_date).slice(0, 5)}</span>}
+          {shownEntryDate !== date && (
+            <span className="block text-muted-foreground">{fmtDate(shownEntryDate).slice(0, 5)}</span>
+          )}
           {row.entry_label ? <span className="font-sans font-semibold">{row.entry_label}</span> : fmtTime(row.entry_at)}
         </span>
       </div>

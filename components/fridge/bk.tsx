@@ -455,6 +455,7 @@ export function BkReminder({ yard, date, rows }: { yard: string; date: string; r
           yard={yard}
           date={date}
           row={outRow}
+          defaultLabel={outRow.bk_transfer ? '過貨' : undefined}
           open
           onOpenChange={(open) => {
             if (open) return

@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { CalendarDays, LogOut, MoreHorizontal, Trash2, Truck, Undo2, Zap } from 'lucide-react'
+import { ArrowLeftRight, CalendarDays, LogOut, MoreHorizontal, Trash2, Truck, Undo2, Zap } from 'lucide-react'
 import { BkDialog } from '@/components/fridge/bk'
 import { Button } from '@/components/ui/button'
 import {
@@ -118,6 +118,8 @@ function EntryDateDialog({
   const currentTime = fmtTime(row.entry_at)
   const [value, setValue] = useState(current)
   const [time, setTime] = useState(currentTime)
+  const currentTransfer = row.entry_label === '過貨'
+  const [transfer, setTransfer] = useState(currentTransfer)
   const [askBackfill, setAskBackfill] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
@@ -126,6 +128,7 @@ function EntryDateDialog({
     if (!v) {
       setValue(current)
       setTime(currentTime)
+      setTransfer(currentTransfer)
       setAskBackfill(false)
       setError(null)
     }
@@ -134,7 +137,7 @@ function EntryDateDialog({
 
   const submit = (backfill: boolean) =>
     start(async () => {
-      const res = await changeEntryDate({ yard, logId: row.id, date, newDate: value, newTime: time, backfill })
+      const res = await changeEntryDate({ yard, logId: row.id, date, newDate: value, newTime: time, backfill, transfer })
       if (res.error) {
         setError(res.error)
         setAskBackfill(false)
@@ -154,7 +157,7 @@ function EntryDateDialog({
       setError('請填入場時間')
       return
     }
-    if (value === current && time === currentTime) {
+    if (value === current && time === currentTime && transfer === currentTransfer) {
       close(false)
       return
     }
@@ -216,6 +219,16 @@ function EntryDateDialog({
                   />
                 </div>
               </div>
+              <Button
+                type="button"
+                variant={transfer ? 'default' : 'outline'}
+                aria-pressed={transfer}
+                onClick={() => setTransfer((v) => !v)}
+                className="h-11 justify-center gap-2 text-base"
+              >
+                <ArrowLeftRight className="size-4" aria-hidden="true" />
+                {transfer ? '過貨（入場時間顯示「過貨」）' : '過貨'}
+              </Button>
               <p className="text-xs leading-relaxed text-muted-foreground">
                 {`可自由揀日期；${fmtDate(minDate)} 或之後會問係咪一併修改舊紀錄，更早嘅日期只會由今日起修改。`}
               </p>
@@ -259,6 +272,8 @@ function CheckOutTimes({
 }) {
   const [exitTime, setExitTime] = useState(initialExit)
   const [manualStop, setManualStop] = useState<string | null>(null)
+  const [label, setLabel] = useState(initialLabel)
+  const isTransfer = label === '過貨'
   const autoStop = defaultFreezeStop(row, date, exitTime)
   const stop = manualStop ?? autoStop
   const overtime = manualStop !== null && manualStop !== autoStop
@@ -285,11 +300,23 @@ function CheckOutTimes({
             id={`co-l-${row.id}`}
             name="exit_label"
             placeholder="例如 過貨"
-            defaultValue={initialLabel}
+            maxLength={20}
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
             className="h-11 text-base"
           />
         </div>
       </div>
+      <Button
+        type="button"
+        variant={isTransfer ? 'default' : 'outline'}
+        aria-pressed={isTransfer}
+        onClick={() => setLabel(isTransfer ? '' : '過貨')}
+        className="h-11 justify-center gap-2 text-base"
+      >
+        <ArrowLeftRight className="size-4" aria-hidden="true" />
+        {isTransfer ? '過貨（離場標記為「過貨」）' : '過貨'}
+      </Button>
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <Label htmlFor={`co-f-${row.id}`}>停凍時間</Label>
@@ -329,6 +356,7 @@ export function CheckOutDialog({
   open,
   onOpenChange,
   defaultTime,
+  defaultLabel,
   edit = false,
 }: {
   yard: string
@@ -337,6 +365,7 @@ export function CheckOutDialog({
   open: boolean
   onOpenChange: (v: boolean) => void
   defaultTime?: string
+  defaultLabel?: string
   edit?: boolean
 }) {
   const [state, action, pending] = useActionState<ActionResult, FormData>(checkOut, {})
@@ -370,7 +399,7 @@ export function CheckOutDialog({
               row={row}
               date={date}
               initialExit={defaultTime ?? hkNowRounded()}
-              initialLabel={edit ? (row.exit_label ?? '') : ''}
+              initialLabel={edit ? (row.exit_label ?? '') : (defaultLabel ?? '')}
             />
             {state.error && (
               <p role="alert" className="text-sm text-destructive">
