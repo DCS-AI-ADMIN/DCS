@@ -37,11 +37,11 @@ export function bkLabel(at: string, today = hkToday(), transfer = false) {
         : day === addDays(today, -1)
           ? '昨日'
           : fmtDate(day).slice(0, 5)
-  return `${transfer ? '過貨' : 'BK'}: ${prefix} ${fmtTime(at)}`
+  return `BK: ${prefix} ${transfer ? '過貨' : fmtTime(at)}`
 }
 
-function bkWhen(at: string) {
-  return bkLabel(at).replace(/^BK: /, '')
+function bkWhen(at: string, transfer = false) {
+  return bkLabel(at, undefined, transfer).replace(/^BK: /, '')
 }
 
 function Choice({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -353,7 +353,7 @@ export function BkReminder({ yard, date, rows }: { yard: string; date: string; r
     setMode('ask')
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       new Notification(`BK 走櫃提示：${current.container_no}`, {
-        body: `原定 ${current.bk_at ? fmtTime(current.bk_at) : ''}，請確認係咪已走櫃`,
+        body: `原定 ${current.bk_transfer ? '過貨' : current.bk_at ? fmtTime(current.bk_at) : ''}，請確認係咪已走櫃`,
         tag: `bk-${key}`,
       })
     }
@@ -390,9 +390,8 @@ export function BkReminder({ yard, date, rows }: { yard: string; date: string; r
                 <span className="text-sm text-muted-foreground">
                   {current.customer_name}・原定提示{' '}
                   <span className="font-mono font-semibold text-foreground">
-                    {current.bk_at ? bkWhen(current.bk_at) : ''}
+                    {current.bk_at ? bkWhen(current.bk_at, current.bk_transfer) : ''}
                   </span>
-                  {current.bk_transfer && '・過貨'}
                   {snoozed && '（已延後）'}
                 </span>
               </div>
