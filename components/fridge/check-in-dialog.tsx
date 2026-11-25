@@ -286,9 +286,10 @@ export function CheckInDialog({
                   size="sm"
                   aria-pressed={bkOn}
                   aria-expanded={bkOn}
-                  onClick={() => setBkOn((v) => !v)}
-                >
-                  {bkOn ? '已開啟' : '設定'}
+  aria-label={bkOn ? '收起預定 BK' : '打開預定 BK'}
+  onClick={() => setBkOn((v) => !v)}
+  >
+  <span aria-hidden="true">{bkOn ? '收起 ↑' : '打開 ↓'}</span>
                 </Button>
               </div>
               {bkOn && (
