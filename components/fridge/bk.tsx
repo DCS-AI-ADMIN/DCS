@@ -189,8 +189,8 @@ function BkForm({
 }) {
   const today = hkToday()
   const tomorrow = addDays(today, 1)
-  const initialDay = initialAt && hkDateOf(initialAt) >= today ? hkDateOf(initialAt) : today
-  const initialTime = initialAt ? fmtTime(initialAt) : '18:00'
+  const initialDay = initialAt && hkDateOf(initialAt) >= today ? hkDateOf(initialAt) : ''
+  const initialTime = initialAt ? fmtTime(initialAt) : ''
   const [day, setDay] = useState(initialDay)
   const [time, setTime] = useState(initialTime)
   const [transfer, setTransfer] = useState(initialTransfer)
@@ -199,7 +199,8 @@ function BkForm({
 
   const submit = () => {
     setError(null)
-    if (!day || day < today) return setError('日期唔可以早過今日')
+    if (!day) return setError('請揀日期')
+    if (day < today) return setError('日期唔可以早過今日')
     if (!time) return setError('請揀提示時間')
     start(async () => {
       const res = await setBk({ logId, date: day, time, transfer })
@@ -227,8 +228,8 @@ function BkForm({
         onDayChange={setDay}
         onTimeChange={setTime}
         onTransferChange={setTransfer}
-        initialCustomDay={initialDay !== today && initialDay !== tomorrow}
-        initialCustomTime={!TIME_PRESETS.some((p) => p.time === initialTime)}
+        initialCustomDay={initialDay !== '' && initialDay !== today && initialDay !== tomorrow}
+        initialCustomTime={initialTime !== '' && !TIME_PRESETS.some((p) => p.time === initialTime)}
       />
 
       {error && (

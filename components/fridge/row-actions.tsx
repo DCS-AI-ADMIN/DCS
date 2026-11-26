@@ -330,15 +330,26 @@ function CheckOutTimes({
             </button>
           )}
         </div>
-        <Input
-          id={`co-f-${row.id}`}
-          type="time"
-          step={300}
-          value={stop}
-          onChange={(e) => setManualStop(e.target.value || null)}
-          className="h-11 text-base tabular-nums"
-        />
-        {overtime && <input type="hidden" name="freeze_stop_time" value={manualStop ?? ''} />}
+        <div className="flex gap-2">
+          <Input
+            id={`co-f-${row.id}`}
+            type="time"
+            step={300}
+            value={stop}
+            onChange={(e) => setManualStop(e.target.value || null)}
+            className="h-11 flex-1 text-base tabular-nums"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setManualStop(hkNowRounded())}
+            aria-label="停凍時間設為而家（四捨五入至 5 分鐘）"
+            className="h-11 px-4 text-base"
+          >
+            即時
+          </Button>
+        </div>
+        <input type="hidden" name="freeze_stop_time" value={stop} />
         <p className="text-xs leading-relaxed text-muted-foreground">
           {overtime
             ? '已手動設定停凍時間，會按呢個時間計超時停凍。'

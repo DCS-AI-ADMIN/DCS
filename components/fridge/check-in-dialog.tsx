@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { checkContainerNo, checkIn } from '@/app/(app)/[yard]/fridge/actions'
 import { sanitizeTemp, toggleMinus } from '@/lib/temp-input'
-import { fmtDate, hkNowRounded, hkToday } from '@/lib/dates'
+import { addDays, fmtDate, hkNowRounded, hkToday } from '@/lib/dates'
 import { NEW_CUSTOMER, type ActionResult, type CustomerOption } from '@/lib/fridge-types'
 
 function shiftIsoDate(iso: string, days: number) {
@@ -50,8 +50,8 @@ export function CheckInDialog({
   const [entryDate, setEntryDate] = useState(date)
   const [isTransfer, setIsTransfer] = useState(false)
   const [bkOn, setBkOn] = useState(false)
-  const [bkDay, setBkDay] = useState(hkToday)
-  const [bkTime, setBkTime] = useState('18:00')
+  const [bkDay, setBkDay] = useState('')
+  const [bkTime, setBkTime] = useState('')
   const [bkTransfer, setBkTransfer] = useState(false)
   const noRef = useRef<HTMLInputElement>(null)
   const minEntryDate = shiftIsoDate(date, -7)
@@ -79,8 +79,8 @@ export function CheckInDialog({
     setEntryDate(date)
     setIsTransfer(false)
     setBkOn(false)
-    setBkDay(hkToday())
-    setBkTime('18:00')
+    setBkDay('')
+    setBkTime('')
     setBkTransfer(false)
     setCustomerChoice(customers.length === 0 ? NEW_CUSTOMER : '')
   }
@@ -292,12 +292,21 @@ export function CheckInDialog({
   <span aria-hidden="true">{bkOn ? '收起 ↑' : '打開 ↓'}</span>
                 </Button>
               </div>
-              {bkOn && (
+              {(bkDay || bkTime) && (
                 <>
                   <input type="hidden" name="bk_on" value="1" />
                   <input type="hidden" name="bk_date" value={bkDay} />
                   <input type="hidden" name="bk_time" value={bkTime} />
                   <input type="hidden" name="bk_transfer" value={bkTransfer ? '1' : '0'} />
+                </>
+              )}
+              {!bkOn && bkDay && bkTime && (
+                <p className="text-xs text-muted-foreground">
+                  {`已設定：${bkDay === hkToday() ? '今日' : bkDay === addDays(hkToday(), 1) ? '明日' : fmtDate(bkDay).slice(0, 5)} ${bkTransfer ? '過貨' : bkTime}`}
+                </p>
+              )}
+              <div hidden={!bkOn} className="flex flex-col gap-4">
+                <>
                   <BkFields
                     idPrefix="ci-bk"
                     day={bkDay}
@@ -309,7 +318,7 @@ export function CheckInDialog({
                   />
                   <p className="text-xs text-muted-foreground">入場後會同步到雪櫃表「設定 BK」。</p>
                 </>
-              )}
+              </div>
             </div>
             {state.error && (
               <p role="alert" className="text-sm text-destructive">
