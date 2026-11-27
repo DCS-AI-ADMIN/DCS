@@ -351,9 +351,11 @@ function CheckOutTimes({
         </div>
         <input type="hidden" name="freeze_stop_time" value={stop} />
         <p className="text-xs leading-relaxed text-muted-foreground">
-          {overtime
-            ? '已手動設定停凍時間，會按呢個時間計超時停凍。'
-            : `預設按入場時刻 ${fmtTime(row.entry_at)} 自動計；有超時停凍先需要改。`}
+          {overtime && stop > fmtTime(row.entry_at)
+            ? `停凍時間 ${stop} 遲過入場時刻 ${fmtTime(row.entry_at)}，會按超時停凍計。`
+            : overtime
+              ? '已手動設定停凍時間，會按呢個時間計。'
+              : `預設按入場時刻 ${fmtTime(row.entry_at)} 自動計；客人要等車到先停凍，可撳「即時」。`}
         </p>
       </div>
     </>
