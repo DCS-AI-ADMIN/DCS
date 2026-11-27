@@ -104,13 +104,28 @@ export function BkFields({
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-sm font-medium">{transfer ? '過貨日期' : '走櫃日期'}</legend>
         <div className="flex gap-2">
-          <Choice active={!customDay && day === today} onClick={() => (setCustomDay(false), onDayChange(today))}>
-            今日
-          </Choice>
-          <Choice active={!customDay && day === tomorrow} onClick={() => (setCustomDay(false), onDayChange(tomorrow))}>
-            明日
-          </Choice>
-          <Choice active={customDay} onClick={() => setCustomDay(true)}>
+          {[
+            { label: '今日', value: today },
+            { label: '明日', value: tomorrow },
+          ].map((d) => {
+            const active = !customDay && day === d.value
+            return (
+              <Choice
+                key={d.label}
+                active={active}
+                onClick={() => (setCustomDay(false), onDayChange(active ? '' : d.value))}
+              >
+                {d.label}
+              </Choice>
+            )
+          })}
+          <Choice
+            active={customDay}
+            onClick={() => {
+              if (customDay) onDayChange('')
+              setCustomDay(!customDay)
+            }}
+          >
             自選日期
           </Choice>
         </div>
@@ -134,17 +149,26 @@ export function BkFields({
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-sm font-medium">提示時間</legend>
         <div className="grid grid-cols-4 gap-2">
-          {TIME_PRESETS.map((p) => (
-            <Choice
-              key={p.time}
-              active={!customTime && time === p.time}
-              onClick={() => (setCustomTime(false), onTimeChange(p.time))}
-            >
-              <span>{p.label}</span>
-              <span className="font-mono text-xs opacity-80">{p.time}</span>
-            </Choice>
-          ))}
-          <Choice active={customTime} onClick={() => setCustomTime(true)}>
+          {TIME_PRESETS.map((p) => {
+            const active = !customTime && time === p.time
+            return (
+              <Choice
+                key={p.time}
+                active={active}
+                onClick={() => (setCustomTime(false), onTimeChange(active ? '' : p.time))}
+              >
+                <span>{p.label}</span>
+                <span className="font-mono text-xs opacity-80">{p.time}</span>
+              </Choice>
+            )
+          })}
+          <Choice
+            active={customTime}
+            onClick={() => {
+              if (customTime) onTimeChange('')
+              setCustomTime(!customTime)
+            }}
+          >
             自訂
           </Choice>
         </div>

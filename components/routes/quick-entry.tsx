@@ -110,12 +110,12 @@ export function QuickEntry({
     if (found.length === 1) commit(found[0])
   }
 
-  function clearLine() {
-    if (!current) return
+  function removeAt(pos: RoutePosition | undefined) {
+    if (!pos || pending) return
     startTransition(async () => {
-      const res = await removePosition(yard, current.id)
+      const res = await removePosition(yard, pos.id)
       if (res.error) toast.error(res.error)
-      else toast.success(`${current.containerNo} ${res.ok}`)
+      else toast.success(`${pos.containerNo} ${res.ok}`)
     })
   }
 
@@ -158,7 +158,7 @@ export function QuickEntry({
         <input
           id="quick-query"
           ref={inputRef}
-          inputMode="numeric"
+          inputMode="none"
           autoComplete="off"
           value={query}
           onChange={(e) => updateQuery(e.target.value)}
@@ -167,27 +167,6 @@ export function QuickEntry({
           placeholder="輸入部分櫃號"
           className="h-12 rounded-md border border-input bg-background px-3 font-mono text-xl tracking-widest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
         />
-
-        <div className="min-h-6 text-sm" aria-live="polite">
-          {pending ? (
-            <span className="text-muted-foreground">錄入緊…</span>
-          ) : query && matches.length === 0 ? (
-            <span className="text-destructive">冇未擺位嘅櫃符合 {query}</span>
-          ) : matches.length > 1 ? (
-            <div className="flex flex-col gap-1">
-              <span className="text-muted-foreground">{matches.length} 隻符合，再輸入或直接揀：</span>
-              <div className="flex flex-wrap gap-1">
-                {matches.slice(0, 6).map((c) => (
-                  <Button key={c.id} size="sm" variant="outline" className="font-mono" onClick={() => commit(c)}>
-                    {c.containerNo}
-                  </Button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <span className="text-muted-foreground">剩返 1 隻符合就會自動錄入</span>
-          )}
-        </div>
 
         <div className="grid grid-cols-3 gap-2" role="group" aria-label="數字鍵盤">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
@@ -241,8 +220,30 @@ export function QuickEntry({
             <kbd className="rounded-sm bg-primary-foreground/20 px-1 font-mono text-xs">-</kbd>
           </Button>
         </div>
+
+        <div className="min-h-6 text-sm" aria-live="polite">
+          {pending ? (
+            <span className="text-muted-foreground">錄入緊…</span>
+          ) : query && matches.length === 0 ? (
+            <span className="text-destructive">冇未擺位嘅櫃符合 {query}</span>
+          ) : matches.length > 1 ? (
+            <div className="flex flex-col gap-1">
+              <span className="text-muted-foreground">{matches.length} 隻符合，再輸入或直接揀：</span>
+              <div className="flex flex-wrap gap-1">
+                {matches.slice(0, 6).map((c) => (
+                  <Button key={c.id} size="sm" variant="outline" className="font-mono" onClick={() => commit(c)}>
+                    {c.containerNo}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <span className="text-muted-foreground">剩返 1 隻符合就會自動錄入</span>
+          )}
+        </div>
+
         {current && (
-          <Button variant="ghost" className="text-destructive" disabled={pending} onClick={clearLine}>
+          <Button variant="ghost" className="text-destructive" disabled={pending} onClick={() => removeAt(current)}>
             <X className="size-4" aria-hidden="true" />
             移走 {current.containerNo}
           </Button>
@@ -269,16 +270,19 @@ export function QuickEntry({
                         const pos = byCell.get(s.key)
                         const isActive = i === active
                         return (
-                          <li key={s.key} className="border-b last:border-b-0">
+                          <li
+                            key={s.key}
+                            className={cn(
+                              'flex items-center border-b last:border-b-0',
+                              isActive && 'bg-primary/10 ring-2 ring-inset ring-primary',
+                            )}
+                          >
                             <button
                               type="button"
                               data-index={i}
                               onClick={() => goTo(i)}
                               aria-current={isActive ? 'true' : undefined}
-                              className={cn(
-                                'flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-muted/50',
-                                isActive && 'bg-primary/10 ring-2 ring-inset ring-primary',
-                              )}
+                              className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left text-sm hover:bg-muted/50"
                             >
                               <span className="w-10 shrink-0 text-muted-foreground">{s.tier}樓</span>
                               {pos ? (
@@ -291,6 +295,17 @@ export function QuickEntry({
                               )}
                               {pos && <span className="text-xs text-muted-foreground">#{pos.sequence}</span>}
                             </button>
+                            {pos && (
+                              <button
+                                type="button"
+                                onClick={() => removeAt(pos)}
+                                disabled={pending}
+                                aria-label={`移走 ${pos.containerNo}`}
+                                className="flex size-9 shrink-0 items-center justify-center text-destructive hover:bg-destructive/10 disabled:opacity-50"
+                              >
+                                <X className="size-4" aria-hidden="true" />
+                              </button>
+                            )}
                           </li>
                         )
                       })}
