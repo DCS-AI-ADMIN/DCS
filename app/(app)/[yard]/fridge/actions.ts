@@ -211,8 +211,7 @@ export async function checkOut(_prev: ActionResult, fd: FormData): Promise<Actio
   if (!TIME_RE.test(exitTime)) return { error: '請輸入離場時間。' }
   const freezeStop = str(fd, 'freeze_stop_time')
   if (freezeStop && !TIME_RE.test(freezeStop)) return { error: '停凍時間格式唔啱。' }
-  if (freezeStop && freezeStop > exitTime) return { error: '停凍時間唔可以遲過離場時間。' }
-  
+
   const supabase = await createClient()
   const isEdit = str(fd, 'mode') === 'edit'
   if (isEdit) {
