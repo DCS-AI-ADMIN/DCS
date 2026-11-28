@@ -15,7 +15,7 @@ export function FridgeSheet({
   slots: SheetSlot[]
   editable: boolean
 }) {
-  const gridCols = `2rem 2.25rem 11rem minmax(7.5rem,1fr) 4rem 5.5rem repeat(${slots.length}, 6.25rem) minmax(7rem,1fr)`
+  const gridCols = `2rem 2.25rem 10rem 7.5rem 3.75rem 4.5rem repeat(${slots.length}, 5.75rem) minmax(7rem,1fr)`
   const firstNew = rows.findIndex((r) => r.isNewToday)
 
   if (rows.length === 0) {
@@ -43,7 +43,7 @@ export function FridgeSheet({
           <span role="columnheader" className="text-right">
             Set
           </span>
-          <span role="columnheader" className="pl-4">
+          <span role="columnheader" className="pl-2">
             入場
           </span>
           {slots.map((s) => (

@@ -1,8 +1,22 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Building2, CalendarClock, FileText, Fuel, LayoutGrid, Route, Rows3, Snowflake, Truck, Users } from 'lucide-react'
+import {
+  Building2,
+  CalendarClock,
+  FileText,
+  Fuel,
+  LayoutGrid,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Route,
+  Rows3,
+  Snowflake,
+  Truck,
+  Users,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { UserMenu } from '@/components/shell/user-menu'
 import { YardSwitcher } from '@/components/shell/yard-switcher'
@@ -21,14 +35,22 @@ export function AppShell({
   user,
   yards,
   defaultYard,
+  defaultCollapsed = false,
   children,
 }: {
   user: { displayName: string; email: string; role: Role }
   yards: { code: string; name: string }[]
   defaultYard: string | null
+  defaultCollapsed?: boolean
   children: React.ReactNode
 }) {
   const pathname = usePathname()
+  const [collapsed, setCollapsed] = useState(defaultCollapsed)
+  const toggleCollapsed = () => {
+    const next = !collapsed
+    setCollapsed(next)
+    document.cookie = `sidebar_collapsed=${next ? '1' : '0'}; path=/; max-age=31536000; samesite=lax`
+  }
   const firstSegment = pathname.split('/')[1] ?? ''
   const activeYard = yards.find((y) => y.code === firstSegment)?.code ?? null
   const navYard = activeYard ?? defaultYard
@@ -48,18 +70,39 @@ export function AppShell({
 
   return (
     <div className="flex min-h-svh flex-col lg:flex-row">
-      <aside className="hidden w-60 shrink-0 flex-col gap-6 overflow-y-auto bg-sidebar px-3 py-5 text-sidebar-foreground lg:sticky lg:top-0 lg:flex lg:h-svh">
-        <Link href="/" className="flex items-center gap-3 px-2">
-          <span className="flex size-8 items-center justify-center rounded-md bg-sidebar-primary font-mono text-xs font-semibold text-sidebar-primary-foreground">
-            DC
-          </span>
-          <span className="text-sm font-medium">港龍貨櫃</span>
-        </Link>
+      <aside
+        className={cn(
+          'hidden shrink-0 flex-col gap-6 overflow-y-auto bg-sidebar py-5 text-sidebar-foreground transition-[width] lg:sticky lg:top-0 lg:flex lg:h-svh',
+          collapsed ? 'w-16 px-2' : 'w-60 px-3',
+        )}
+      >
+        <div className={cn('flex items-center gap-2', collapsed ? 'flex-col' : 'justify-between px-2')}>
+          <Link href="/" className="flex items-center gap-3" title="港龍貨櫃">
+            <span className="flex size-8 items-center justify-center rounded-md bg-sidebar-primary font-mono text-xs font-semibold text-sidebar-primary-foreground">
+              DC
+            </span>
+            <span className={cn('text-sm font-medium', collapsed && 'sr-only')}>港龍貨櫃</span>
+          </Link>
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-label={collapsed ? '展開側邊欄' : '收起側邊欄'}
+            aria-expanded={!collapsed}
+            title={collapsed ? '展開側邊欄' : '收起側邊欄'}
+            className="flex size-8 items-center justify-center rounded-md text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="size-4" aria-hidden="true" />
+            ) : (
+              <PanelLeftClose className="size-4" aria-hidden="true" />
+            )}
+          </button>
+        </div>
 
         {navYard && (
-          <div className="flex flex-col gap-2 px-2">
-            <span className="text-xs text-sidebar-foreground/60">場地</span>
-            <YardSwitcher yards={yards} activeYard={navYard} variant="sidebar" />
+          <div className={cn('flex flex-col gap-2', !collapsed && 'px-2')}>
+            <span className={cn('text-xs text-sidebar-foreground/60', collapsed && 'sr-only')}>場地</span>
+            <YardSwitcher yards={yards} activeYard={navYard} variant="sidebar" compact={collapsed} />
           </div>
         )}
 
@@ -72,6 +115,7 @@ export function AppShell({
                 label={item.label}
                 icon={item.icon}
                 active={activeSegment === item.segment}
+                collapsed={collapsed}
               />
             ))}
           </nav>
@@ -85,6 +129,7 @@ export function AppShell({
               label={item.label}
               icon={item.icon}
               active={pathname.startsWith(item.href)}
+              collapsed={collapsed}
             />
           ))}
         </nav>
@@ -141,25 +186,29 @@ function SidebarLink({
   label,
   icon: Icon,
   active,
+  collapsed,
 }: {
   href: string
   label: string
   icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' }>
   active: boolean
+  collapsed: boolean
 }) {
   return (
     <Link
       href={href}
       aria-current={active ? 'page' : undefined}
+      title={collapsed ? label : undefined}
       className={cn(
-        'flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors',
+        'flex items-center gap-3 rounded-md py-2 text-sm transition-colors',
+        collapsed ? 'justify-center px-0' : 'px-3',
         active
           ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
           : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground',
       )}
     >
       <Icon className="size-4" aria-hidden="true" />
-      {label}
+      <span className={cn(collapsed && 'sr-only')}>{label}</span>
     </Link>
   )
 }

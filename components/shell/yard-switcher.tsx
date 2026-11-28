@@ -8,10 +8,12 @@ export function YardSwitcher({
   yards,
   activeYard,
   variant,
+  compact = false,
 }: {
   yards: { code: string; name: string }[]
   activeYard: string
   variant: 'sidebar' | 'header'
+  compact?: boolean
 }) {
   const pathname = usePathname()
   const parts = pathname.split('/')
@@ -26,6 +28,7 @@ export function YardSwitcher({
       aria-label="切換場地"
       className={cn(
         'flex rounded-md p-1',
+        compact && 'flex-col gap-1',
         variant === 'sidebar' ? 'bg-sidebar-accent' : 'bg-secondary',
       )}
     >
@@ -38,7 +41,8 @@ export function YardSwitcher({
             aria-current={active ? 'page' : undefined}
             title={y.name}
             className={cn(
-              'flex flex-1 items-center justify-center gap-2 rounded px-3 py-1.5 text-sm transition-colors',
+              'flex flex-1 items-center justify-center gap-2 rounded py-1.5 text-sm transition-colors',
+              compact ? 'px-1' : 'px-3',
               variant === 'sidebar'
                 ? active
                   ? 'bg-sidebar-primary font-semibold text-sidebar-primary-foreground'
@@ -49,7 +53,7 @@ export function YardSwitcher({
             )}
           >
             <span className="font-mono">{y.code}</span>
-            <span className={cn(variant === 'header' && 'sr-only sm:not-sr-only')}>
+            <span className={cn(compact ? 'sr-only' : variant === 'header' && 'sr-only sm:not-sr-only')}>
               {y.name.replace('港龍', '')}
             </span>
           </Link>

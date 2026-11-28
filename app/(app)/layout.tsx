@@ -1,9 +1,11 @@
+import { cookies } from 'next/headers'
 import { AppShell } from '@/components/shell/app-shell'
 import { getAccessibleYards, requireUser } from '@/lib/auth'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await requireUser()
   const yards = await getAccessibleYards()
+  const sidebarCollapsed = (await cookies()).get('sidebar_collapsed')?.value === '1'
   const defaultYard =
     yards.find((y) => y.code === session.profile.default_yard)?.code ?? yards[0]?.code ?? null
 
@@ -16,6 +18,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       }}
       yards={yards.map((y) => ({ code: y.code, name: y.name }))}
       defaultYard={defaultYard}
+      defaultCollapsed={sidebarCollapsed}
     >
       {children}
     </AppShell>
