@@ -2,6 +2,7 @@ import { CreateUserForm } from '@/components/users/create-user-form'
 import { UserRow, type ManagedUser } from '@/components/users/user-row'
 import { requireRole, type AppRole } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { isPlaceholderEmail } from '@/lib/username'
 
 export const metadata = { title: '用戶管理｜港龍貨櫃' }
 
@@ -11,7 +12,7 @@ export default async function UsersPage() {
 
   const [{ data: authData }, { data: profiles }, { data: yards }] = await Promise.all([
     admin.auth.admin.listUsers({ perPage: 200 }),
-    admin.from('profiles').select('user_id, display_name, yard_codes, default_yard, is_active'),
+    admin.from('profiles').select('user_id, username, display_name, yard_codes, default_yard, is_active'),
     admin.from('yards').select('code, name').order('sort_order'),
   ])
 
@@ -21,7 +22,8 @@ export default async function UsersPage() {
       const p = profileMap.get(u.id)
       return {
         id: u.id,
-        email: u.email ?? '',
+        username: (p?.username as string | null) ?? '',
+        email: isPlaceholderEmail(u.email) ? '' : (u.email ?? ''),
         role: (u.app_metadata?.role ?? 'readonly') as AppRole,
         displayName: (p?.display_name as string) ?? u.email ?? '',
         yardCodes: (p?.yard_codes as string[]) ?? [],

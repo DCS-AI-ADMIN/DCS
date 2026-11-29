@@ -2,18 +2,28 @@
 
 import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
+import {
+  EMAIL_RE,
+  USERNAME_HINT,
+  USERNAME_RE,
+  normalizeEmail,
+  normalizeUsername,
+  placeholderEmail,
+} from '@/lib/username'
 
-export type SetupState = { error?: string; email?: string; displayName?: string }
+export type SetupState = { error?: string; username?: string; email?: string; displayName?: string }
 
 export async function bootstrapAdmin(_prev: SetupState, formData: FormData): Promise<SetupState> {
-  const email = String(formData.get('email') ?? '').trim().toLowerCase()
+  const username = normalizeUsername(formData.get('username'))
+  const email = normalizeEmail(formData.get('email'))
   const displayName = String(formData.get('display_name') ?? '').trim()
   const password = String(formData.get('password') ?? '')
   const confirm = String(formData.get('confirm') ?? '')
-  const keep = { email, displayName }
+  const keep = { username, email, displayName }
 
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ...keep, error: '請輸入有效電郵。' }
   if (!displayName) return { ...keep, error: '請輸入顯示名稱。' }
+  if (!USERNAME_RE.test(username)) return { ...keep, error: USERNAME_HINT }
+  if (email && !EMAIL_RE.test(email)) return { ...keep, error: '請輸入有效電郵，或者留空。' }
   if (password.length < 8) return { ...keep, error: '密碼最少 8 個字元。' }
   if (password !== confirm) return { ...keep, error: '兩次輸入嘅密碼唔一樣。' }
 
@@ -25,11 +35,12 @@ export async function bootstrapAdmin(_prev: SetupState, formData: FormData): Pro
   const yardCodes = (yards ?? []).map((y) => y.code as string)
 
   const { error } = await admin.auth.admin.createUser({
-    email,
+    email: email || placeholderEmail(username),
     password,
     email_confirm: true,
     app_metadata: { role: 'admin' },
     user_metadata: {
+      username,
       display_name: displayName,
       yard_codes: yardCodes,
       default_yard: yardCodes[0] ?? null,

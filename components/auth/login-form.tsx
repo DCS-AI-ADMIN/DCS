@@ -12,15 +12,18 @@ export function LoginForm() {
   return (
     <form action={action} className="flex flex-col gap-4" noValidate>
       <div className="flex flex-col gap-2">
-        <Label htmlFor="email">電郵</Label>
+        <Label htmlFor="username">用戶名稱</Label>
         <Input
-          key={state.email ?? ''}
-          id="email"
-          name="email"
-          type="email"
+          key={state.username ?? ''}
+          id="username"
+          name="username"
+          type="text"
           autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           required
-          defaultValue={state.email}
+          defaultValue={state.username}
           className="h-10"
         />
       </div>

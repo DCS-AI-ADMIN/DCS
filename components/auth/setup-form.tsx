@@ -12,7 +12,15 @@ export function SetupForm() {
   return (
     <form action={action} className="flex flex-col gap-4" noValidate>
       <Field label="顯示名稱" name="display_name" defaultValue={state.displayName} autoComplete="name" />
-      <Field label="電郵" name="email" type="email" defaultValue={state.email} autoComplete="username" />
+      <Field label="用戶名稱（登入用）" name="username" defaultValue={state.username} autoComplete="username" />
+      <Field
+        label="電郵（可選）"
+        name="email"
+        type="email"
+        defaultValue={state.email}
+        autoComplete="email"
+        required={false}
+      />
       <Field label="密碼（最少 8 個字元）" name="password" type="password" autoComplete="new-password" />
       <Field label="再輸入密碼" name="confirm" type="password" autoComplete="new-password" />
       {state.error && (
@@ -33,12 +41,14 @@ function Field({
   type = 'text',
   defaultValue,
   autoComplete,
+  required = true,
 }: {
   label: string
   name: string
   type?: string
   defaultValue?: string
   autoComplete?: string
+  required?: boolean
 }) {
   return (
     <div className="flex flex-col gap-2">
@@ -47,7 +57,7 @@ function Field({
         id={name}
         name={name}
         type={type}
-        required
+        required={required}
         defaultValue={defaultValue}
         autoComplete={autoComplete}
         className="h-10"

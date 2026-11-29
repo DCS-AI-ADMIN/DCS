@@ -21,6 +21,7 @@ export type Yard = {
 
 export type Profile = {
   user_id: string
+  username: string | null
   display_name: string
   yard_codes: string[]
   default_yard: string | null
@@ -37,7 +38,7 @@ export const getSession = cache(async () => {
   const role = (user.app_metadata?.role ?? null) as AppRole | null
   const { data: profile } = await supabase
     .from('profiles')
-    .select('user_id, display_name, yard_codes, default_yard, is_active')
+    .select('user_id, username, display_name, yard_codes, default_yard, is_active')
     .eq('user_id', user.id)
     .maybeSingle<Profile>()
 

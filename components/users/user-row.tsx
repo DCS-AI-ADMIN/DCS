@@ -12,6 +12,7 @@ import { UserFields, type YardOption } from '@/components/users/user-fields'
 
 export type ManagedUser = {
   id: string
+  username: string
   email: string
   role: 'admin' | 'staff' | 'readonly'
   displayName: string
@@ -55,7 +56,10 @@ export function UserRow({
             {user.displayName}
             {isSelf && <span className="text-xs font-normal text-muted-foreground">（你）</span>}
           </span>
-          <span className="truncate text-sm text-muted-foreground">{user.email}</span>
+          <span className="truncate text-sm text-muted-foreground">
+            <span className="font-mono">{user.username || '（未設用戶名稱）'}</span>
+            {user.email && ` · ${user.email}`}
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={user.role === 'admin' ? 'default' : 'secondary'}>{ROLE_LABELS[user.role]}</Badge>
