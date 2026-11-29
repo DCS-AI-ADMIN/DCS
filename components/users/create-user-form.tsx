@@ -34,8 +34,25 @@ export function CreateUserForm({ yards }: { yards: YardOption[] }) {
     >
       <div className="grid gap-4 md:grid-cols-2">
         <div className="flex flex-col gap-2">
-          <Label htmlFor="new-email">電郵</Label>
-          <Input id="new-email" name="email" type="email" required autoComplete="off" className="h-10" />
+          <Label htmlFor="new-username">用戶名稱（登入用）</Label>
+          <Input
+            id="new-username"
+            name="username"
+            required
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="例如 staff01"
+            aria-describedby="new-username-hint"
+            className="h-10"
+          />
+          <p id="new-username-hint" className="text-xs text-muted-foreground">
+            3–32 個字元，英文細楷、數字同 . _ -
+          </p>
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="new-email">電郵（可選）</Label>
+          <Input id="new-email" name="email" type="email" autoComplete="off" className="h-10" />
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor="new-password">初始密碼（最少 8 個字元）</Label>

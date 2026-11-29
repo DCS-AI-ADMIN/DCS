@@ -13,7 +13,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <AppShell
       user={{
         displayName: session.profile.display_name,
-        email: session.user.email ?? '',
+        email: session.profile.username ?? '',
         role: session.role,
       }}
       yards={yards.map((y) => ({ code: y.code, name: y.name }))}

@@ -3,6 +3,14 @@
 import { revalidatePath } from 'next/cache'
 import { requireRole, type AppRole } from '@/lib/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
+import {
+  EMAIL_RE,
+  USERNAME_HINT,
+  USERNAME_RE,
+  normalizeEmail,
+  normalizeUsername,
+  placeholderEmail,
+} from '@/lib/username'
 
 export type UserFormState = { error?: string; ok?: string }
 
@@ -25,33 +33,44 @@ async function parseCommon(formData: FormData) {
 
 export async function createUser(_prev: UserFormState, formData: FormData): Promise<UserFormState> {
   await requireRole('admin')
-  const email = String(formData.get('email') ?? '')
-    .normalize('NFKC')
-    .replace(/\s/g, '')
-    .toLowerCase()
+  const username = normalizeUsername(formData.get('username'))
+  const emailInput = normalizeEmail(formData.get('email'))
   const password = String(formData.get('password') ?? '')
   const { displayName, role, yardCodes, defaultYard, admin } = await parseCommon(formData)
 
-  if (!/^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(email)) {
-    return { error: '電郵格式唔啱，只可以用英文字母、數字同 . _ - + 符號，例如 staff01@company.com。' }
+  if (!USERNAME_RE.test(username)) return { error: USERNAME_HINT }
+  if (emailInput && !EMAIL_RE.test(emailInput)) {
+    return { error: '電郵格式唔啱，只可以用英文字母、數字同 . _ - + 符號；冇電郵可以留空。' }
   }
   if (!displayName) return { error: '請輸入顯示名稱。' }
   if (!ROLES.includes(role)) return { error: '請揀角色。' }
   if (password.length < 8) return { error: '初始密碼最少 8 個字元。' }
   if (role !== 'admin' && yardCodes.length === 0) return { error: '員工同只讀帳號最少要分配一個場。' }
 
+  const { data: taken } = await admin
+    .from('profiles')
+    .select('user_id')
+    .ilike('username', username.replace(/[\\%_]/g, '\\$&'))
+    .maybeSingle()
+  if (taken) return { error: '呢個用戶名稱已經有人用。' }
+
   const { error } = await admin.auth.admin.createUser({
-    email,
+    email: emailInput || placeholderEmail(username),
     password,
     email_confirm: true,
     app_metadata: { role },
-    user_metadata: { display_name: displayName, yard_codes: yardCodes, default_yard: defaultYard },
+    user_metadata: {
+      username,
+      display_name: displayName,
+      yard_codes: yardCodes,
+      default_yard: defaultYard,
+    },
   })
 
   if (error) {
     console.error('[users] create failed', error.code, error.status)
     if (error.code === 'email_exists' || error.code === 'user_already_exists') {
-      return { error: '呢個電郵已經有帳號。' }
+      return { error: emailInput ? '呢個電郵已經有帳號。' : '呢個用戶名稱已經有人用。' }
     }
     if (error.code === 'weak_password') return { error: '密碼強度不足。' }
     if (error.code === 'validation_failed' || error.code === 'email_address_invalid') {

@@ -24,7 +24,7 @@ export default async function LoginPage({
   if (session && !inactive) redirect('/')
 
   return (
-    <AuthFrame title="登入" description="用管理員發畀你嘅電郵同密碼登入。">
+    <AuthFrame title="登入" description="用管理員發畀你嘅用戶名稱同密碼登入。">
       {setup === 'done' && (
         <p role="status" className="rounded-md bg-secondary px-3 py-2 text-sm text-secondary-foreground">
           管理員帳號已建立，請登入。
