@@ -54,7 +54,7 @@ export async function loadFridgeSheet(yard: string, date: string) {
   const [{ data: sheet }, last, { data: customers }] = await Promise.all([
     supabase
       .from('daily_sheets')
-      .select('status, opening_fridge_count, is_holiday, business_status, business_start, business_end, is_custom_schedule, early_close_at, early_close_reason')
+      .select('status, opening_fridge_count, is_holiday, business_status, business_start, business_end, is_custom_schedule, early_close_at, early_close_reason, operator_id, operator_name')
       .eq('yard_code', yard)
       .eq('business_date', date)
       .maybeSingle<SheetInfo>(),
