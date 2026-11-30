@@ -11,6 +11,8 @@ import { FridgeSheet } from '@/components/fridge/fridge-sheet'
 import { HolidayToggle } from '@/components/fridge/holiday-toggle'
 import { EarlyCloseDialog } from '@/components/fridge/early-close-dialog'
 import { OpenDayPanel } from '@/components/fridge/open-day-panel'
+import { OperatorSelect } from '@/components/fridge/operator-select'
+import { getOperators } from '@/lib/operators'
 import { SlotReminder } from '@/components/fridge/slot-reminder'
 import { canWrite, requireUser } from '@/lib/auth'
 import { hkDateOf, ISO_DATE_RE, slotKey } from '@/lib/dates'
@@ -31,7 +33,7 @@ export default async function FridgePage({
   const { date: rawDate } = await searchParams
   const date = rawDate && ISO_DATE_RE.test(rawDate) ? rawDate : await resolveDefaultDate(yard.code)
 
-  const data = await loadFridgeSheet(yard.code, date)
+  const [data, operators] = await Promise.all([loadFridgeSheet(yard.code, date), getOperators()])
   const writer = canWrite(role)
   const editable = writer && data.sheet?.status === 'open'
   const onSite = data.rows.filter((r) => r.exit_date !== date).length
@@ -113,13 +115,23 @@ export default async function FridgePage({
         <OpenDayPanel yard={yard.code} date={date} lastDate={data.lastDate} canOpen={data.canOpen} canEdit={writer} />
       ) : (
         <>
-          <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
-            <Stat label="上日在場" value={data.sheet.opening_fridge_count} />
-            <Stat label="今日入場" value={newToday} />
-            <Stat label="今日離場" value={exitedToday} />
-            <Stat label="今日 BK" value={bkToday} />
-            <Stat label="現時在場" value={onSite} strong />
-          </dl>
+          <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
+            <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
+              <Stat label="上日在場" value={data.sheet.opening_fridge_count} />
+              <Stat label="今日入場" value={newToday} />
+              <Stat label="今日離場" value={exitedToday} />
+              <Stat label="今日 BK" value={bkToday} />
+              <Stat label="現時在場" value={onSite} strong />
+            </dl>
+            <OperatorSelect
+              yard={yard.code}
+              date={date}
+              operators={operators}
+              operatorId={data.sheet.operator_id}
+              operatorName={data.sheet.operator_name}
+              editable={editable}
+            />
+          </div>
           {data.sheet.status === 'open' && (
             <SlotReminder
               yard={yard.code}

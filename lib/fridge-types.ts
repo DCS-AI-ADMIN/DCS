@@ -58,7 +58,11 @@ export type SheetInfo = {
   is_custom_schedule: boolean
   early_close_at: string | null
   early_close_reason: string | null
+  operator_id: string | null
+  operator_name: string | null
 }
+
+export type OperatorOption = { id: string; name: string }
 
 export type ActionResult = { error?: string; ok?: string }
 

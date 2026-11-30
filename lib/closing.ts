@@ -20,7 +20,7 @@ export type CustomerSheet = {
 }
 
 export type ClosingData = {
-  sheet: { status: 'open' | 'closed'; closed_at: string | null } | null
+  sheet: { status: 'open' | 'closed'; closed_at: string | null; operator_name: string | null } | null
   slots: { key: string; label: string | null }[]
   check: ClosingCheck | null
   checkError: string | null
@@ -42,7 +42,7 @@ export async function loadClosing(yard: string, date: string, runCheck: boolean)
   const [{ data: sheet }, { data: slotRows }] = await Promise.all([
     supabase
       .from('daily_sheets')
-      .select('status, closed_at')
+      .select('status, closed_at, operator_name')
       .eq('yard_code', yard)
       .eq('business_date', date)
       .maybeSingle(),
@@ -67,6 +67,9 @@ export async function loadClosing(yard: string, date: string, runCheck: boolean)
       checkError = error.code === 'P0001' || error.code === '42501' ? error.message : '檢查失敗，請再試。'
     } else {
       check = data as ClosingCheck
+      if (!sheet.operator_name?.trim()) {
+        check = { ...check, blockers: ['未揀使用者名稱，請返雪櫃表上方揀使用者', ...check.blockers] }
+      }
     }
   }
 

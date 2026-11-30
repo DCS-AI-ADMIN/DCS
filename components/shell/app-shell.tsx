@@ -15,6 +15,7 @@ import {
   Rows3,
   Snowflake,
   Truck,
+  UserRound,
   Users,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -63,6 +64,7 @@ export function AppShell({
           { href: '/settings/customers', label: '客戶管理', icon: Building2 },
           { href: '/settings/schedule', label: '假期時段', icon: CalendarClock },
           { href: '/settings/bays', label: '場地底位', icon: Rows3 },
+          { href: '/settings/operators', label: '使用者名單', icon: UserRound },
           { href: '/settings/users', label: '用戶管理', icon: Users },
         ]
       : []),

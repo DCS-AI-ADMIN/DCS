@@ -47,6 +47,22 @@ export async function setDayHoliday(yard: string, date: string, holiday: boolean
   return { ok: holiday ? '已設為假期時間表' : '已還原平日時間表' }
 }
 
+export async function setSheetOperator(yard: string, date: string, operatorId: string | null): Promise<ActionResult> {
+  await requireUser()
+  if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
+  if (operatorId !== null && !UUID_RE.test(operatorId)) return { error: '使用者唔啱。' }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('set_sheet_operator', {
+    p_yard: yard,
+    p_date: date,
+    p_operator: operatorId,
+  })
+  if (error) return dbError(error)
+  refresh(yard)
+  revalidatePath(`/${yard}/closing`)
+  return { ok: data ? `使用者：${data}` : '已清除使用者' }
+}
+
 export async function setEarlyClose(
   yard: string,
   date: string,
