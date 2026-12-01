@@ -1,4 +1,6 @@
+import Link from 'next/link'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { DateBar } from '@/components/fridge/date-bar'
 import { TransferBoard } from '@/components/transfers/transfer-board'
 import { canWrite, requireUser } from '@/lib/auth'
@@ -36,7 +38,18 @@ export default async function TransfersPage({
             建立草稿 → 原重對過吉 → 打凍／Set Point → 確認。雪櫃連動會喺確認時一次過完成。
           </p>
         </div>
-        <DateBar yard={yard.code} date={date} basePath="transfers" />
+        <div className="flex flex-wrap items-center gap-3">
+          <DateBar yard={yard.code} date={date} basePath="transfers" />
+          {data.transfers.some((t) => t.status !== 'cancelled') && (
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<Link href={`/${yard.code}/documents/transfers/${date}`} target="_blank" />}
+            >
+              PDF
+            </Button>
+          )}
+        </div>
       </header>
 
       <TransferBoard

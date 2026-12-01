@@ -1,6 +1,7 @@
 import { requireUser } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { getYardOrNotFound } from '@/lib/yard'
+import { yardHasModule } from '@/lib/yard-modules'
 import { loadCustomerSheetIndex } from '@/lib/pdf/data'
 import { DocumentDay } from '@/components/documents/document-day'
 
@@ -12,6 +13,8 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
   await requireUser()
   const yard = await getYardOrNotFound(params)
   const supabase = await createClient()
+  const showFuel = yardHasModule(yard, 'fuel')
+  const showTransfer = yardHasModule(yard, 'transfer')
 
   const { data: sheets } = await supabase
     .from('daily_sheets')
@@ -22,10 +25,26 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
     .returns<{ business_date: string; status: 'open' | 'closed'; operator_name: string | null }[]>()
 
   const days = await Promise.all(
-    (sheets ?? []).map(async (sheet) => ({
-      ...sheet,
-      customers: sheet.status === 'closed' ? await loadCustomerSheetIndex(yard.code, sheet.business_date) : [],
-    })),
+    (sheets ?? []).map(async (sheet) => {
+      const [customers, transferRes] = await Promise.all([
+        sheet.status === 'closed' ? loadCustomerSheetIndex(yard.code, sheet.business_date) : Promise.resolve([]),
+        showTransfer
+          ? supabase
+              .from('cargo_transfers')
+              .select('transfer_id', { count: 'exact', head: true })
+              .eq('yard_code', yard.code)
+              .eq('transfer_date', sheet.business_date)
+              .neq('status', 'cancelled')
+          : Promise.resolve({ count: 0 }),
+      ])
+
+      return {
+        ...sheet,
+        customers,
+        showFuel,
+        transferCount: transferRes.count ?? 0,
+      }
+    }),
   )
 
   return (
@@ -36,7 +55,7 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
         </span>
         <h1 className="text-2xl font-bold text-balance">PDF 文件庫</h1>
         <p className="text-sm leading-relaxed text-muted-foreground text-pretty">
-          內部雪櫃表隨時可以睇（未埋數會標示草稿）；客戶雪櫃表要埋數後先會生成，檔名用客戶英文簡寫。
+          內部雪櫃表、油表同過貨表可即時產出；客戶雪櫃表要埋數後先會生成，檔名用客戶英文簡寫。
         </p>
       </header>
 

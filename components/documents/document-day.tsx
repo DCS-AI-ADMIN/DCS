@@ -7,6 +7,8 @@ type Day = {
   status: 'open' | 'closed'
   operator_name: string | null
   customers: { id: string; name: string; short_code: string | null; print_customer_sheet: boolean; count: number }[]
+  showFuel: boolean
+  transferCount: number
 }
 
 export function DocumentDay({ yard, day }: { yard: string; day: Day }) {
@@ -30,6 +32,10 @@ export function DocumentDay({ yard, day }: { yard: string; day: Day }) {
 
       <div className="flex flex-wrap items-center gap-2">
         <PdfLink href={`${base}/internal/${date}`} label="內部雪櫃表" primary />
+        {day.showFuel && <PdfLink href={`${base}/fuel/${date}`} label="油表" />}
+        {day.transferCount > 0 && (
+          <PdfLink href={`${base}/transfers/${date}`} label={`過貨表（${day.transferCount}）`} />
+        )}
       </div>
 
       {day.status === 'closed' && (
