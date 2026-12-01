@@ -1,7 +1,9 @@
 'use client'
 
-import { useMemo, useRef, useState, useTransition } from 'react'
+import Link from 'next/link'
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
+import { CircleAlert, TriangleAlert } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -25,8 +27,30 @@ import {
   type LadenCandidate,
   type TransferContainerType,
   type TransferDateMode,
+  type TransferPair,
 } from '@/lib/transfer-types'
 import { cn } from '@/lib/utils'
+
+function pairBlockers(pair: TransferPair, linkFridge: boolean) {
+  const issues: string[] = []
+  const hasLaden = linkFridge ? Boolean(pair.laden_fridge_log_id) : Boolean(pair.laden_container_no?.trim())
+  if (!hasLaden) issues.push('未填原重')
+  if (!pair.empty_container_no?.trim()) issues.push('未填過吉')
+  if (!pair.freeze_choice) issues.push('未揀打凍')
+  return issues
+}
+
+function focusNextEmptyPair(from: HTMLInputElement) {
+  const nodes = Array.from(
+    document.querySelectorAll<HTMLInputElement>('input[data-transfer-empty]:not(:disabled):not([readonly])'),
+  )
+  const index = nodes.indexOf(from)
+  const next = index >= 0 ? nodes[index + 1] : null
+  if (!next) return false
+  next.focus()
+  next.select()
+  return true
+}
 
 function Choice({
   active,
@@ -64,6 +88,7 @@ export function TransferBoard({
   transfers,
   customers,
   ladenCandidates,
+  sheetStatus = null,
 }: {
   yard: string
   date: string
@@ -71,9 +96,37 @@ export function TransferBoard({
   transfers: CargoTransfer[]
   customers: CustomerOption[]
   ladenCandidates: LadenCandidate[]
+  sheetStatus?: 'open' | 'closed' | null
 }) {
+  const needsOpenDay = sheetStatus !== 'open'
+  const hasFridgeLinkedDraft = transfers.some(
+    (t) => t.status === 'draft' && t.container_type === 'reefer' && t.date_mode !== 'before',
+  )
+
   return (
     <div className="flex flex-col gap-6">
+      {canEdit && needsOpenDay && hasFridgeLinkedDraft && (
+        <div className="flex flex-col gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex items-start gap-2">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
+            <span>
+              呢日雪櫃表未開日。雪櫃連動過貨（雪櫃＋非「之前」）確認時會失敗，請先開日。
+            </span>
+          </p>
+          <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/${yard}/fridge?date=${date}`} />}>
+            去雪櫃表開日
+          </Button>
+        </div>
+      )}
+      {canEdit && needsOpenDay && !hasFridgeLinkedDraft && (
+        <p className="rounded-lg border bg-card px-4 py-3 text-sm text-muted-foreground">
+          提示：若要用雪櫃連動（雪櫃＋今日／之後），請先喺{' '}
+          <Link href={`/${yard}/fridge?date=${date}`} className="font-medium text-primary underline underline-offset-4">
+            雪櫃表開日
+          </Link>
+          。
+        </p>
+      )}
       {canEdit && <CreateTransferForm yard={yard} date={date} customers={customers} />}
       {transfers.length === 0 ? (
         <SheetEmpty>呢日未有過貨表。</SheetEmpty>
@@ -86,6 +139,7 @@ export function TransferBoard({
                 transfer={t}
                 canEdit={canEdit && t.status === 'draft'}
                 ladenCandidates={ladenCandidates}
+                sheetOpen={sheetStatus === 'open'}
               />
             </li>
           ))}
@@ -214,11 +268,13 @@ function TransferCard({
   transfer,
   canEdit,
   ladenCandidates,
+  sheetOpen,
 }: {
   yard: string
   transfer: CargoTransfer
   canEdit: boolean
   ladenCandidates: LadenCandidate[]
+  sheetOpen: boolean
 }) {
   const [pending, start] = useTransition()
   const customerLaden = useMemo(
@@ -226,6 +282,11 @@ function TransferCard({
     [ladenCandidates, transfer.customer_id],
   )
   const linkFridge = transfer.container_type === 'reefer' && transfer.date_mode !== 'before'
+  const blockers = transfer.pairs.flatMap((p) =>
+    pairBlockers(p, linkFridge).map((issue) => `第 ${p.pair_no} 對：${issue}`),
+  )
+  if (linkFridge && !sheetOpen) blockers.unshift('雪櫃表未開日，確認會失敗')
+  const canConfirm = blockers.length === 0
 
   return (
     <article className="flex flex-col gap-4 rounded-lg border bg-card p-4">
@@ -247,9 +308,14 @@ function TransferCard({
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
-              disabled={pending}
+              disabled={pending || !canConfirm}
+              title={!canConfirm ? blockers.join('；') : undefined}
               onClick={() =>
                 start(async () => {
+                  if (!canConfirm) {
+                    toast.error(blockers[0] ?? '資料未齊')
+                    return
+                  }
                   const result = await confirmTransfer(yard, transfer.transfer_id)
                   if (result.error) toast.error(result.error)
                   else toast.success(result.ok)
@@ -275,6 +341,20 @@ function TransferCard({
           </div>
         )}
       </header>
+
+      {canEdit && blockers.length > 0 && (
+        <div className="flex flex-col gap-1 rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm">
+          <p className="flex items-center gap-2 font-medium">
+            <CircleAlert className="size-4" aria-hidden="true" />
+            確認前仲欠
+          </p>
+          <ul className="list-disc pl-5 text-muted-foreground">
+            {blockers.map((b) => (
+              <li key={b}>{b}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <ul className="flex flex-col gap-3 md:hidden">
         {transfer.pairs.map((pair) => (
@@ -351,6 +431,15 @@ function PairEditor({
     freeze: pair.freeze_choice ?? ('freeze' as FreezeOption),
     setPoint: pair.set_point?.toString() ?? '',
   })
+  const seededFreeze = useRef(false)
+
+  // UI defaults to 打凍; persist once so confirm checklist / RPC see a real value.
+  useEffect(() => {
+    if (!canEdit || pair.freeze_choice != null || seededFreeze.current) return
+    seededFreeze.current = true
+    persist({ freeze: 'freeze' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- seed once when draft pair lacks freeze_choice
+  }, [canEdit, pair.freeze_choice])
 
   const dirty =
     ladenId !== saved.current.ladenId ||
@@ -439,27 +528,44 @@ function PairEditor({
       onChange={(e) => setLadenNo(e.target.value.toUpperCase())}
       onBlur={() => persist()}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) e.currentTarget.blur()
+        if (e.nativeEvent.isComposing || e.keyCode === 229 || e.key !== 'Enter') return
+        e.preventDefault()
+        persist()
+        const empty = document.querySelector<HTMLInputElement>(
+          `input[data-transfer-empty="${pair.id}"]:not(:disabled)`,
+        )
+        if (empty) {
+          empty.focus()
+          empty.select()
+        } else {
+          e.currentTarget.blur()
+        }
       }}
       placeholder="原重櫃號"
       className="h-9 font-mono"
       disabled={!canEdit}
       readOnly={!canEdit}
+      enterKeyHint="next"
     />
   )
 
   const emptyField = (
     <Input
+      data-transfer-empty={pair.id}
       value={canEdit ? emptyNo : (pair.empty_container_no ?? '')}
       onChange={(e) => setEmptyNo(e.target.value.toUpperCase())}
       onBlur={() => persist()}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) e.currentTarget.blur()
+        if (e.nativeEvent.isComposing || e.keyCode === 229 || e.key !== 'Enter') return
+        e.preventDefault()
+        persist()
+        if (!focusNextEmptyPair(e.currentTarget)) e.currentTarget.blur()
       }}
       placeholder="過吉櫃號"
       className="h-9 font-mono"
       disabled={!canEdit}
       readOnly={!canEdit}
+      enterKeyHint="next"
     />
   )
 

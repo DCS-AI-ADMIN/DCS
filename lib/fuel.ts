@@ -46,6 +46,14 @@ export async function loadFuelPage(yard: string, date: string) {
     .limit(1)
     .maybeSingle<{ business_date: string }>()
 
+  const recentEquipment = [
+    ...new Set(
+      (logs ?? [])
+        .map((l) => l.equipment_label?.trim())
+        .filter((v): v is string => Boolean(v)),
+    ),
+  ].slice(0, 20)
+
   return {
     sheet,
     lastDate: lastSheet?.business_date ?? null,
@@ -53,5 +61,6 @@ export async function loadFuelPage(yard: string, date: string) {
     balance,
     parties: parties ?? [],
     varianceDefault,
+    recentEquipment,
   }
 }

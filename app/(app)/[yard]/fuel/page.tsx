@@ -73,6 +73,7 @@ export default async function FuelPage({
           balance={data.balance}
           parties={data.parties}
           varianceDefault={data.varianceDefault}
+          recentEquipment={data.recentEquipment}
         />
       )}
     </div>

@@ -59,6 +59,7 @@ export default async function TransfersPage({
         transfers={data.transfers}
         customers={data.customers}
         ladenCandidates={data.ladenCandidates}
+        sheetStatus={data.sheetStatus}
       />
     </div>
   )

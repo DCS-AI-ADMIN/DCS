@@ -8,7 +8,7 @@ type TransferRow = Omit<CargoTransfer, 'pairs'>
 export async function loadTransfersPage(yard: string, date: string) {
   const supabase = await createClient()
 
-  const [{ data: transfers }, { data: customers }, { data: laden }] = await Promise.all([
+  const [{ data: transfers }, { data: customers }, { data: laden }, { data: sheet }] = await Promise.all([
     supabase
       .from('cargo_transfers')
       .select(
@@ -40,6 +40,12 @@ export async function loadTransfersPage(yard: string, date: string) {
           customers: { name: string } | null
         }[]
       >(),
+    supabase
+      .from('daily_sheets')
+      .select('status')
+      .eq('yard_code', yard)
+      .eq('business_date', date)
+      .maybeSingle<{ status: 'open' | 'closed' }>(),
   ])
 
   const transferList = transfers ?? []
@@ -95,5 +101,6 @@ export async function loadTransfersPage(yard: string, date: string) {
     transfers: list,
     customers: customers ?? [],
     ladenCandidates,
+    sheetStatus: sheet?.status ?? null,
   }
 }
