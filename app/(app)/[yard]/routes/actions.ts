@@ -24,15 +24,12 @@ export async function placeContainer(input: {
   tier: number
   logId: string
   replaceId?: string
-  source?: 'manual' | 'ocr'
-  ocrUploadId?: string
 }): Promise<ActionResult> {
   await requireUser()
-  const { yard, date, bay, row, tier, logId, replaceId, source = 'manual', ocrUploadId } = input
+  const { yard, date, bay, row, tier, logId, replaceId } = input
   if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
   if (!UUID_RE.test(logId)) return { error: '請揀一隻櫃。' }
   if (replaceId && !UUID_RE.test(replaceId)) return { error: '搵唔到呢個位。' }
-  if (ocrUploadId && !UUID_RE.test(ocrUploadId)) return { error: 'OCR 紀錄唔啱。' }
   if (!Number.isInteger(row) || !Number.isInteger(tier) || row < 1 || tier < 1 || tier > 9) {
     return { error: '位置唔啱。' }
   }
@@ -45,8 +42,6 @@ export async function placeContainer(input: {
       p_row: row,
       p_tier: tier,
       p_log_id: id,
-      p_source: source,
-      p_ocr_upload_id: ocrUploadId ?? null,
     })
 
   let previousLogId: string | null = null
@@ -91,13 +86,10 @@ export async function movePosition(input: {
   bay: string
   row: number
   tier: number
-  source?: 'manual' | 'ocr'
-  ocrUploadId?: string
 }): Promise<ActionResult> {
   await requireUser()
-  const { yard, date, id, bay, row, tier, source = 'manual', ocrUploadId } = input
+  const { yard, date, id, bay, row, tier } = input
   if (!ISO_DATE_RE.test(date) || !UUID_RE.test(id)) return { error: '資料唔齊。' }
-  if (ocrUploadId && !UUID_RE.test(ocrUploadId)) return { error: 'OCR 紀錄唔啱。' }
   if (!Number.isInteger(row) || !Number.isInteger(tier) || row < 1 || tier < 1 || tier > 9) {
     return { error: '位置唔啱。' }
   }
@@ -113,7 +105,7 @@ export async function movePosition(input: {
   const { error: removeError } = await supabase.rpc('remove_route_position', { p_id: id })
   if (removeError) return dbError(removeError)
 
-  const place = (b: string, r: number, t: number, src: 'manual' | 'ocr' = 'manual', ocrId?: string) =>
+  const place = (b: string, r: number, t: number) =>
     supabase.rpc('place_route_position', {
       p_yard: yard,
       p_date: date,
@@ -121,10 +113,8 @@ export async function movePosition(input: {
       p_row: r,
       p_tier: t,
       p_log_id: old.fridge_log_id,
-      p_source: src,
-      p_ocr_upload_id: ocrId ?? null,
     })
-  const { error } = await place(bay, row, tier, source, ocrUploadId)
+  const { error } = await place(bay, row, tier)
   if (error) {
     // Put the container back where it was so a rejected move never loses it from the route.
     await place(old.bay_code, old.row_no, old.tier)

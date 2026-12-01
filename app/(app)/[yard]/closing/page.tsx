@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ClosingChecklist } from '@/components/closing/closing-checklist'
-import { CustomerPreviewList } from '@/components/closing/customer-preview'
+import { CustomerSheetLegend, CustomerSheetTable } from '@/components/closing/customer-sheet'
 import { FinalizeButton, ReopenButton } from '@/components/closing/closing-buttons'
 import { DateBar } from '@/components/fridge/date-bar'
 import { canWrite, requireUser } from '@/lib/auth'
@@ -12,7 +12,6 @@ import { resolveDefaultDate } from '@/lib/fridge'
 import { getYardOrNotFound } from '@/lib/yard'
 
 export const metadata = { title: '埋數｜港龍貨櫃' }
-export const maxDuration = 300
 
 export default async function ClosingPage({
   params,
@@ -62,7 +61,9 @@ export default async function ClosingPage({
                   <h2 id="check-heading" className="text-lg font-semibold">
                     埋數前檢查
                   </h2>
-                  <p className="text-sm text-muted-foreground">未抄溫度會自動補上；確認後埋數並開下一日。</p>
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    冇抄嘅溫度會用 Set Point 或者上一格補上。確認冇問題就可以埋數，系統會自動開下一日。
+                  </p>
                 </div>
                 <FinalizeButton yard={yard.code} date={date} disabled={!canFinalize} />
               </div>
@@ -78,22 +79,29 @@ export default async function ClosingPage({
 
           {closed && (
             <div className="flex flex-col gap-3 rounded-md border bg-card p-5 md:flex-row md:items-center md:justify-between">
-              <p className="text-sm text-muted-foreground">呢日已經埋數，雪櫃表同客戶雪櫃表已鎖定。</p>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                呢日已經埋數，雪櫃表同客戶雪櫃表已鎖定。
+              </p>
               {role === 'admin' && <ReopenButton yard={yard.code} date={date} />}
             </div>
           )}
 
-          <section aria-labelledby="customer-heading" className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <section aria-labelledby="customer-heading" className="flex flex-col gap-4">
+            <div className="flex items-baseline justify-between gap-4">
               <h2 id="customer-heading" className="text-lg font-semibold">
-                客戶雪櫃表預覽
+                客戶雪櫃表
               </h2>
               <Legend />
             </div>
             {data.customers.length === 0 ? (
               <p className="rounded-md border bg-card p-6 text-sm text-muted-foreground">呢日冇在場雪櫃。</p>
             ) : (
-              <CustomerPreviewList customers={data.customers} slots={data.slots} />
+              <>
+            <CustomerSheetLegend />
+            {data.customers.map((c) => (
+              <CustomerSheetTable key={c.id} customer={c} slots={data.slots} />
+            ))}
+          </>
             )}
           </section>
         </>

@@ -98,7 +98,7 @@ export function RouteReading({
                   const p = positionByLog.get(item.id)
                   return (
                     <div className="flex items-center">
-                    <LongRunButton yard={yard} date={date} logId={item.id} containerNo={item.containerNo} on={!!item.longRun} />
+                    <LongRunButton yard={yard} logId={item.id} containerNo={item.containerNo} on={!!item.longRun} />
                     <RemarkButton yard={yard} date={date} logId={item.id} containerNo={item.containerNo} remark={item.remark ?? ''} />
                     <button
                       type="button"

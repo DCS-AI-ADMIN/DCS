@@ -2,10 +2,7 @@
 
 import { generateText, NoObjectGeneratedError, Output } from 'ai'
 import { z } from 'zod'
-import { canWrite, requireUser } from '@/lib/auth'
-import { ISO_DATE_RE } from '@/lib/dates'
-import { persistOcrUpload } from '@/lib/routes/ocr'
-import { createClient } from '@/lib/supabase/server'
+import { requireUser } from '@/lib/auth'
 
 const MAX_BYTES = 6 * 1024 * 1024
 const DATA_URL_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/
@@ -69,8 +66,7 @@ export async function extractFridgePositions(input: {
   image: string
   bayCodes: string[]
 }): Promise<{ items: ExtractedSlot[] } | { error: string }> {
-  const session = await requireUser()
-  if (!canWrite(session.role)) return { error: '冇權限使用 AI 辨識。' }
+  await requireUser()
   const { image } = input
   if (!DATA_URL_RE.test(image)) return { error: '只支援 PNG、JPG 或 WebP 圖片。' }
   if (image.length * 0.75 > MAX_BYTES) return { error: '圖片太大（上限 6MB）。' }
@@ -118,34 +114,4 @@ export async function extractFridgePositions(input: {
   const message = lastError instanceof Error ? lastError.message : ''
   if (/timeout|aborted/i.test(message)) return { error: 'AI 辨識超時，請再試一次。' }
   return { error: 'AI 辨識失敗，請再試或者換張清楚啲嘅截圖。' }
-}
-
-/** Persist screenshot + candidates for audit; returns ocr_uploads.id. */
-export async function recordOcrUpload(input: {
-  yard: string
-  date: string
-  image: string
-  candidates: ExtractedSlot[]
-  applied: boolean
-}): Promise<{ id: string } | { error: string }> {
-  const session = await requireUser()
-  if (!canWrite(session.role)) return { error: '冇權限儲存 OCR 紀錄。' }
-  if (!ISO_DATE_RE.test(input.date)) return { error: '日期格式唔啱。' }
-  const supabase = await createClient()
-  const { data: allowed } = await supabase.rpc('can_write_yard', { p_yard: input.yard })
-  if (!allowed) return { error: '你冇權限喺呢個場操作。' }
-  try {
-    const id = await persistOcrUpload({
-      yard: input.yard,
-      date: input.date,
-      image: input.image,
-      candidates: input.candidates,
-      userId: session.user.id,
-      status: input.applied ? 'applied' : 'reviewed',
-    })
-    return { id }
-  } catch (err) {
-    console.error('[routes] ocr persist failed', err instanceof Error ? err.message : err)
-    return { error: err instanceof Error ? err.message : '儲存 OCR 截圖失敗。' }
-  }
 }

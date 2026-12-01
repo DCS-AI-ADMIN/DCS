@@ -1,7 +1,6 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
-import { fmtDate, slotKey } from '@/lib/dates'
-import { poFromFields } from '@/lib/fridge-types'
+import { slotKey } from '@/lib/dates'
 
 export type YardHeader = {
   code: string
@@ -20,7 +19,6 @@ export type CustomerHeader = {
   tel: string | null
   fax: string | null
   print_customer_sheet: boolean
-  po_required: boolean
 }
 
 export type CustomerReading = { display?: string; source?: string; is_fallback?: boolean }
@@ -28,19 +26,6 @@ export type CustomerReading = { display?: string; source?: string; is_fallback?:
 export type CustomerSheetRow = {
   container_no: string
   readings: Record<string, CustomerReading | string>
-  custom_fields?: Record<string, unknown> | null
-  po?: string | null
-  set_point?: number | null
-  entry_display?: string | null
-  exit_display?: string | null
-}
-
-type InternalJoin = {
-  custom_fields: Record<string, unknown> | null
-  set_point: number | string | null
-  entry_date: string | null
-  entry_at: string | null
-  exit_date: string | null
 }
 
 export async function loadYardHeader(yard: string) {
@@ -53,50 +38,22 @@ export async function loadYardHeader(yard: string) {
   return data
 }
 
-export type CustomerSheetIndexRow = CustomerHeader & { count: number }
-
 export async function loadCustomerSheetIndex(yard: string, date: string) {
-  const byDate = await loadCustomerSheetIndexesForDates(yard, [date])
-  return byDate.get(date) ?? []
-}
-
-/** Batch customer sheet indexes for many business dates (documents page). */
-export async function loadCustomerSheetIndexesForDates(yard: string, dates: string[]) {
-  const out = new Map<string, CustomerSheetIndexRow[]>()
-  if (dates.length === 0) return out
-
   const supabase = await createClient()
-  const { data, error } = await supabase
+  const { data } = await supabase
     .from('customer_fridge_logs')
-    .select(
-      'business_date, customer_id, customers!inner(id, name, short_code, doc_title, tel, fax, print_customer_sheet, po_required)',
-    )
+    .select('customer_id, customers!inner(id, name, short_code, doc_title, tel, fax, print_customer_sheet)')
     .eq('yard_code', yard)
-    .in('business_date', dates)
-    .returns<{ business_date: string; customer_id: string; customers: CustomerHeader }[]>()
+    .eq('business_date', date)
+    .returns<{ customer_id: string; customers: CustomerHeader }[]>()
 
-  if (error) {
-    console.error('[pdf.data] customer index batch failed', yard, error.message)
-    return out
-  }
-
-  const nested = new Map<string, Map<string, CustomerSheetIndexRow>>()
+  const byCustomer = new Map<string, CustomerHeader & { count: number }>()
   for (const row of data ?? []) {
-    const dayMap = nested.get(row.business_date) ?? new Map<string, CustomerSheetIndexRow>()
-    const existing = dayMap.get(row.customer_id)
+    const existing = byCustomer.get(row.customer_id)
     if (existing) existing.count += 1
-    else dayMap.set(row.customer_id, { ...row.customers, count: 1 })
-    nested.set(row.business_date, dayMap)
+    else byCustomer.set(row.customer_id, { ...row.customers, count: 1 })
   }
-
-  for (const date of dates) {
-    const dayMap = nested.get(date)
-    out.set(
-      date,
-      dayMap ? [...dayMap.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-HK')) : [],
-    )
-  }
-  return out
+  return [...byCustomer.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-HK'))
 }
 
 export async function loadCustomerSheet(yard: string, date: string, customerId: string) {
@@ -104,19 +61,17 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
   const [{ data: customer }, { data: rows }, { data: slots }] = await Promise.all([
     supabase
       .from('customers')
-      .select('id, name, short_code, doc_title, tel, fax, print_customer_sheet, po_required')
+      .select('id, name, short_code, doc_title, tel, fax, print_customer_sheet')
       .eq('id', customerId)
       .maybeSingle<CustomerHeader>(),
     supabase
       .from('customer_fridge_logs')
-      .select(
-        'container_no, readings, custom_fields, internal_fridge_logs(custom_fields, set_point, entry_date, entry_at, exit_date)',
-      )
+      .select('container_no, readings')
       .eq('yard_code', yard)
       .eq('business_date', date)
       .eq('customer_id', customerId)
       .order('container_no')
-      .returns<(CustomerSheetRow & { internal_fridge_logs: InternalJoin | null })[]>(),
+      .returns<CustomerSheetRow[]>(),
     supabase
       .from('daily_sheet_slots')
       .select('slot_time, label')
@@ -126,27 +81,7 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
       .returns<{ slot_time: string; label: string }[]>(),
   ])
 
-  const rowList = (rows ?? [])
-    .map(({ internal_fridge_logs, ...r }) => {
-      const setPoint =
-        internal_fridge_logs?.set_point === null || internal_fridge_logs?.set_point === undefined
-          ? null
-          : Number(internal_fridge_logs.set_point)
-      return {
-        ...r,
-        po: poFromFields(internal_fridge_logs?.custom_fields ?? r.custom_fields),
-        set_point: Number.isFinite(setPoint) ? setPoint : null,
-        entry_display: internal_fridge_logs?.entry_date ? fmtDate(internal_fridge_logs.entry_date) : '',
-        exit_display: internal_fridge_logs?.exit_date ? fmtDate(internal_fridge_logs.exit_date) : '',
-        entry_at: internal_fridge_logs?.entry_at ?? null,
-      }
-    })
-    .sort((a, b) => {
-      const ae = a.entry_at ?? ''
-      const be = b.entry_at ?? ''
-      if (ae !== be) return ae.localeCompare(be)
-      return a.container_no.localeCompare(b.container_no)
-    })
+  const rowList = rows ?? []
   const slotList = (slots ?? []).map((s) => ({ key: slotKey(s.slot_time), label: s.label || slotKey(s.slot_time) }))
   const known = new Set(slotList.map((s) => s.key))
   const extra = new Set<string>()

@@ -19,7 +19,6 @@ export function CustomerRow({ customer }: { customer: Customer }) {
         <div className="flex flex-wrap items-center gap-2">
           {customer.is_vip && <Badge>VIP{customer.vip_order ? ` ${customer.vip_order}` : ''}</Badge>}
           {customer.print_customer_sheet && <Badge variant="secondary">客戶表</Badge>}
-          {customer.print_transfer_sheet && <Badge variant="outline">過貨電郵</Badge>}
           {customer.po_required && <Badge variant="outline">P.O</Badge>}
           {!customer.is_active && <Badge variant="destructive">已停用</Badge>}
           <Button

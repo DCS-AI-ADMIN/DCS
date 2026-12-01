@@ -11,7 +11,7 @@ export default async function CustomersPage() {
   const { data } = await supabase
     .from('customers')
     .select(
-      'id, name, short_code, is_vip, vip_order, print_customer_sheet, print_transfer_sheet, po_required, po_requirement, doc_title, tel, fax, emails, freeze_window_start, freeze_window_end, is_active',
+      'id, name, short_code, is_vip, vip_order, print_customer_sheet, po_required, po_requirement, doc_title, tel, fax, emails, freeze_window_start, freeze_window_end, is_active',
     )
     .order('is_active', { ascending: false })
     .order('name')

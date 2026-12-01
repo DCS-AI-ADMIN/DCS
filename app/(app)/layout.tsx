@@ -13,10 +13,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <AppShell
       user={{
         displayName: session.profile.display_name,
-        username: session.profile.username,
+        email: session.profile.username ?? '',
         role: session.role,
       }}
-      yards={yards.map((y) => ({ code: y.code, name: y.name, modules: y.modules ?? [] }))}
+      yards={yards.map((y) => ({ code: y.code, name: y.name }))}
       defaultYard={defaultYard}
       defaultCollapsed={sidebarCollapsed}
     >

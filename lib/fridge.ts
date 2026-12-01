@@ -1,27 +1,7 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { addDays, hkNowRounded, hkToday, slotKey } from '@/lib/dates'
-import { paramToSlot, slotToParam } from '@/lib/fridge-params'
-import {
-  isLongRun,
-  poFromFields,
-  type CustomerOption,
-  type FridgeRow,
-  type Reading,
-  type SheetInfo,
-  type SheetSlot,
-} from '@/lib/fridge-types'
-
-export { paramToSlot, slotToParam }
-
-/** PDF / Excel：以入場日期時間排序。 */
-export function sortFridgeRowsByEntry(rows: FridgeRow[]) {
-  return [...rows].sort((a, b) => {
-    const byEntry = a.entry_at.localeCompare(b.entry_at)
-    if (byEntry) return byEntry
-    return a.container_no.localeCompare(b.container_no)
-  })
-}
+import { isLongRun, type CustomerOption, type FridgeRow, type Reading, type SheetInfo, type SheetSlot } from '@/lib/fridge-types'
 
 export async function getSheetDates(yard: string) {
   const supabase = await createClient()
@@ -35,28 +15,20 @@ export async function getSheetDates(yard: string) {
   return data
 }
 
-export async function getYardOverviewStats(yard: string) {
-  const supabase = await createClient()
-  const [{ count }, sheet] = await Promise.all([
-    supabase
-      .from('internal_fridge_logs')
-      .select('id', { count: 'exact', head: true })
-      .eq('yard_code', yard)
-      .is('exit_at', null),
-    getSheetDates(yard),
-  ])
-  return {
-    onSiteCount: count ?? 0,
-    sheet,
-  }
-}
-
 export async function resolveDefaultDate(yard: string) {
   const last = await getSheetDates(yard)
   if (!last) return hkToday()
   if (last.status === 'open') return last.business_date
   const next = addDays(last.business_date, 1)
   return next <= addDays(hkToday(), 1) ? next : last.business_date
+}
+
+export function slotToParam(slotTime: string) {
+  return slotKey(slotTime).replace(':', '')
+}
+
+export function paramToSlot(param: string) {
+  return /^\d{4}$/.test(param) ? `${param.slice(0, 2)}:${param.slice(2)}` : null
 }
 
 export async function currentSlotParam(yard: string, date: string) {
@@ -89,15 +61,10 @@ export async function loadFridgeSheet(yard: string, date: string) {
     getSheetDates(yard),
     supabase
       .from('customers')
-      .select('id, name, is_active, freeze_window_start, freeze_window_end, po_required')
+      .select('id, name, is_active, freeze_window_start, freeze_window_end')
       .order('name')
       .returns<
-        (CustomerOption & {
-          is_active: boolean
-          freeze_window_start: string | null
-          freeze_window_end: string | null
-          po_required: boolean
-        })[]
+        (CustomerOption & { is_active: boolean; freeze_window_start: string | null; freeze_window_end: string | null })[]
       >(),
   ])
 
@@ -135,15 +102,7 @@ export async function loadFridgeSheet(yard: string, date: string) {
       .returns<
         (Omit<
           FridgeRow,
-          | 'customer_name'
-          | 'isNewToday'
-          | 'readings'
-          | 'remark'
-          | 'long_run'
-          | 'po'
-          | 'po_required'
-          | 'freeze_window_start'
-          | 'freeze_window_end'
+          'customer_name' | 'isNewToday' | 'readings' | 'remark' | 'long_run' | 'freeze_window_start' | 'freeze_window_end'
         > & { custom_fields: unknown })[]
       >(),
   ])
@@ -151,16 +110,34 @@ export async function loadFridgeSheet(yard: string, date: string) {
   const logList = logs ?? []
   const ids = logList.map((l) => l.id)
 
-  const readingsRes = ids.length
+  let readingsRes: {
+    data:
+      | {
+          fridge_log_id: string
+          slot_time: string
+          value: number | null
+          status: Reading['status']
+          confirmed_normal: boolean
+          is_estimated?: boolean
+        }[]
+      | null
+    error: any
+  } = ids.length
     ? await supabase
         .from('temperature_readings')
-        .select('fridge_log_id, slot_time, value, status, confirmed_normal, is_estimated, recorded_at')
+        .select('fridge_log_id, slot_time, value, status, confirmed_normal, is_estimated')
         .eq('business_date', date)
         .in('fridge_log_id', ids)
-    : { data: [] as never[], error: null }
+    : { data: [], error: null }
 
   if (readingsRes.error) {
-    console.error('[fridge] readings load failed', readingsRes.error.message)
+    readingsRes = ids.length
+      ? await supabase
+          .from('temperature_readings')
+          .select('fridge_log_id, slot_time, value, status, confirmed_normal')
+          .eq('business_date', date)
+          .in('fridge_log_id', ids)
+      : { data: [], error: null }
   }
 
   const { data: notes } = ids.length
@@ -177,8 +154,7 @@ export async function loadFridgeSheet(yard: string, date: string) {
     value: number | null
     status: Reading['status']
     confirmed_normal: boolean
-    is_estimated: boolean
-    recorded_at: string
+    is_estimated?: boolean
   }[]
 
   const rank = new Map(customerList.map((c, i) => [c.id, i]))
@@ -192,7 +168,6 @@ export async function loadFridgeSheet(yard: string, date: string) {
       status: r.status,
       confirmed: r.confirmed_normal,
       isEstimated: Boolean(r.is_estimated),
-      recordedAt: r.recorded_at ?? null,
     }
     readingMap.set(r.fridge_log_id, m)
   }
@@ -202,8 +177,6 @@ export async function loadFridgeSheet(yard: string, date: string) {
     .map(({ custom_fields, ...l }) => ({
       ...l,
       long_run: isLongRun(custom_fields),
-      po: poFromFields(custom_fields),
-      po_required: Boolean(windowOf.get(l.customer_id)?.po_required),
       set_point: l.set_point === null ? null : Number(l.set_point),
       customer_name: nameOf.get(l.customer_id) ?? '—',
       freeze_window_start: windowOf.get(l.customer_id)?.freeze_window_start?.slice(0, 5) ?? null,

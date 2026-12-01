@@ -52,7 +52,6 @@ export async function saveCustomer(_prev: CustomerFormState, formData: FormData)
     is_vip: isVip,
     vip_order: isVip ? vipOrder : null,
     print_customer_sheet: formData.get('print_customer_sheet') === 'on',
-    print_transfer_sheet: formData.get('print_transfer_sheet') === 'on',
     po_required: poRequired,
     po_requirement: poRequired ? text(formData, 'po_requirement', 200) : null,
     doc_title: text(formData, 'doc_title', 60),

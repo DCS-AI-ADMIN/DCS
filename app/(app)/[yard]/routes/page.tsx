@@ -6,14 +6,14 @@ import { RouteBoard } from '@/components/routes/route-board'
 import { RouteList } from '@/components/routes/route-list'
 import { RouteReading } from '@/components/routes/route-reading'
 import { QuickEntry } from '@/components/routes/quick-entry'
-import { RouteListHint } from '@/components/routes/route-list-hint'
+import { PublishButton } from '@/components/routes/publish-button'
 import { ClearRouteButton } from '@/components/routes/clear-route-button'
 import { TempLayoutButton } from '@/components/routes/temp-layout-button'
 import { canWrite, requireUser } from '@/lib/auth'
 import { ISO_DATE_RE, fmtDate } from '@/lib/dates'
 import { resolveDefaultDate } from '@/lib/fridge'
 import { loadRoute } from '@/lib/routes'
-import { requireYardModule } from '@/lib/yard'
+import { getYardOrNotFound } from '@/lib/yard'
 import { cn } from '@/lib/utils'
 
 export const metadata = { title: '路線圖｜港龍貨櫃' }
@@ -34,7 +34,7 @@ export default async function RoutesPage({
   searchParams: Promise<{ date?: string; tab?: string; slot?: string }>
 }) {
   const { role } = await requireUser()
-  const yard = await requireYardModule(params, 'route_map')
+  const yard = await getYardOrNotFound(params)
   const { date: rawDate, tab: rawTab, slot } = await searchParams
   const date = rawDate && ISO_DATE_RE.test(rawDate) ? rawDate : await resolveDefaultDate(yard.code)
   const tab: Tab = TABS.some((t) => t.key === rawTab) ? (rawTab as Tab) : 'list'
@@ -102,12 +102,14 @@ export default async function RoutesPage({
           {tab === 'list' && (
             <>
               {writer && data.positions.length > 0 && (
-                <RouteListHint
-                  yard={yard.code}
-                  date={date}
-                  status={data.status ?? 'draft'}
-                  locked={listLocked}
-                />
+                <div className="flex flex-col gap-2 rounded-lg border bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    {listLocked
+                      ? '列表已鎖定。經視覺圖或抄溫度移位會照樣同步到列表。'
+                      : '列表可以修改。改好之後按「鎖定路線圖」。'}
+                  </p>
+                  <PublishButton yard={yard.code} date={date} status={data.status ?? 'draft'} />
+                </div>
               )}
               {writer && !listLocked && (
                 <QuickEntry

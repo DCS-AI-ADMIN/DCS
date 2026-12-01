@@ -6,23 +6,19 @@ import { usePathname } from 'next/navigation'
 import {
   Building2,
   CalendarClock,
-  ChevronDown,
   FileText,
   Fuel,
   LayoutGrid,
-  MapPinned,
   PanelLeftClose,
   PanelLeftOpen,
   Route,
   Rows3,
-  Settings2,
   Snowflake,
   Truck,
   UserRound,
   Users,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { NAV_MODULE, yardHasModule } from '@/lib/yard-modules'
 import { UserMenu } from '@/components/shell/user-menu'
 import { YardSwitcher } from '@/components/shell/yard-switcher'
 
@@ -36,24 +32,6 @@ const YARD_NAV = [
   { segment: 'documents', label: '文件', icon: FileText },
 ] as const
 
-const SETTINGS_NAV = [
-  { href: '/settings/yards', label: '場地資料', icon: MapPinned },
-  { href: '/settings/customers', label: '客戶管理', icon: Building2 },
-  { href: '/settings/schedule', label: '假期時段', icon: CalendarClock },
-  { href: '/settings/bays', label: '場地底位', icon: Rows3 },
-  { href: '/settings/fuel', label: '油表設定', icon: Fuel },
-  { href: '/settings/operators', label: '使用者名單', icon: UserRound },
-  { href: '/settings/users', label: '用戶管理', icon: Users },
-] as const
-
-const MOBILE_COLS: Record<number, string> = {
-  1: 'grid-cols-1',
-  2: 'grid-cols-2',
-  3: 'grid-cols-3',
-  4: 'grid-cols-4',
-  5: 'grid-cols-5',
-}
-
 export function AppShell({
   user,
   yards,
@@ -61,32 +39,36 @@ export function AppShell({
   defaultCollapsed = false,
   children,
 }: {
-  user: { displayName: string; username: string | null; role: Role }
-  yards: { code: string; name: string; modules: string[] }[]
+  user: { displayName: string; email: string; role: Role }
+  yards: { code: string; name: string }[]
   defaultYard: string | null
   defaultCollapsed?: boolean
   children: React.ReactNode
 }) {
   const pathname = usePathname()
   const [collapsed, setCollapsed] = useState(defaultCollapsed)
-  const settingsActive = pathname.startsWith('/settings')
-  const [settingsOpen, setSettingsOpen] = useState(settingsActive)
   const toggleCollapsed = () => {
     const next = !collapsed
     setCollapsed(next)
     document.cookie = `sidebar_collapsed=${next ? '1' : '0'}; path=/; max-age=31536000; samesite=lax`
   }
   const firstSegment = pathname.split('/')[1] ?? ''
-  const activeYard = yards.find((y) => y.code === firstSegment) ?? null
-  const navYardCode = activeYard?.code ?? defaultYard
-  const navYard = yards.find((y) => y.code === navYardCode) ?? null
+  const activeYard = yards.find((y) => y.code === firstSegment)?.code ?? null
+  const navYard = activeYard ?? defaultYard
   const activeSegment = activeYard ? pathname.split('/')[2] : null
-  const yardNav = YARD_NAV.filter((item) => {
-    const mod = NAV_MODULE[item.segment]
-    return !mod || yardHasModule(navYard ?? { modules: [] }, mod)
-  })
-  const mobileCols = MOBILE_COLS[Math.min(5, Math.max(1, yardNav.length))] ?? 'grid-cols-5'
-  const showSettings = settingsOpen || settingsActive
+
+  const globalNav = [
+    { href: '/overview', label: '總覽', icon: LayoutGrid },
+    ...(user.role === 'admin'
+      ? [
+          { href: '/settings/customers', label: '客戶管理', icon: Building2 },
+          { href: '/settings/schedule', label: '假期時段', icon: CalendarClock },
+          { href: '/settings/bays', label: '場地底位', icon: Rows3 },
+          { href: '/settings/operators', label: '使用者名單', icon: UserRound },
+          { href: '/settings/users', label: '用戶管理', icon: Users },
+        ]
+      : []),
+  ]
 
   return (
     <div className="flex min-h-svh flex-col lg:flex-row">
@@ -122,16 +104,16 @@ export function AppShell({
         {navYard && (
           <div className={cn('flex flex-col gap-2', !collapsed && 'px-2')}>
             <span className={cn('text-xs text-sidebar-foreground/60', collapsed && 'sr-only')}>場地</span>
-            <YardSwitcher yards={yards} activeYard={navYard.code} variant="sidebar" compact={collapsed} />
+            <YardSwitcher yards={yards} activeYard={navYard} variant="sidebar" compact={collapsed} />
           </div>
         )}
 
         {navYard && (
           <nav aria-label="場地功能" className="flex flex-col gap-1">
-            {yardNav.map((item) => (
+            {YARD_NAV.map((item) => (
               <SidebarLink
                 key={item.segment}
-                href={`/${navYard.code}/${item.segment}`}
+                href={`/${navYard}/${item.segment}`}
                 label={item.label}
                 icon={item.icon}
                 active={activeSegment === item.segment}
@@ -142,62 +124,16 @@ export function AppShell({
         )}
 
         <nav aria-label="系統" className="flex flex-col gap-1 border-t border-sidebar-border pt-4">
-          <SidebarLink
-            href="/overview"
-            label="總覽"
-            icon={LayoutGrid}
-            active={pathname.startsWith('/overview')}
-            collapsed={collapsed}
-          />
-
-          {user.role === 'admin' && (
-            <div className="flex flex-col gap-1">
-              {collapsed ? (
-                <SidebarLink
-                  href="/settings/yards"
-                  label="設定"
-                  icon={Settings2}
-                  active={settingsActive}
-                  collapsed
-                />
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setSettingsOpen((o) => !o)}
-                    aria-expanded={showSettings}
-                    className={cn(
-                      'flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors',
-                      settingsActive
-                        ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
-                        : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground',
-                    )}
-                  >
-                    <Settings2 className="size-4" aria-hidden="true" />
-                    <span className="flex-1 text-left">設定</span>
-                    <ChevronDown
-                      className={cn('size-4 transition-transform', showSettings && 'rotate-180')}
-                      aria-hidden="true"
-                    />
-                  </button>
-                  {showSettings && (
-                    <div className="ml-2 flex flex-col gap-0.5 border-l border-sidebar-border pl-2">
-                      {SETTINGS_NAV.map((item) => (
-                        <SidebarLink
-                          key={item.href}
-                          href={item.href}
-                          label={item.label}
-                          icon={item.icon}
-                          active={pathname.startsWith(item.href)}
-                          collapsed={false}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          )}
+          {globalNav.map((item) => (
+            <SidebarLink
+              key={item.href}
+              href={item.href}
+              label={item.label}
+              icon={item.icon}
+              active={pathname.startsWith(item.href)}
+              collapsed={collapsed}
+            />
+          ))}
         </nav>
       </aside>
 
@@ -207,30 +143,28 @@ export function AppShell({
             <span className="flex size-8 items-center justify-center rounded-md bg-sidebar font-mono text-xs font-semibold text-sidebar-primary">
               DC
             </span>
-            {navYard && <YardSwitcher yards={yards} activeYard={navYard.code} variant="header" />}
+            {navYard && <YardSwitcher yards={yards} activeYard={navYard} variant="header" />}
           </div>
           <span className="hidden text-sm text-muted-foreground lg:block">
-            {activeYard?.name ?? '港龍貨櫃管理系統'}
+            {activeYard ? yards.find((y) => y.code === activeYard)?.name : '港龍貨櫃管理系統'}
           </span>
           <UserMenu user={user} />
         </header>
 
-        <main className={cn('flex-1 px-4 py-6 lg:px-8 lg:pb-8', yardNav.length > 0 && 'pb-24')}>
-          {children}
-        </main>
+        <main className="flex-1 px-4 py-6 pb-24 lg:px-8 lg:pb-8">{children}</main>
 
-        {navYard && yardNav.length > 0 && (
+        {navYard && (
           <nav
             aria-label="場地功能"
-            className={cn('fixed inset-x-0 bottom-0 z-20 grid border-t bg-card lg:hidden', mobileCols)}
+            className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t bg-card lg:hidden"
           >
-            {yardNav.map((item) => {
+            {YARD_NAV.map((item) => {
               const active = activeSegment === item.segment
               const Icon = item.icon
               return (
                 <Link
                   key={item.segment}
-                  href={`/${navYard.code}/${item.segment}`}
+                  href={`/${navYard}/${item.segment}`}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
                     'flex flex-col items-center gap-1 py-2.5 text-xs',

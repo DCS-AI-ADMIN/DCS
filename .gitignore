@@ -6,8 +6,6 @@ __v0_jsx-dev-runtime.ts
 .design-cache/
 .v0-trash/
 .vercel/
-supabase/.temp/
-.cursor/hooks/*.log
 
 # Environment variables
 .env*.local
@@ -15,5 +13,4 @@ supabase/.temp/
 # Common ignores
 node_modules
 .next/
-*.tsbuildinfo
 .DS_Store

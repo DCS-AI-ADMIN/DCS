@@ -42,66 +42,51 @@ export function RowActions({ yard, date, row }: { yard: string; date: string; ro
 
   return (
     <>
-      <div className="flex items-center gap-0.5">
-        {!row.exit_at && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="md:hidden"
-            disabled={pending}
-            aria-label={`${row.container_no} 離場`}
-            onClick={() => setOutOpen(true)}
-          >
-            <LogOut className="size-4 text-destructive" aria-hidden="true" />
-          </Button>
-        )}
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={<Button variant="ghost" size="icon" disabled={pending} aria-label={`${row.container_no} 操作`} />}
-          >
-            <MoreHorizontal className="size-4" aria-hidden="true" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => run(() => setLongRun({ yard, date, logId: row.id, on: !row.long_run }))}>
-              <Zap className="size-4 text-info" aria-hidden="true" />
-              {row.long_run ? '取消長打' : '設為長打'}
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={<Button variant="ghost" size="icon" disabled={pending} aria-label={`${row.container_no} 操作`} />}
+        >
+          <MoreHorizontal className="size-4" aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={() => run(() => setLongRun({ yard, logId: row.id, on: !row.long_run }))}>
+            <Zap className="size-4 text-info" aria-hidden="true" />
+            {row.long_run ? '取消長打' : '設為長打'}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setEntryOpen(true)}>
+            <CalendarDays className="size-4 text-success" aria-hidden="true" />
+            修改入場日期
+          </DropdownMenuItem>
+          {!row.exit_at && (
+            <DropdownMenuItem onClick={() => setBkOpen(true)}>
+              <Truck className="size-4 text-accent" aria-hidden="true" />
+              {row.bk_at ? '修改 BK' : '設定 BK'}
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setEntryOpen(true)}>
-              <CalendarDays className="size-4 text-success" aria-hidden="true" />
-              修改入場日期
+          )}
+          {exitedToday ? (
+            <DropdownMenuItem onClick={() => run(() => undoCheckOut(yard, row.id))}>
+              <Undo2 className="size-4" aria-hidden="true" />
+              取消離場
             </DropdownMenuItem>
-            {!row.exit_at && (
-              <DropdownMenuItem onClick={() => setBkOpen(true)}>
-                <Truck className="size-4 text-accent" aria-hidden="true" />
-                {row.bk_at ? '修改 BK' : '設定 BK'}
-              </DropdownMenuItem>
-            )}
-            {exitedToday ? (
-              <DropdownMenuItem onClick={() => run(() => undoCheckOut(yard, row.id))}>
-                <Undo2 className="size-4" aria-hidden="true" />
-                取消離場
-              </DropdownMenuItem>
-            ) : (
-              <DropdownMenuItem onClick={() => setOutOpen(true)}>
-                <LogOut className="size-4 text-destructive" aria-hidden="true" />
-                離場
-              </DropdownMenuItem>
-            )}
-            {canDelete && (
-              <DropdownMenuItem
-                variant="destructive"
-                onClick={() => {
-                  if (confirm(`刪除 ${row.container_no} 嘅入場紀錄？`)) run(() => deleteCheckIn(yard, row.id))
-                }}
-              >
-                <Trash2 className="size-4" aria-hidden="true" />
-                刪除（入錯）
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+          ) : (
+            <DropdownMenuItem onClick={() => setOutOpen(true)}>
+              <LogOut className="size-4 text-destructive" aria-hidden="true" />
+              離場
+            </DropdownMenuItem>
+          )}
+          {canDelete && (
+            <DropdownMenuItem
+              variant="destructive"
+              onClick={() => {
+                if (confirm(`刪除 ${row.container_no} 嘅入場紀錄？`)) run(() => deleteCheckIn(yard, row.id))
+              }}
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+              刪除（入錯）
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
       <CheckOutDialog yard={yard} date={date} row={row} open={outOpen} onOpenChange={setOutOpen} />
       {entryOpen && <EntryDateDialog yard={yard} date={date} row={row} open={entryOpen} onOpenChange={setEntryOpen} />}
       <BkDialog row={row} open={bkOpen} onOpenChange={setBkOpen} />

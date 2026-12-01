@@ -3,7 +3,6 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
-import { NAV_MODULE, yardHasModule } from '@/lib/yard-modules'
 
 export function YardSwitcher({
   yards,
@@ -11,7 +10,7 @@ export function YardSwitcher({
   variant,
   compact = false,
 }: {
-  yards: { code: string; name: string; modules?: string[] }[]
+  yards: { code: string; name: string }[]
   activeYard: string
   variant: 'sidebar' | 'header'
   compact?: boolean
@@ -19,8 +18,7 @@ export function YardSwitcher({
   const pathname = usePathname()
   const parts = pathname.split('/')
   const inYard = yards.some((y) => y.code === parts[1])
-  const segment = inYard ? parts[2] : null
-  const rest = inYard && parts.length > 3 ? `/${parts.slice(3).join('/')}` : ''
+  const subPath = inYard && parts[2] ? `/${parts.slice(2).join('/')}` : '/fridge'
 
   if (yards.length === 0) return null
 
@@ -36,13 +34,10 @@ export function YardSwitcher({
     >
       {yards.map((y) => {
         const active = y.code === activeYard
-        const mod = segment ? NAV_MODULE[segment] : null
-        const allowed = !segment || !mod || yardHasModule(y, mod)
-        const href = allowed && segment ? `/${y.code}/${segment}${rest}` : `/${y.code}/fridge`
         return (
           <Link
             key={y.code}
-            href={href}
+            href={`/${y.code}${subPath}`}
             aria-current={active ? 'page' : undefined}
             title={y.name}
             className={cn(
