@@ -1,6 +1,7 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { addDays, hkNowRounded, hkToday, slotKey } from '@/lib/dates'
+import { paramToSlot, slotToParam } from '@/lib/fridge-params'
 import {
   isLongRun,
   poFromFields,
@@ -10,6 +11,8 @@ import {
   type SheetInfo,
   type SheetSlot,
 } from '@/lib/fridge-types'
+
+export { paramToSlot, slotToParam }
 
 export async function getSheetDates(yard: string) {
   const supabase = await createClient()
@@ -46,8 +49,6 @@ export async function resolveDefaultDate(yard: string) {
   const next = addDays(last.business_date, 1)
   return next <= addDays(hkToday(), 1) ? next : last.business_date
 }
-
-export { paramToSlot, slotToParam } from '@/lib/fridge-params'
 
 export async function currentSlotParam(yard: string, date: string) {
   const supabase = await createClient()
