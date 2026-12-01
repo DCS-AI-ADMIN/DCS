@@ -2,8 +2,8 @@ import { Badge } from '@/components/ui/badge'
 import type { EmailDispatch } from '@/lib/mail/dispatch'
 
 const KIND_LABEL: Record<EmailDispatch['kind'], string> = {
-  internal_bundle: '內部包',
-  customer_sheet: '客戶表',
+  internal_bundle: '雪櫃表',
+  customer_sheet: '客戶雪櫃表',
 }
 
 const STATUS_LABEL: Record<EmailDispatch['status'], string> = {

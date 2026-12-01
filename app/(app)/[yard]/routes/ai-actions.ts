@@ -2,9 +2,10 @@
 
 import { generateText, NoObjectGeneratedError, Output } from 'ai'
 import { z } from 'zod'
-import { requireUser } from '@/lib/auth'
+import { canWrite, requireUser } from '@/lib/auth'
 import { ISO_DATE_RE } from '@/lib/dates'
 import { persistOcrUpload } from '@/lib/routes/ocr'
+import { createClient } from '@/lib/supabase/server'
 
 const MAX_BYTES = 6 * 1024 * 1024
 const DATA_URL_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/
@@ -68,7 +69,8 @@ export async function extractFridgePositions(input: {
   image: string
   bayCodes: string[]
 }): Promise<{ items: ExtractedSlot[] } | { error: string }> {
-  await requireUser()
+  const session = await requireUser()
+  if (!canWrite(session.role)) return { error: '冇權限使用 AI 辨識。' }
   const { image } = input
   if (!DATA_URL_RE.test(image)) return { error: '只支援 PNG、JPG 或 WebP 圖片。' }
   if (image.length * 0.75 > MAX_BYTES) return { error: '圖片太大（上限 6MB）。' }
@@ -127,7 +129,11 @@ export async function recordOcrUpload(input: {
   applied: boolean
 }): Promise<{ id: string } | { error: string }> {
   const session = await requireUser()
+  if (!canWrite(session.role)) return { error: '冇權限儲存 OCR 紀錄。' }
   if (!ISO_DATE_RE.test(input.date)) return { error: '日期格式唔啱。' }
+  const supabase = await createClient()
+  const { data: allowed } = await supabase.rpc('can_write_yard', { p_yard: input.yard })
+  if (!allowed) return { error: '你冇權限喺呢個場操作。' }
   try {
     const id = await persistOcrUpload({
       yard: input.yard,

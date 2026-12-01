@@ -97,10 +97,19 @@ export async function loadTransfersPage(yard: string, date: string) {
       set_point: l.set_point,
     }))
 
+  const { data: lastSheet } = await supabase
+    .from('daily_sheets')
+    .select('business_date')
+    .eq('yard_code', yard)
+    .order('business_date', { ascending: false })
+    .limit(1)
+    .maybeSingle<{ business_date: string }>()
+
   return {
     transfers: list,
     customers: customers ?? [],
     ladenCandidates,
     sheetStatus: sheet?.status ?? null,
+    lastDate: lastSheet?.business_date ?? null,
   }
 }

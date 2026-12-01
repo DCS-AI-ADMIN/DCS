@@ -102,6 +102,39 @@ export function TransferBoard({
   const hasFridgeLinkedDraft = transfers.some(
     (t) => t.status === 'draft' && t.container_type === 'reefer' && t.date_mode !== 'before',
   )
+  const [localLadenByPair, setLocalLadenByPair] = useState<Record<string, string>>(() => {
+    const init: Record<string, string> = {}
+    for (const t of transfers) {
+      for (const p of t.pairs) {
+        if (p.laden_fridge_log_id) init[p.id] = p.laden_fridge_log_id
+      }
+    }
+    return init
+  })
+
+  useEffect(() => {
+    setLocalLadenByPair((prev) => {
+      const next = { ...prev }
+      for (const t of transfers) {
+        for (const p of t.pairs) {
+          if (p.laden_fridge_log_id) next[p.id] = p.laden_fridge_log_id
+          else if (!(p.id in next)) next[p.id] = ''
+        }
+      }
+      return next
+    })
+  }, [transfers])
+
+  const usedLadenIds = useMemo(() => {
+    const used = new Set<string>()
+    for (const id of Object.values(localLadenByPair)) if (id) used.add(id)
+    return used
+  }, [localLadenByPair])
+
+  const availableLaden = useMemo(
+    () => ladenCandidates.filter((c) => !usedLadenIds.has(c.id)),
+    [ladenCandidates, usedLadenIds],
+  )
 
   return (
     <div className="flex flex-col gap-6">
@@ -138,7 +171,12 @@ export function TransferBoard({
                 yard={yard}
                 transfer={t}
                 canEdit={canEdit && t.status === 'draft'}
-                ladenCandidates={ladenCandidates}
+                ladenCandidates={availableLaden}
+                allLadenCandidates={ladenCandidates}
+                localLadenByPair={localLadenByPair}
+                onLadenChange={(pairId, ladenId) =>
+                  setLocalLadenByPair((prev) => ({ ...prev, [pairId]: ladenId }))
+                }
                 sheetOpen={sheetStatus === 'open'}
               />
             </li>
@@ -268,12 +306,18 @@ function TransferCard({
   transfer,
   canEdit,
   ladenCandidates,
+  allLadenCandidates,
+  localLadenByPair,
+  onLadenChange,
   sheetOpen,
 }: {
   yard: string
   transfer: CargoTransfer
   canEdit: boolean
   ladenCandidates: LadenCandidate[]
+  allLadenCandidates: LadenCandidate[]
+  localLadenByPair: Record<string, string>
+  onLadenChange: (pairId: string, ladenId: string) => void
   sheetOpen: boolean
 }) {
   const [pending, start] = useTransition()
@@ -363,9 +407,14 @@ function TransferCard({
               yard={yard}
               pair={pair}
               canEdit={canEdit}
-              ladenOptions={pairLadenOptions(pair, customerLaden, ladenCandidates)}
+              ladenOptions={pairLadenOptions(
+                { ...pair, laden_fridge_log_id: localLadenByPair[pair.id] || pair.laden_fridge_log_id },
+                customerLaden,
+                allLadenCandidates,
+              )}
               linkFridge={linkFridge}
               layout="card"
+              onLadenChange={onLadenChange}
             />
           </li>
         ))}
@@ -390,9 +439,14 @@ function TransferCard({
                 yard={yard}
                 pair={pair}
                 canEdit={canEdit}
-                ladenOptions={pairLadenOptions(pair, customerLaden, ladenCandidates)}
+                ladenOptions={pairLadenOptions(
+                  { ...pair, laden_fridge_log_id: localLadenByPair[pair.id] || pair.laden_fridge_log_id },
+                  customerLaden,
+                  allLadenCandidates,
+                )}
                 linkFridge={linkFridge}
                 layout="row"
+                onLadenChange={onLadenChange}
               />
             ))}
           </tbody>
@@ -409,6 +463,7 @@ function PairEditor({
   ladenOptions,
   linkFridge,
   layout,
+  onLadenChange,
 }: {
   yard: string
   pair: CargoTransfer['pairs'][number]
@@ -416,6 +471,7 @@ function PairEditor({
   ladenOptions: LadenCandidate[]
   linkFridge: boolean
   layout: 'row' | 'card'
+  onLadenChange: (pairId: string, ladenId: string) => void
 }) {
   const [pending, start] = useTransition()
   const [saveError, setSaveError] = useState(false)
@@ -432,6 +488,32 @@ function PairEditor({
     setPoint: pair.set_point?.toString() ?? '',
   })
   const seededFreeze = useRef(false)
+  const saveGen = useRef(0)
+  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    const next = {
+      ladenId: pair.laden_fridge_log_id ?? '',
+      ladenNo: pair.laden_container_no ?? '',
+      emptyNo: pair.empty_container_no ?? '',
+      freeze: (pair.freeze_choice ?? 'freeze') as FreezeOption,
+      setPoint: pair.set_point?.toString() ?? '',
+    }
+    setLadenId(next.ladenId)
+    setLadenNo(next.ladenNo)
+    setEmptyNo(next.emptyNo)
+    setFreeze(next.freeze)
+    setSetPoint(next.setPoint)
+    saved.current = next
+    setSaveError(false)
+  }, [
+    pair.id,
+    pair.laden_fridge_log_id,
+    pair.laden_container_no,
+    pair.empty_container_no,
+    pair.freeze_choice,
+    pair.set_point,
+  ])
 
   // UI defaults to 打凍; persist once so confirm checklist / RPC see a real value.
   useEffect(() => {
@@ -440,6 +522,12 @@ function PairEditor({
     persist({ freeze: 'freeze' })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- seed once when draft pair lacks freeze_choice
   }, [canEdit, pair.freeze_choice])
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimer.current) clearTimeout(debounceTimer.current)
+    }
+  }, [])
 
   const dirty =
     ladenId !== saved.current.ladenId ||
@@ -454,7 +542,7 @@ function PairEditor({
     emptyNo?: string
     freeze?: FreezeOption
     setPoint?: string
-  }) {
+  }, immediate = false) {
     if (!canEdit) return
     const snapshot = {
       ladenId: next?.ladenId ?? ladenId,
@@ -474,25 +562,33 @@ function PairEditor({
       return
     }
 
-    start(async () => {
-      const sp = snapshot.setPoint.trim() === '' ? null : Number(snapshot.setPoint)
-      const result = await saveTransferPair({
-        yard,
-        pairId: pair.id,
-        ladenFridgeLogId: snapshot.ladenId || null,
-        ladenContainerNo: snapshot.ladenNo || null,
-        emptyContainerNo: snapshot.emptyNo,
-        freezeChoice: snapshot.freeze,
-        setPoint: Number.isFinite(sp as number) ? (sp as number) : null,
+    const run = () => {
+      const gen = ++saveGen.current
+      start(async () => {
+        const sp = snapshot.setPoint.trim() === '' ? null : Number(snapshot.setPoint)
+        const result = await saveTransferPair({
+          yard,
+          pairId: pair.id,
+          ladenFridgeLogId: snapshot.ladenId || null,
+          ladenContainerNo: snapshot.ladenNo || null,
+          emptyContainerNo: snapshot.emptyNo,
+          freezeChoice: snapshot.freeze,
+          setPoint: Number.isFinite(sp as number) ? (sp as number) : null,
+        })
+        if (gen !== saveGen.current) return
+        if (result.error) {
+          toast.error(result.error)
+          setSaveError(true)
+          return
+        }
+        saved.current = snapshot
+        setSaveError(false)
       })
-      if (result.error) {
-        toast.error(result.error)
-        setSaveError(true)
-        return
-      }
-      saved.current = snapshot
-      setSaveError(false)
-    })
+    }
+
+    if (debounceTimer.current) clearTimeout(debounceTimer.current)
+    if (immediate) run()
+    else debounceTimer.current = setTimeout(run, 300)
   }
 
   const statusLabel = pending ? '儲存中…' : saveError ? '儲存失敗' : dirty ? '未存' : '已自動存'
@@ -508,10 +604,11 @@ function PairEditor({
           hit?.set_point != null && !setPoint ? String(hit.set_point) : setPoint
         setLadenId(id)
         setLadenNo(nextLadenNo)
+        onLadenChange(pair.id, id)
         if (nextSetPoint !== setPoint) setSetPoint(nextSetPoint)
-        persist({ ladenId: id, ladenNo: nextLadenNo, setPoint: nextSetPoint })
+        persist({ ladenId: id, ladenNo: nextLadenNo, setPoint: nextSetPoint }, true)
       }}
-      onBlur={() => persist()}
+      onBlur={() => persist(undefined, true)}
       className="h-9 w-full min-w-40 rounded-md border bg-background px-2 text-sm"
       disabled={!canEdit}
     >
@@ -526,11 +623,11 @@ function PairEditor({
     <Input
       value={canEdit ? ladenNo : (pair.laden_container_no ?? '')}
       onChange={(e) => setLadenNo(e.target.value.toUpperCase())}
-      onBlur={() => persist()}
+      onBlur={() => persist(undefined, true)}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing || e.keyCode === 229 || e.key !== 'Enter') return
         e.preventDefault()
-        persist()
+        persist(undefined, true)
         const empty = document.querySelector<HTMLInputElement>(
           `input[data-transfer-empty="${pair.id}"]:not(:disabled)`,
         )
@@ -554,11 +651,11 @@ function PairEditor({
       data-transfer-empty={pair.id}
       value={canEdit ? emptyNo : (pair.empty_container_no ?? '')}
       onChange={(e) => setEmptyNo(e.target.value.toUpperCase())}
-      onBlur={() => persist()}
+      onBlur={() => persist(undefined, true)}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing || e.keyCode === 229 || e.key !== 'Enter') return
         e.preventDefault()
-        persist()
+        persist(undefined, true)
         if (!focusNextEmptyPair(e.currentTarget)) e.currentTarget.blur()
       }}
       placeholder="過吉櫃號"
@@ -577,7 +674,7 @@ function PairEditor({
           type="button"
           onClick={() => {
             setFreeze(opt)
-            persist({ freeze: opt })
+            persist({ freeze: opt }, true)
           }}
           className={cn(
             'rounded-md border px-2 py-1.5 text-xs',
@@ -597,7 +694,7 @@ function PairEditor({
       value={setPoint}
       disabled={freeze !== 'freeze'}
       onChange={(e) => setSetPoint(sanitizeTemp(e.target.value))}
-      onBlur={() => persist()}
+      onBlur={() => persist(undefined, true)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) e.currentTarget.blur()
       }}

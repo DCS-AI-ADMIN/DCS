@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { confirmSlotNormal } from '@/app/(app)/[yard]/fridge/actions'
+import { slotToParam } from '@/lib/fridge-params'
 import { cn } from '@/lib/utils'
 
 const hkFormatter = new Intl.DateTimeFormat('en-CA', {
@@ -170,7 +171,7 @@ export function SlotReminder({
             size="sm"
             variant={dueMissing > 0 ? 'default' : 'outline'}
             nativeButton={false}
-            render={<Link href={`/${yard}/readings/${date}/${due}`} />}
+            render={<Link href={`/${yard}/readings/${date}/${slotToParam(due)}`} />}
           >
             <ListOrdered className="size-4" aria-hidden="true" />
             {due} 巡抄

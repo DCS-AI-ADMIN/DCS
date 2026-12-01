@@ -2,32 +2,25 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { ListOrdered, Search } from 'lucide-react'
 import { FridgeSheet } from '@/components/fridge/fridge-sheet'
 import { Input } from '@/components/ui/input'
+import { useHashScroll } from '@/components/routes/use-hash-scroll'
 import { cn } from '@/lib/utils'
+import { rowHasMissing } from '@/lib/fridge-eligibility'
 import type { FridgeRow, SheetSlot } from '@/lib/fridge-types'
-import { slotKey } from '@/lib/dates'
 
-type FilterKey = 'all' | 'missing' | 'bk' | 'new'
+type FilterKey = 'all' | 'missing' | 'bk' | 'new' | 'long_run' | 'po'
 
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'all', label: '全部' },
   { key: 'missing', label: '未抄' },
   { key: 'bk', label: 'BK' },
   { key: 'new', label: '今日入場' },
+  { key: 'long_run', label: '長打' },
+  { key: 'po', label: '未填 PO' },
 ]
-
-function rowHasMissing(row: FridgeRow, slots: SheetSlot[]) {
-  if (row.exit_date || row.exit_at) return false
-  return slots.some((s) => {
-    if (s.forced_label) return false
-    const key = slotKey(s.slot_time)
-    const reading = row.readings[key]
-    return !(reading && (reading.value !== null || reading.status !== 'normal' || reading.confirmed))
-  })
-}
 
 export function FridgeSheetWithFilters({
   yard,
@@ -43,20 +36,44 @@ export function FridgeSheetWithFilters({
   editable: boolean
 }) {
   const searchParams = useSearchParams()
+  const pathname = usePathname()
+  const router = useRouter()
   // Start empty so SSR/hydration match; apply ?q= after mount.
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<FilterKey>('all')
 
+  useHashScroll({ block: 'center' })
+
   useEffect(() => {
     setQuery(searchParams.get('q') ?? '')
+    const raw = searchParams.get('filter')
+    if (raw && FILTERS.some((f) => f.key === raw)) setFilter(raw as FilterKey)
   }, [searchParams])
+
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      const params = new URLSearchParams(searchParams.toString())
+      const trimmed = query.trim()
+      if (trimmed) params.set('q', trimmed)
+      else params.delete('q')
+      if (filter !== 'all') params.set('filter', filter)
+      else params.delete('filter')
+      const next = params.toString()
+      const current = searchParams.toString()
+      if (next === current) return
+      router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false })
+    }, 250)
+    return () => window.clearTimeout(handle)
+  }, [query, filter, pathname, router, searchParams])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     return rows.filter((row) => {
       if (filter === 'new' && !row.isNewToday) return false
       if (filter === 'bk' && !row.bk_remind_at) return false
-      if (filter === 'missing' && !rowHasMissing(row, slots)) return false
+      if (filter === 'missing' && !rowHasMissing(row, slots, date)) return false
+      if (filter === 'long_run' && !row.long_run) return false
+      if (filter === 'po' && !(row.po_required && !(row.po ?? '').trim())) return false
       if (!q) return true
       return (
         row.container_no.toLowerCase().includes(q) ||
@@ -64,7 +81,7 @@ export function FridgeSheetWithFilters({
         (row.po ?? '').toLowerCase().includes(q)
       )
     })
-  }, [rows, slots, query, filter])
+  }, [rows, slots, query, filter, date])
 
   return (
     <div className="flex flex-col gap-3">

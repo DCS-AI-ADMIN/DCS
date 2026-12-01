@@ -69,7 +69,22 @@ export async function downloadPdfArchive(meta: PdfArchiveMeta) {
   return { buffer, displayName: meta.display_name }
 }
 
-/** Prefer archived PDF unless caller forces live render with ?live=1. */
+export async function sheetNeedsPdfRegen(yard: string, date: string) {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('daily_sheets')
+    .select('needs_pdf_regen')
+    .eq('yard_code', yard)
+    .eq('business_date', date)
+    .maybeSingle<{ needs_pdf_regen: boolean }>()
+  if (error) {
+    console.error('[pdf.archive] needs_pdf_regen lookup failed', yard, date, error.message)
+    return false
+  }
+  return Boolean(data?.needs_pdf_regen)
+}
+
+/** Prefer archived PDF unless ?live=1 or the day needs rearchive (stale archive). */
 export async function serveArchivedOrNull(
   request: Request,
   yard: string,
@@ -79,6 +94,10 @@ export async function serveArchivedOrNull(
 ) {
   const url = new URL(request.url)
   if (url.searchParams.has('live')) return null
+  if (await sheetNeedsPdfRegen(yard, date)) {
+    console.error('[pdf.archive] skipping stale archive; serving live', yard, date, docType)
+    return null
+  }
 
   const meta = await findPdfArchive(yard, date, docType, customerId)
   if (!meta) return null

@@ -17,7 +17,11 @@ export type ReadingItem = {
 }
 
 function isDone(r?: Reading) {
-  return !!r && (r.value !== null || r.status !== 'normal')
+  if (!r) return false
+  if (r.confirmed) return true
+  if (r.value !== null) return true
+  if (r.status !== 'normal') return true
+  return false
 }
 
 export function ReadingList({

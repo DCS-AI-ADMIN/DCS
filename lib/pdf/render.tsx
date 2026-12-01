@@ -59,6 +59,7 @@ export async function renderFuelSheetPdf(yard: string, date: string) {
       sheetStatus={data.sheet.status}
       balance={data.balance}
       logs={data.logs}
+      operatorName={data.sheet.operator_name}
     />,
   )
   const displayName = `${pdfFileName([yard, date, '油表'])}.pdf`

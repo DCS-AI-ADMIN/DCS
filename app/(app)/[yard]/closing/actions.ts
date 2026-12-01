@@ -27,9 +27,16 @@ export async function finalizeClosing(yard: string, date: string): Promise<Actio
   const { data, error } = await supabase.rpc('finalize_closing', { p_yard: yard, p_date: date })
   if (error) return dbError(error)
 
-  // Await so serverless doesn't freeze mid-upload; failures are logged only.
+  // Await so serverless doesn't freeze mid-upload.
   const persist = await persistClosingPdfs(yard, date, session.user.id)
-  if (persist.errors.length) console.error('[closing] pdf persist partial', yard, date, persist)
+  if (persist.errors.length) {
+    console.error('[closing] pdf persist partial', yard, date, persist)
+    refresh(yard)
+    return {
+      ok: `已埋數，但 PDF 封存未完成（${persist.errors[0]}）。請去文件庫重新封存。`,
+      next: String(data),
+    }
+  }
 
   refresh(yard)
   return { ok: '已埋數', next: String(data) }

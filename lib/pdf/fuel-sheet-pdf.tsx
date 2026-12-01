@@ -41,12 +41,14 @@ export function FuelSheetPdf({
   sheetStatus,
   balance,
   logs,
+  operatorName = null,
 }: {
   yard: YardHeader
   date: string
   sheetStatus: 'open' | 'closed'
   balance: FuelBalance | null
   logs: FuelLog[]
+  operatorName?: string | null
 }) {
   const openingMeter = balance?.opening_meter ?? 0
   const openingTank = balance?.opening_tank ?? 0
@@ -69,6 +71,10 @@ export function FuelSheetPdf({
         </View>
 
         <View style={s.metaRow}>
+          <Text>
+            <Text style={s.metaLabel}>使用者 </Text>
+            <Text style={s.metaValue}>{operatorName || '未揀'}</Text>
+          </Text>
           <Text>
             <Text style={s.metaLabel}>開市油錶 </Text>
             <Text style={s.metaValue}>{n(openingMeter)}</Text>

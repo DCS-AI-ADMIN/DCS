@@ -47,13 +47,7 @@ export async function resolveDefaultDate(yard: string) {
   return next <= addDays(hkToday(), 1) ? next : last.business_date
 }
 
-export function slotToParam(slotTime: string) {
-  return slotKey(slotTime).replace(':', '')
-}
-
-export function paramToSlot(param: string) {
-  return /^\d{4}$/.test(param) ? `${param.slice(0, 2)}:${param.slice(2)}` : null
-}
+export { paramToSlot, slotToParam } from '@/lib/fridge-params'
 
 export async function currentSlotParam(yard: string, date: string) {
   const supabase = await createClient()
