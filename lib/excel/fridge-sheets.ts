@@ -83,6 +83,6 @@ export async function buildCustomerFridgeExcel(yard: string, date: string, custo
   ])
 
   const xml = spreadsheetXml('客戶雪櫃表', headers, rows)
-  const displayName = `${pdfFileName([sheet.customer.short_code || sheet.customer.name, yard, date])}.xls`
+  const displayName = `${pdfFileName([sheet.customer.name, yard, date])}.xls`
   return { xml, displayName }
 }

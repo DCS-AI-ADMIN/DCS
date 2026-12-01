@@ -169,7 +169,7 @@ export function DocumentDay({
                       key={c.id}
                       href={`${base}/customer/${date}/${c.id}`}
                       excelHref={`${base}/customer/${date}/${c.id}/excel`}
-                      label={`${c.short_code || c.name}（${c.count}${
+                      label={`${c.name}（${c.count}${
                         liveDocs ? ' · 即時' : c.archivedRevision ? ` · r${c.archivedRevision}` : ''
                       }）`}
                       title={

@@ -6,7 +6,7 @@ import { customerReadingText, type CustomerHeader, type CustomerSheetRow, type Y
 
 /** Match legacy 客戶雪櫃表 letterhead + wording (存倉時間／存倉日期／貨櫃號碼／set temp／走櫃時間). */
 const INK = '#000000'
-const ROWS_PER_PAGE = 30
+const ROWS_PER_PAGE = 25
 
 const s = StyleSheet.create({
   page: {
@@ -79,7 +79,7 @@ export function CustomerSheetPdf({
   const W = { no: 22, storeTime: 44, storeDate: 54, container: 86, set: 36, exit: 44 }
 
   return (
-    <Document title={`${customer.short_code ?? customer.name} ${date}`} author="港龍貨櫃">
+    <Document title={`${customer.name} ${date}`} author="港龍貨櫃">
       {pages.map((pageRows, pageIndex) => (
         <Page key={pageIndex} size="A4" style={s.page}>
           <View style={s.letterhead}>
@@ -99,7 +99,7 @@ export function CustomerSheetPdf({
             <View style={s.metaRow}>
               <View style={s.metaLeft}>
                 <Text style={s.metaLabel}>TO:</Text>
-                <Text style={s.metaValue}>{customer.name}</Text>
+                <Text style={s.metaValue}>{customer.doc_title || customer.name}</Text>
               </View>
               <Text style={s.metaDate}>日期: {fmtDdMmYyyy(date)}</Text>
             </View>

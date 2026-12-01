@@ -63,7 +63,7 @@ export function CustomerForm({
         <Field id={`${p}-name`} label="客戶名稱" required>
           <Input id={`${p}-name`} name="name" defaultValue={customer?.name} required className="h-10" />
         </Field>
-        <Field id={`${p}-code`} label="英文簡寫（PDF 檔名用）" required>
+        <Field id={`${p}-code`} label="英文簡寫（內部用）" required>
           <Input
             id={`${p}-code`}
             name="short_code"

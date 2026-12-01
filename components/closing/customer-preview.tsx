@@ -43,8 +43,7 @@ function CustomerPreviewItem({
         onClick={() => setOpen((v) => !v)}
       >
         <span className="font-medium">
-          {customer.shortCode || customer.name}
-          <span className="ml-2 text-sm font-normal text-muted-foreground">{customer.name}</span>
+          {customer.name}
           <span className="ml-2 font-mono text-sm font-normal text-muted-foreground">{count} 櫃</span>
         </span>
         <ChevronDown

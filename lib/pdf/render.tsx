@@ -35,7 +35,7 @@ export async function renderCustomerSheetPdf(yard: string, date: string, custome
       rows={sheet.rows}
     />,
   )
-  const displayName = `${pdfFileName([sheet.customer.short_code || sheet.customer.name, yard, date])}.pdf`
+  const displayName = `${pdfFileName([sheet.customer.name, yard, date])}.pdf`
   return { buffer, displayName, yardHeader: header, customer: sheet.customer }
 }
 
