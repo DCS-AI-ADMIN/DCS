@@ -26,26 +26,28 @@ export async function buildInternalFridgeExcel(yard: string, date: string) {
   if (!data.sheet) return null
 
   const headers = [
-    '#',
-    '櫃號',
-    '客戶',
-    '入場',
-    'SET POINT',
+    'NO',
+    '公司名稱',
+    '柜號',
+    '時間',
+    '入櫃日期',
+    'set temp',
     ...data.slots.map((slot) => slot.label || slotKey(slot.slot_time)),
-    '離場',
-    '備註',
+    '走櫃時間',
+    'PO.',
   ]
 
   const sorted = sortFridgeRowsByEntry(data.rows)
   const rows = sorted.map((row, i) => [
     i + 1,
-    row.container_no,
     row.customer_name,
-    moment(row.entry_date, row.entry_at, row.entry_label, date),
+    row.container_no,
+    row.entry_label || moment(row.entry_date, row.entry_at, null, date),
+    row.entry_date,
     row.set_point === null ? '' : row.set_point,
     ...data.slots.map((slot) => readingCell(row.readings[slotKey(slot.slot_time)], slot.forced_label)),
     moment(row.exit_date ?? date, row.exit_at, row.exit_label, date),
-    [row.long_run ? '長打' : '', row.remark].filter(Boolean).join(' '),
+    row.po ?? '',
   ])
 
   const xml = spreadsheetXml('雪櫃表', headers, rows)
@@ -59,23 +61,25 @@ export async function buildCustomerFridgeExcel(yard: string, date: string, custo
 
   const showPo = sheet.customer.po_required
   const headers = [
-    '#',
-    '櫃號',
-    ...(showPo ? ['P.O'] : []),
-    '入場日期',
-    'SET POINT',
-    '離場日期',
+    'no',
+    '存倉時間',
+    '存倉日期',
+    '貨櫃號碼',
+    'set temp',
     ...sheet.columns.map((c) => c.label),
+    '走櫃時間',
+    ...(showPo ? ['PO.'] : []),
   ]
 
   const rows = sheet.rows.map((row, i) => [
     i + 1,
-    row.container_no,
-    ...(showPo ? [row.po ?? ''] : []),
+    row.entry_time_display ?? '',
     row.entry_display ?? '',
+    row.container_no,
     row.set_point ?? '',
-    row.exit_display ?? '',
     ...sheet.columns.map((c) => customerReadingText(row.readings?.[c.key])),
+    row.exit_time_display ?? '',
+    ...(showPo ? [row.po ?? ''] : []),
   ])
 
   const xml = spreadsheetXml('客戶雪櫃表', headers, rows)

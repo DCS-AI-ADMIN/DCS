@@ -1,53 +1,86 @@
 import 'server-only'
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
 import type { CargoTransfer } from '@/lib/transfer-types'
+import { fmtMonthDayZh } from '@/lib/pdf/legacy-format'
 import { PDF_FONT } from '@/lib/pdf/fonts'
 import type { YardHeader } from '@/lib/pdf/data'
 
-const INK = '#1f2328'
-const MUTED = '#5b6470'
-const RULE = '#1f2328'
+/** Match olddata/過貨 letterhead samples (PMingLiU / Calibri sizes). */
+const INK = '#000000'
+
 const s = StyleSheet.create({
   page: {
     fontFamily: PDF_FONT,
     fontSize: 10,
     color: INK,
-    paddingTop: 36,
+    paddingTop: 40,
     paddingBottom: 40,
-    paddingHorizontal: 40,
+    paddingHorizontal: 48,
   },
-  company: { fontSize: 14, fontWeight: 700 },
-  en: { fontSize: 10, fontWeight: 700, marginTop: 2 },
-  address: { fontSize: 9, color: MUTED, marginTop: 4, lineHeight: 1.4 },
-  contactRow: { flexDirection: 'row', marginTop: 8, gap: 16 },
-  contactMuted: { fontSize: 9, color: MUTED },
-  toFrom: { marginTop: 16 },
-  toFromLine: { flexDirection: 'row', marginBottom: 4 },
-  label: { width: 48, color: MUTED },
-  value: { fontWeight: 700 },
-  title: { marginTop: 10, fontSize: 13, fontWeight: 700 },
-  yardLine: { marginTop: 8, flexDirection: 'row' },
-  table: { marginTop: 12, borderTopWidth: 0.75, borderLeftWidth: 0.75, borderColor: RULE },
-  tr: { flexDirection: 'row' },
-  th: { backgroundColor: '#f3f3f3', fontWeight: 700 },
-  cell: {
-    borderRightWidth: 0.75,
-    borderBottomWidth: 0.75,
-    borderColor: RULE,
-    paddingVertical: 5,
-    paddingHorizontal: 4,
+  letterhead: { alignItems: 'center', marginBottom: 10 },
+  company: { fontSize: 29, fontWeight: 700, textAlign: 'center' },
+  en: { fontSize: 18, fontWeight: 700, textAlign: 'center', marginTop: 4 },
+  address: { fontSize: 10, textAlign: 'center', marginTop: 6 },
+  web: { fontSize: 10, textAlign: 'center', marginTop: 2 },
+  phoneRow: { flexDirection: 'row', justifyContent: 'center', gap: 18, marginTop: 4 },
+  phone: { fontSize: 10 },
+  meta: { marginTop: 12, marginBottom: 4 },
+  toFrom: { flexDirection: 'row', marginBottom: 4, alignItems: 'baseline' },
+  toFromLabel: { fontSize: 14, fontWeight: 700, width: 52 },
+  toFromValue: { fontSize: 13, fontWeight: 700 },
+  subject: { fontSize: 16, fontWeight: 700, textAlign: 'center', marginTop: 8, marginBottom: 6 },
+  yardLine: { flexDirection: 'row', marginBottom: 10, alignItems: 'baseline' },
+  yardLabel: { fontSize: 19, fontWeight: 700 },
+  yardValue: { fontSize: 19, fontWeight: 700, marginLeft: 8 },
+  tableWrap: { flexDirection: 'row', borderWidth: 2, borderColor: INK },
+  dateCol: {
+    width: 72,
+    borderRightWidth: 1,
+    borderColor: INK,
     justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 4,
   },
-  center: { textAlign: 'center' },
+  dateHead: {
+    width: 72,
+    borderRightWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: INK,
+    paddingVertical: 6,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  dateText: { fontSize: 14, fontWeight: 700, textAlign: 'center' },
+  rightTable: { flexGrow: 1 },
+  tr: { flexDirection: 'row' },
+  th: { borderBottomWidth: 1, borderColor: INK },
+  cell: {
+    borderRightWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: INK,
+    paddingVertical: 7,
+    paddingHorizontal: 3,
+    justifyContent: 'center',
+    alignItems: 'center',
+    minHeight: 28,
+  },
+  cellLast: {
+    borderBottomWidth: 1,
+    borderColor: INK,
+    paddingVertical: 7,
+    paddingHorizontal: 3,
+    justifyContent: 'center',
+    alignItems: 'center',
+    minHeight: 28,
+    flexGrow: 1,
+  },
+  headText: { fontSize: 14, fontWeight: 700, textAlign: 'center' },
+  noText: { fontSize: 10, fontWeight: 700, textAlign: 'center' },
+  cntrText: { fontSize: 19, fontWeight: 700, textAlign: 'center' },
+  arrowText: { fontSize: 10, fontWeight: 700, textAlign: 'center' },
 })
 
-const W = { date: 90, no: 28, laden: 130, arrow: 28, empty: 130 }
-
-function formatTransferDate(iso: string) {
-  const [y, m, d] = iso.split('-').map(Number)
-  if (!y || !m || !d) return iso
-  return `${m}月${d}日`
-}
+const W = { no: 28, laden: 150, arrow: 28 }
 
 export type CustomerTransferPdfProps = {
   yard: YardHeader
@@ -56,96 +89,89 @@ export type CustomerTransferPdfProps = {
   pairs: { laden: string; empty: string }[]
 }
 
-/** Client letterhead — 1 客戶 × 1 場 × 1 日 */
 export function CustomerTransferPdf({ yard, date, customerName, pairs }: CustomerTransferPdfProps) {
-  const contact = [
-    yard.tel ? `電話: ${yard.tel}` : '電話:',
-    yard.fax ? `FAX: ${yard.fax}` : null,
-  ].filter(Boolean)
-
-  // Pad a few empty rows like the Excel template
-  const rows = [...pairs]
-  while (rows.length < Math.max(12, pairs.length)) {
-    rows.push({ laden: '', empty: '' })
-  }
+  const email = yard.email || `${yard.code.toLowerCase()}@dragoncontainer.com.hk`
+  const rows = pairs.length > 0 ? pairs : [{ laden: '', empty: '' }]
 
   return (
     <Document title={`${customerName}過貨資料 ${date} ${yard.code}`} author="港龍貨櫃">
       <Page size="A4" style={s.page}>
-        <Text style={s.company}>港龍貨櫃服務有限公司</Text>
-        <Text style={s.en}>DRAGON CONTAINER SERVICES LTD.</Text>
-        {yard.address ? <Text style={s.address}>{yard.address}</Text> : null}
-        <Text style={s.address}>
-          http :// www.dragoncontainer.com     E-mail : {yard.email || `${yard.code.toLowerCase()}@dragoncontainer.com.hk`}
-        </Text>
-        <View style={s.contactRow}>
-          {contact.map((line) => (
-            <Text key={line} style={s.contactMuted}>
-              {line}
-            </Text>
-          ))}
-        </View>
-
-        <View style={s.toFrom}>
-          <View style={s.toFromLine}>
-            <Text style={s.label}>TO:</Text>
-            <Text style={s.value}>{customerName}</Text>
-          </View>
-          <View style={s.toFromLine}>
-            <Text style={s.label}>FROM:</Text>
-            <Text style={s.value}>{yard.name}</Text>
-          </View>
-          <Text style={s.title}>過貨資料</Text>
-          <View style={s.yardLine}>
-            <Text style={s.label}>場地 :</Text>
-            <Text style={s.value}>{yard.name}</Text>
+        <View style={s.letterhead}>
+          <Text style={s.company}>港龍貨櫃服務有限公司</Text>
+          <Text style={s.en}>DRAGON CONTAINER SERVICES LTD.</Text>
+          {yard.address ? <Text style={s.address}>{yard.address}</Text> : null}
+          <Text style={s.web}>http :// www.dragoncontainer.com     E-mail : {email}</Text>
+          <View style={s.phoneRow}>
+            <Text style={s.phone}>電話: {yard.tel || ''}</Text>
+            <Text style={s.phone}>FAX: {yard.fax || ''}</Text>
           </View>
         </View>
 
-        <View style={s.table}>
-          <View style={[s.tr, s.th]}>
-            <View style={[s.cell, { width: W.date }]}>
-              <Text style={s.center}>日期</Text>
+        <View style={s.meta}>
+          <View style={s.toFrom}>
+            <Text style={s.toFromLabel}>TO:</Text>
+            <Text style={s.toFromValue}>{customerName}</Text>
+          </View>
+          <View style={s.toFrom}>
+            <Text style={s.toFromLabel}>FROM:</Text>
+            <Text style={s.toFromValue}>{yard.name}</Text>
+          </View>
+        </View>
+
+        <Text style={s.subject}>過貨資料</Text>
+        <View style={s.yardLine}>
+          <Text style={s.yardLabel}>場地 :</Text>
+          <Text style={s.yardValue}>{yard.name}</Text>
+        </View>
+
+        <View style={s.tableWrap}>
+          <View style={{ width: 72 }}>
+            <View style={s.dateHead}>
+              <Text style={s.dateText}>日期</Text>
             </View>
-            <View style={[s.cell, { width: W.no }]}>
-              <Text style={s.center}>#</Text>
-            </View>
-            <View style={[s.cell, { width: W.laden }]}>
-              <Text style={s.center}>原櫃</Text>
-            </View>
-            <View style={[s.cell, { width: W.arrow }]}>
-              <Text style={s.center}> </Text>
-            </View>
-            <View style={[s.cell, { flexGrow: 1 }]}>
-              <Text style={s.center}>轉櫃櫃號</Text>
+            <View style={[s.dateCol, { flexGrow: 1, minHeight: Math.max(rows.length, 1) * 28 }]}>
+              <Text style={s.dateText}>{pairs.length > 0 ? fmtMonthDayZh(date) : ''}</Text>
             </View>
           </View>
-          {rows.map((pair, i) => (
-            <View key={`${pair.laden}-${pair.empty}-${i}`} style={s.tr} wrap={false}>
-              <View style={[s.cell, { width: W.date }]}>
-                <Text style={s.center}>{i === 0 && pairs.length > 0 ? formatTransferDate(date) : ''}</Text>
-              </View>
+
+          <View style={s.rightTable}>
+            <View style={[s.tr, s.th]}>
               <View style={[s.cell, { width: W.no }]}>
-                <Text style={s.center}>{String(i + 1)}</Text>
+                <Text style={s.headText}> </Text>
               </View>
               <View style={[s.cell, { width: W.laden }]}>
-                <Text style={s.center}>{pair.laden}</Text>
+                <Text style={s.headText}>原櫃</Text>
               </View>
               <View style={[s.cell, { width: W.arrow }]}>
-                <Text style={s.center}>{pair.laden || pair.empty ? '→' : ''}</Text>
+                <Text style={s.headText}> </Text>
               </View>
-              <View style={[s.cell, { flexGrow: 1 }]}>
-                <Text style={s.center}>{pair.empty}</Text>
+              <View style={s.cellLast}>
+                <Text style={s.headText}>轉櫃櫃號</Text>
               </View>
             </View>
-          ))}
+            {rows.map((pair, i) => (
+              <View key={`${pair.laden}-${pair.empty}-${i}`} style={s.tr} wrap={false}>
+                <View style={[s.cell, { width: W.no }]}>
+                  <Text style={s.noText}>{String(i + 1)}</Text>
+                </View>
+                <View style={[s.cell, { width: W.laden }]}>
+                  <Text style={s.cntrText}>{pair.laden}</Text>
+                </View>
+                <View style={[s.cell, { width: W.arrow }]}>
+                  <Text style={s.arrowText}>{pair.laden || pair.empty ? '→' : ''}</Text>
+                </View>
+                <View style={s.cellLast}>
+                  <Text style={s.cntrText}>{pair.empty}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
         </View>
       </Page>
     </Document>
   )
 }
 
-/** Internal day overview (all customers) — kept for ops preview. */
 export function TransferSheetPdf({
   yard,
   date,
@@ -164,11 +190,11 @@ export function TransferSheetPdf({
         </Text>
         {transfers.map((t) => (
           <View key={t.transfer_id} style={{ marginTop: 10 }}>
-            <Text style={{ fontWeight: 700 }}>
+            <Text style={{ fontWeight: 700, fontSize: 12 }}>
               #{t.transfer_no} · {t.customer_name}
             </Text>
             {t.pairs.map((p) => (
-              <Text key={p.id} style={{ marginTop: 2, fontSize: 9 }}>
+              <Text key={p.id} style={{ marginTop: 2, fontSize: 10 }}>
                 {p.pair_no}. {p.laden_container_no ?? '—'} → {p.empty_container_no ?? '—'}
               </Text>
             ))}
