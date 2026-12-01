@@ -1,18 +1,17 @@
 'use client'
 
-import { useActionState, useEffect, useRef, useState } from 'react'
+import { useActionState, useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { saveFuelParty, type FuelSettingsState } from '@/app/(app)/settings/fuel/actions'
-import type { FuelParty } from '@/lib/fuel-types'
-
-const KIND_LABELS = {
-  supplier: '供應商',
-  equipment_company: '用油公司',
-} as const
+import {
+  deleteFuelParty,
+  saveFuelParty,
+  type FuelSettingsState,
+} from '@/app/(app)/settings/fuel/actions'
+import { FUEL_PARTY_KIND_LABELS, type FuelParty, type FuelPartyKind } from '@/lib/fuel-types'
 
 export function FuelPartyForm({
   party,
@@ -20,23 +19,28 @@ export function FuelPartyForm({
   onDone,
 }: {
   party?: FuelParty & { is_active: boolean }
-  defaultKind?: FuelParty['kind']
+  defaultKind?: FuelPartyKind
   onDone?: () => void
 }) {
   const [state, action, pending] = useActionState<FuelSettingsState, FormData>(saveFuelParty, {})
   const handled = useRef<FuelSettingsState | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
-  const [kind, setKind] = useState<FuelParty['kind']>(party?.kind ?? defaultKind ?? 'supplier')
-  const p = party ? `fp-${party.id}` : 'fp-new'
+  const [kind, setKind] = useState<FuelPartyKind>(party?.kind ?? defaultKind ?? 'supplier')
+  const [isDefault, setIsDefault] = useState(Boolean(party?.is_default))
+  const [isActive, setIsActive] = useState(party ? party.is_active : true)
+  const p = party ? `fp-${party.id}` : `fp-new-${defaultKind ?? 'any'}`
 
   useEffect(() => {
     if (state === handled.current) return
     handled.current = state
+    if (state.error) toast.error(state.error)
     if (state.ok) {
       toast.success(state.ok)
       if (!party) {
         formRef.current?.reset()
         setKind(defaultKind ?? 'supplier')
+        setIsDefault(false)
+        setIsActive(true)
       }
       onDone?.()
     }
@@ -46,42 +50,59 @@ export function FuelPartyForm({
     <form ref={formRef} action={action} className="flex flex-col gap-4" noValidate>
       {party && <input type="hidden" name="id" value={party.id} />}
       <input type="hidden" name="kind" value={kind} />
+      <input type="hidden" name="is_default" value={isDefault ? 'on' : ''} />
+      {party && <input type="hidden" name="is_active" value={isActive ? 'on' : ''} />}
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor={`${p}-kind`}>類型</Label>
-          <select
-            id={`${p}-kind`}
-            className="h-10 rounded-md border bg-background px-3 text-sm"
-            value={kind}
-            onChange={(e) => setKind(e.target.value as FuelParty['kind'])}
-            disabled={Boolean(party)}
-          >
-            {(Object.keys(KIND_LABELS) as FuelParty['kind'][]).map((k) => (
-              <option key={k} value={k}>
-                {KIND_LABELS[k]}
-              </option>
-            ))}
-          </select>
-        </div>
+        {!defaultKind && !party ? (
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={`${p}-kind`}>類型</Label>
+            <select
+              id={`${p}-kind`}
+              className="h-10 rounded-md border bg-background px-3 text-sm"
+              value={kind}
+              onChange={(e) => setKind(e.target.value as FuelPartyKind)}
+            >
+              {(Object.keys(FUEL_PARTY_KIND_LABELS) as FuelPartyKind[]).map((k) => (
+                <option key={k} value={k}>
+                  {FUEL_PARTY_KIND_LABELS[k]}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <Label>類型</Label>
+            <p className="flex h-10 items-center text-sm font-medium">{FUEL_PARTY_KIND_LABELS[kind]}</p>
+          </div>
+        )}
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${p}-name`}>
             名稱<span className="text-destructive">*</span>
           </Label>
-          <Input id={`${p}-name`} name="name" defaultValue={party?.name} required className="h-10" />
+          <Input
+            id={`${p}-name`}
+            name="name"
+            defaultValue={party?.name}
+            required
+            className="h-10"
+            placeholder={kind === 'equipment' ? '例如 K10' : undefined}
+          />
         </div>
       </div>
 
       <div className="flex flex-wrap gap-x-8 gap-y-3">
-        <div className="flex items-center gap-3">
-          <Switch id={`${p}-default`} name="is_default" defaultChecked={party?.is_default} />
-          <Label htmlFor={`${p}-default`} className="font-normal">
-            預設
-          </Label>
-        </div>
+        {kind !== 'equipment' && (
+          <div className="flex items-center gap-3">
+            <Switch id={`${p}-default`} checked={isDefault} onCheckedChange={setIsDefault} />
+            <Label htmlFor={`${p}-default`} className="font-normal">
+              預設
+            </Label>
+          </div>
+        )}
         {party && (
           <div className="flex items-center gap-3">
-            <Switch id={`${p}-active`} name="is_active" defaultChecked={party.is_active} />
+            <Switch id={`${p}-active`} checked={isActive} onCheckedChange={setIsActive} />
             <Label htmlFor={`${p}-active`} className="font-normal">
               啟用
             </Label>
@@ -110,13 +131,14 @@ export function FuelPartyForm({
 
 export function FuelPartyRow({ party }: { party: FuelParty & { is_active: boolean } }) {
   const [open, setOpen] = useState(false)
+  const [pending, start] = useTransition()
 
   return (
     <div className="flex flex-col rounded-lg border bg-card">
       <div className="flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="font-medium">{party.name}</span>
-          <span className="text-xs text-muted-foreground">{KIND_LABELS[party.kind]}</span>
+          <span className="text-xs text-muted-foreground">{FUEL_PARTY_KIND_LABELS[party.kind]}</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {party.is_default && (
@@ -127,6 +149,23 @@ export function FuelPartyRow({ party }: { party: FuelParty & { is_active: boolea
           )}
           <Button variant="outline" size="sm" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
             {open ? '收起' : '編輯'}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="text-destructive"
+            disabled={pending}
+            onClick={() => {
+              if (!confirm(`刪除「${party.name}」？刪咗油表建議清單就唔會再出現。`)) return
+              start(async () => {
+                const result = await deleteFuelParty(party.id)
+                if (result.error) toast.error(result.error)
+                else toast.success(result.ok)
+              })
+            }}
+          >
+            {pending ? '刪除中…' : '刪除'}
           </Button>
         </div>
       </div>

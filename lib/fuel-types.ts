@@ -10,11 +10,19 @@ export const FUEL_ENTRY_LABELS: Record<FuelEntryType, string> = {
 /** UI only exposes 用油／入油. */
 export const FUEL_FORM_ENTRY_TYPES: FuelEntryType[] = ['consumption', 'refill']
 
+export type FuelPartyKind = 'supplier' | 'equipment_company' | 'equipment'
+
 export type FuelParty = {
   id: string
-  kind: 'supplier' | 'equipment_company'
+  kind: FuelPartyKind
   name: string
   is_default: boolean
+}
+
+export const FUEL_PARTY_KIND_LABELS: Record<FuelPartyKind, string> = {
+  supplier: '供應商',
+  equipment_company: '用油公司',
+  equipment: '設備',
 }
 
 export type FuelLog = {

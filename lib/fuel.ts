@@ -91,6 +91,7 @@ export async function loadFuelPage(yard: string, date: string) {
 
   const partyCompanies = (parties ?? []).filter((p) => p.kind === 'equipment_company').map((p) => p.name)
   const partySuppliers = (parties ?? []).filter((p) => p.kind === 'supplier').map((p) => p.name)
+  const partyEquipment = (parties ?? []).filter((p) => p.kind === 'equipment').map((p) => p.name)
 
   const recentCompanies = uniqueNames([
     ...todayLogs.filter((l) => l.entry_type === 'consumption').map((l) => l.company_name).reverse(),
@@ -105,10 +106,14 @@ export async function loadFuelPage(yard: string, date: string) {
     ...partySuppliers,
   ])
 
-  const recentEquipment = uniqueNames([
-    ...todayLogs.map((l) => l.equipment_label).reverse(),
-    ...historyRows.map((l) => l.equipment_label),
-  ], 20)
+  const recentEquipment = uniqueNames(
+    [
+      ...partyEquipment,
+      ...todayLogs.map((l) => l.equipment_label).reverse(),
+      ...historyRows.map((l) => l.equipment_label),
+    ],
+    40,
+  )
 
   const defaultCompany =
     lastConsumption?.company_name?.trim() ||
