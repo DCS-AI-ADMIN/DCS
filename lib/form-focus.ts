@@ -2,9 +2,10 @@
 export function focusNextField(from: HTMLElement, selector: string, root?: ParentNode | null) {
   const scope = root ?? from.closest('form') ?? document
   const nodes = Array.from(scope.querySelectorAll<HTMLElement>(selector)).filter((el) => {
-    if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) {
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
       return !el.disabled && !el.readOnly
     }
+    if (el instanceof HTMLSelectElement) return !el.disabled
     return true
   })
   const index = nodes.indexOf(from)
