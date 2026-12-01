@@ -5,6 +5,7 @@ import { canWrite, requireUser } from '@/lib/auth'
 import { ISO_DATE_RE } from '@/lib/dates'
 import type { ActionResult } from '@/lib/fridge-types'
 import { buildEmailDispatchQueue } from '@/lib/mail/dispatch'
+import { sendDayEmailDispatches } from '@/lib/mail/send'
 import { persistClosingPdfs } from '@/lib/pdf/persist'
 import { createClient } from '@/lib/supabase/server'
 
@@ -55,6 +56,34 @@ export async function buildDayEmailQueue(yard: string, date: string): Promise<Ac
   } catch (err) {
     const message = err instanceof Error ? err.message : '建立寄件清單失敗。'
     console.error('[documents] email queue failed', yard, date, message)
+    return { error: message }
+  }
+}
+
+export async function sendDayEmails(yard: string, date: string): Promise<ActionResult> {
+  const session = await requireUser()
+  if (!canWrite(session.role)) return { error: '冇權限寄信。' }
+  if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
+
+  try {
+    const result = await sendDayEmailDispatches(yard, date)
+    revalidatePath(`/${yard}/documents`)
+    if (!result.configured) {
+      return { error: '未設定 RESEND_API_KEY，唔可以寄信。請喺環境變數設定後再試。' }
+    }
+    if (result.sent === 0 && result.failed === 0) {
+      return { error: '冇待寄／失敗嘅寄件可以送出。請先建立寄件清單。' }
+    }
+    if (result.failed > 0 && result.sent === 0) {
+      return { error: `寄信失敗 ${result.failed} 封，請睇寄件清單錯誤。` }
+    }
+    if (result.failed > 0) {
+      return { ok: `已寄 ${result.sent} 封，失敗 ${result.failed} 封。` }
+    }
+    return { ok: `已寄出 ${result.sent} 封。` }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : '寄信失敗。'
+    console.error('[documents] email send failed', yard, date, message)
     return { error: message }
   }
 }

@@ -14,6 +14,7 @@ import {
 } from '@/app/(app)/[yard]/transfers/actions'
 import { NEW_CUSTOMER, type CustomerOption } from '@/lib/fridge-types'
 import { sanitizeTemp } from '@/lib/temp-input'
+import { SheetEmpty } from '@/components/sheet/sheet-empty'
 import {
   CONTAINER_TYPE_LABELS,
   DATE_MODE_LABELS,
@@ -49,6 +50,13 @@ function Choice({
   )
 }
 
+function pairLadenOptions(pair: CargoTransfer['pairs'][number], customerLaden: LadenCandidate[], all: LadenCandidate[]) {
+  return [
+    ...customerLaden,
+    ...(pair.laden_fridge_log_id ? all.filter((c) => c.id === pair.laden_fridge_log_id) : []),
+  ].filter((c, i, arr) => arr.findIndex((x) => x.id === c.id) === i)
+}
+
 export function TransferBoard({
   yard,
   date,
@@ -68,9 +76,7 @@ export function TransferBoard({
     <div className="flex flex-col gap-6">
       {canEdit && <CreateTransferForm yard={yard} date={date} customers={customers} />}
       {transfers.length === 0 ? (
-        <p className="rounded-lg border border-dashed bg-card p-8 text-sm text-muted-foreground">
-          呢日未有過貨表。
-        </p>
+        <SheetEmpty>呢日未有過貨表。</SheetEmpty>
       ) : (
         <ul className="flex flex-col gap-4">
           {transfers.map((t) => (
@@ -216,10 +222,10 @@ function TransferCard({
 }) {
   const [pending, start] = useTransition()
   const customerLaden = useMemo(
-    () =>
-      ladenCandidates.filter((c) => !transfer.customer_id || c.customer_id === transfer.customer_id),
+    () => ladenCandidates.filter((c) => !transfer.customer_id || c.customer_id === transfer.customer_id),
     [ladenCandidates, transfer.customer_id],
   )
+  const linkFridge = transfer.container_type === 'reefer' && transfer.date_mode !== 'before'
 
   return (
     <article className="flex flex-col gap-4 rounded-lg border bg-card p-4">
@@ -270,7 +276,22 @@ function TransferCard({
         )}
       </header>
 
-      <div className="overflow-x-auto">
+      <ul className="flex flex-col gap-3 md:hidden">
+        {transfer.pairs.map((pair) => (
+          <li key={pair.id}>
+            <PairEditor
+              yard={yard}
+              pair={pair}
+              canEdit={canEdit}
+              ladenOptions={pairLadenOptions(pair, customerLaden, ladenCandidates)}
+              linkFridge={linkFridge}
+              layout="card"
+            />
+          </li>
+        ))}
+      </ul>
+
+      <div className="hidden overflow-x-auto md:block">
         <table className="w-full min-w-[640px] border-collapse text-sm">
           <thead>
             <tr className="text-muted-foreground">
@@ -284,18 +305,14 @@ function TransferCard({
           </thead>
           <tbody>
             {transfer.pairs.map((pair) => (
-              <PairRow
+              <PairEditor
                 key={pair.id}
                 yard={yard}
                 pair={pair}
                 canEdit={canEdit}
-                ladenOptions={[
-                  ...customerLaden,
-                  ...(pair.laden_fridge_log_id
-                    ? ladenCandidates.filter((c) => c.id === pair.laden_fridge_log_id)
-                    : []),
-                ].filter((c, i, arr) => arr.findIndex((x) => x.id === c.id) === i)}
-                linkFridge={transfer.container_type === 'reefer' && transfer.date_mode !== 'before'}
+                ladenOptions={pairLadenOptions(pair, customerLaden, ladenCandidates)}
+                linkFridge={linkFridge}
+                layout="row"
               />
             ))}
           </tbody>
@@ -305,18 +322,20 @@ function TransferCard({
   )
 }
 
-function PairRow({
+function PairEditor({
   yard,
   pair,
   canEdit,
   ladenOptions,
   linkFridge,
+  layout,
 }: {
   yard: string
   pair: CargoTransfer['pairs'][number]
   canEdit: boolean
   ladenOptions: LadenCandidate[]
   linkFridge: boolean
+  layout: 'row' | 'card'
 }) {
   const [pending, start] = useTransition()
   const [ladenId, setLadenId] = useState(pair.laden_fridge_log_id ?? '')
@@ -325,110 +344,140 @@ function PairRow({
   const [freeze, setFreeze] = useState<FreezeOption>(pair.freeze_choice ?? 'freeze')
   const [setPoint, setSetPoint] = useState(pair.set_point?.toString() ?? '')
 
-  if (!canEdit) {
+  function save() {
+    start(async () => {
+      const sp = setPoint.trim() === '' ? null : Number(setPoint)
+      const result = await saveTransferPair({
+        yard,
+        pairId: pair.id,
+        ladenFridgeLogId: ladenId || null,
+        ladenContainerNo: ladenNo || null,
+        emptyContainerNo: emptyNo,
+        freezeChoice: freeze,
+        setPoint: Number.isFinite(sp as number) ? (sp as number) : null,
+      })
+      if (result.error) toast.error(result.error)
+      else toast.success(result.ok)
+    })
+  }
+
+  const ladenField = linkFridge ? (
+    <select
+      value={ladenId}
+      onChange={(e) => {
+        const id = e.target.value
+        setLadenId(id)
+        const hit = ladenOptions.find((c) => c.id === id)
+        setLadenNo(hit?.container_no ?? '')
+        if (hit?.set_point != null && !setPoint) setSetPoint(String(hit.set_point))
+      }}
+      className="h-9 w-full min-w-40 rounded-md border bg-background px-2 text-sm"
+      disabled={!canEdit}
+    >
+      <option value="">揀在場原重</option>
+      {ladenOptions.map((c) => (
+        <option key={c.id} value={c.id}>
+          {c.container_no} · {c.customer_name}
+        </option>
+      ))}
+    </select>
+  ) : (
+    <Input
+      value={canEdit ? ladenNo : (pair.laden_container_no ?? '')}
+      onChange={(e) => setLadenNo(e.target.value.toUpperCase())}
+      placeholder="原重櫃號"
+      className="h-9 font-mono"
+      disabled={!canEdit}
+      readOnly={!canEdit}
+    />
+  )
+
+  const emptyField = (
+    <Input
+      value={canEdit ? emptyNo : (pair.empty_container_no ?? '')}
+      onChange={(e) => setEmptyNo(e.target.value.toUpperCase())}
+      placeholder="過吉櫃號"
+      className="h-9 font-mono"
+      disabled={!canEdit}
+      readOnly={!canEdit}
+    />
+  )
+
+  const freezeField = canEdit ? (
+    <div className="flex flex-wrap gap-1">
+      {(Object.keys(FREEZE_LABELS) as FreezeOption[]).map((opt) => (
+        <button
+          key={opt}
+          type="button"
+          onClick={() => setFreeze(opt)}
+          className={cn(
+            'rounded-md border px-2 py-1.5 text-xs',
+            freeze === opt ? 'bg-primary text-primary-foreground' : 'bg-background',
+          )}
+        >
+          {FREEZE_LABELS[opt]}
+        </button>
+      ))}
+    </div>
+  ) : (
+    <span>{pair.freeze_choice ? FREEZE_LABELS[pair.freeze_choice] : '—'}</span>
+  )
+
+  const setPointField = canEdit ? (
+    <Input
+      value={setPoint}
+      disabled={freeze !== 'freeze'}
+      onChange={(e) => setSetPoint(sanitizeTemp(e.target.value))}
+      placeholder="可後補"
+      className="h-9 w-full max-w-28 font-mono"
+    />
+  ) : (
+    <span className="font-mono">{pair.set_point ?? '—'}</span>
+  )
+
+  if (layout === 'card') {
     return (
-      <tr className="border-t">
-        <td className="px-2 py-2 font-mono">{pair.pair_no}</td>
-        <td className="px-2 py-2 font-mono">{pair.laden_container_no ?? '—'}</td>
-        <td className="px-2 py-2 font-mono">{pair.empty_container_no ?? '—'}</td>
-        <td className="px-2 py-2">{pair.freeze_choice ? FREEZE_LABELS[pair.freeze_choice] : '—'}</td>
-        <td className="px-2 py-2 font-mono">{pair.set_point ?? '—'}</td>
-      </tr>
+      <div className="flex flex-col gap-3 rounded-md border bg-background/60 p-3 text-sm">
+        <div className="font-mono font-semibold">#{pair.pair_no}</div>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-muted-foreground">原重</span>
+          {ladenField}
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-muted-foreground">過吉</span>
+          {emptyField}
+        </label>
+        <div className="flex flex-col gap-1">
+          <span className="text-xs text-muted-foreground">打凍</span>
+          {freezeField}
+        </div>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-muted-foreground">Set Point</span>
+          {setPointField}
+        </label>
+        {canEdit && (
+          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={save} className="self-start">
+            儲存
+          </Button>
+        )}
+      </div>
     )
   }
 
   return (
     <tr className="border-t align-top">
       <td className="px-2 py-2 font-mono">{pair.pair_no}</td>
-      <td className="px-2 py-2">
-        {linkFridge ? (
-          <select
-            value={ladenId}
-            onChange={(e) => {
-              const id = e.target.value
-              setLadenId(id)
-              const hit = ladenOptions.find((c) => c.id === id)
-              setLadenNo(hit?.container_no ?? '')
-              if (hit?.set_point != null && !setPoint) setSetPoint(String(hit.set_point))
-            }}
-            className="h-9 w-full min-w-40 rounded-md border bg-background px-2 text-sm"
-          >
-            <option value="">揀在場原重</option>
-            {ladenOptions.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.container_no} · {c.customer_name}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <Input
-            value={ladenNo}
-            onChange={(e) => setLadenNo(e.target.value.toUpperCase())}
-            placeholder="原重櫃號"
-            className="h-9 font-mono"
-          />
-        )}
-      </td>
-      <td className="px-2 py-2">
-        <Input
-          value={emptyNo}
-          onChange={(e) => setEmptyNo(e.target.value.toUpperCase())}
-          placeholder="過吉櫃號"
-          className="h-9 font-mono"
-        />
-      </td>
-      <td className="px-2 py-2">
-        <div className="flex gap-1">
-          {(Object.keys(FREEZE_LABELS) as FreezeOption[]).map((opt) => (
-            <button
-              key={opt}
-              type="button"
-              onClick={() => setFreeze(opt)}
-              className={cn(
-                'rounded-md border px-2 py-1.5 text-xs',
-                freeze === opt ? 'bg-primary text-primary-foreground' : 'bg-background',
-              )}
-            >
-              {FREEZE_LABELS[opt]}
-            </button>
-          ))}
-        </div>
-      </td>
-      <td className="px-2 py-2">
-        <Input
-          value={setPoint}
-          disabled={freeze !== 'freeze'}
-          onChange={(e) => setSetPoint(sanitizeTemp(e.target.value))}
-          placeholder="可後補"
-          className="h-9 w-24 font-mono"
-        />
-      </td>
-      <td className="px-2 py-2">
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={pending}
-          onClick={() =>
-            start(async () => {
-              const sp = setPoint.trim() === '' ? null : Number(setPoint)
-              const result = await saveTransferPair({
-                yard,
-                pairId: pair.id,
-                ladenFridgeLogId: ladenId || null,
-                ladenContainerNo: ladenNo || null,
-                emptyContainerNo: emptyNo,
-                freezeChoice: freeze,
-                setPoint: Number.isFinite(sp as number) ? (sp as number) : null,
-              })
-              if (result.error) toast.error(result.error)
-              else toast.success(result.ok)
-            })
-          }
-        >
-          儲存
-        </Button>
-      </td>
+      <td className="px-2 py-2">{canEdit ? ladenField : <span className="font-mono">{pair.laden_container_no ?? '—'}</span>}</td>
+      <td className="px-2 py-2">{canEdit ? emptyField : <span className="font-mono">{pair.empty_container_no ?? '—'}</span>}</td>
+      <td className="px-2 py-2">{freezeField}</td>
+      <td className="px-2 py-2">{setPointField}</td>
+      {canEdit && (
+        <td className="px-2 py-2">
+          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={save}>
+            儲存
+          </Button>
+        </td>
+      )}
     </tr>
   )
 }

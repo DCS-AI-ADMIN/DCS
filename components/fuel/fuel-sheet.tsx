@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { addFuelLog, deleteFuelLog, ensureFuelBalance } from '@/app/(app)/[yard]/fuel/actions'
+import { SheetEmpty } from '@/components/sheet/sheet-empty'
 import {
   FUEL_ENTRY_LABELS,
   type FuelBalance,
@@ -95,66 +96,118 @@ export function FuelSheet({
       )}
 
       {logs.length === 0 ? (
-        <p className="rounded-lg border border-dashed bg-card p-8 text-sm text-muted-foreground">未有油表紀錄。</p>
+        <SheetEmpty>未有油表紀錄。</SheetEmpty>
       ) : (
-        <div className="overflow-x-auto rounded-lg border bg-card">
-          <table className="w-full min-w-[720px] border-collapse text-sm">
-            <thead>
-              <tr className="border-b text-muted-foreground">
-                <th className="px-3 py-2 text-left font-medium">#</th>
-                <th className="px-3 py-2 text-left font-medium">類型</th>
-                <th className="px-3 py-2 text-left font-medium">公司</th>
-                <th className="px-3 py-2 text-left font-medium">設備</th>
-                <th className="px-3 py-2 text-right font-medium">油錶Δ</th>
-                <th className="px-3 py-2 text-right font-medium">油缸Δ</th>
-                <th className="px-3 py-2 text-left font-medium">備註</th>
-                {canEdit && <th className="px-3 py-2 text-left font-medium" />}
-              </tr>
-            </thead>
-            <tbody>
-              {logs.map((log) => (
-                <tr key={log.fuel_log_id} className="border-b last:border-0">
-                  <td className="px-3 py-2 font-mono">{log.fuel_log_no}</td>
-                  <td className="px-3 py-2">
-                    <Badge variant="outline">{FUEL_ENTRY_LABELS[log.entry_type]}</Badge>
-                  </td>
-                  <td className="px-3 py-2">{log.company_name}</td>
-                  <td className="px-3 py-2 font-mono text-xs">
-                    {[log.equipment_label, log.event_time?.slice(0, 5), log.hour_meter != null ? `機鐘 ${log.hour_meter}` : null]
-                      .filter(Boolean)
-                      .join(' · ') || '—'}
-                  </td>
-                  <td className="px-3 py-2 text-right font-mono tabular-nums">{fmtDelta(log.meter_delta)}</td>
-                  <td className="px-3 py-2 text-right font-mono tabular-nums">{fmtDelta(log.tank_delta)}</td>
-                  <td className="px-3 py-2 text-muted-foreground">
-                    {log.entry_type === 'variance'
-                      ? `目標 ${log.variance_target}（前 ${log.variance_base}）`
-                      : log.note || '—'}
-                  </td>
-                  {canEdit && (
-                    <td className="px-3 py-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={pending}
-                        onClick={() =>
-                          start(async () => {
-                            const result = await deleteFuelLog(yard, log.fuel_log_id)
-                            if (result.error) toast.error(result.error)
-                            else toast.success(result.ok)
-                          })
-                        }
-                      >
-                        刪除
-                      </Button>
-                    </td>
-                  )}
+        <>
+          <ul className="flex flex-col gap-3 md:hidden">
+            {logs.map((log) => (
+              <li key={log.fuel_log_id} className="flex flex-col gap-2 rounded-lg border bg-card p-3 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono font-semibold">#{log.fuel_log_no}</span>
+                  <Badge variant="outline">{FUEL_ENTRY_LABELS[log.entry_type]}</Badge>
+                </div>
+                <p>{log.company_name}</p>
+                <p className="font-mono text-xs text-muted-foreground">
+                  {[log.equipment_label, log.event_time?.slice(0, 5), log.hour_meter != null ? `機鐘 ${log.hour_meter}` : null]
+                    .filter(Boolean)
+                    .join(' · ') || '—'}
+                </p>
+                <dl className="grid grid-cols-2 gap-2 font-mono tabular-nums">
+                  <div>
+                    <dt className="text-xs text-muted-foreground">油錶Δ</dt>
+                    <dd>{fmtDelta(log.meter_delta)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">油缸Δ</dt>
+                    <dd>{fmtDelta(log.tank_delta)}</dd>
+                  </div>
+                </dl>
+                <p className="text-muted-foreground">
+                  {log.entry_type === 'variance'
+                    ? `目標 ${log.variance_target}（前 ${log.variance_base}）`
+                    : log.note || '—'}
+                </p>
+                {canEdit && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="self-start"
+                    disabled={pending}
+                    onClick={() =>
+                      start(async () => {
+                        const result = await deleteFuelLog(yard, log.fuel_log_id)
+                        if (result.error) toast.error(result.error)
+                        else toast.success(result.ok)
+                      })
+                    }
+                  >
+                    刪除
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+
+          <div className="hidden overflow-x-auto rounded-lg border bg-card md:block">
+            <table className="w-full min-w-[720px] border-collapse text-sm">
+              <thead>
+                <tr className="border-b text-muted-foreground">
+                  <th className="px-3 py-2 text-left font-medium">#</th>
+                  <th className="px-3 py-2 text-left font-medium">類型</th>
+                  <th className="px-3 py-2 text-left font-medium">公司</th>
+                  <th className="px-3 py-2 text-left font-medium">設備</th>
+                  <th className="px-3 py-2 text-right font-medium">油錶Δ</th>
+                  <th className="px-3 py-2 text-right font-medium">油缸Δ</th>
+                  <th className="px-3 py-2 text-left font-medium">備註</th>
+                  {canEdit && <th className="px-3 py-2 text-left font-medium" />}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {logs.map((log) => (
+                  <tr key={log.fuel_log_id} className="border-b last:border-0">
+                    <td className="px-3 py-2 font-mono">{log.fuel_log_no}</td>
+                    <td className="px-3 py-2">
+                      <Badge variant="outline">{FUEL_ENTRY_LABELS[log.entry_type]}</Badge>
+                    </td>
+                    <td className="px-3 py-2">{log.company_name}</td>
+                    <td className="px-3 py-2 font-mono text-xs">
+                      {[log.equipment_label, log.event_time?.slice(0, 5), log.hour_meter != null ? `機鐘 ${log.hour_meter}` : null]
+                        .filter(Boolean)
+                        .join(' · ') || '—'}
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono tabular-nums">{fmtDelta(log.meter_delta)}</td>
+                    <td className="px-3 py-2 text-right font-mono tabular-nums">{fmtDelta(log.tank_delta)}</td>
+                    <td className="px-3 py-2 text-muted-foreground">
+                      {log.entry_type === 'variance'
+                        ? `目標 ${log.variance_target}（前 ${log.variance_base}）`
+                        : log.note || '—'}
+                    </td>
+                    {canEdit && (
+                      <td className="px-3 py-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          disabled={pending}
+                          onClick={() =>
+                            start(async () => {
+                              const result = await deleteFuelLog(yard, log.fuel_log_id)
+                              if (result.error) toast.error(result.error)
+                              else toast.success(result.ok)
+                            })
+                          }
+                        >
+                          刪除
+                        </Button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </div>
   )

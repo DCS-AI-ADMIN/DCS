@@ -17,7 +17,7 @@ export function DispatchList({ rows }: { rows: EmailDispatch[] }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="text-xs font-medium text-muted-foreground">寄件清單（未接電郵服務，只排隊）</h3>
+      <h3 className="text-xs font-medium text-muted-foreground">寄件清單</h3>
       <ul className="flex flex-col gap-1.5">
         {rows.map((row) => (
           <li
