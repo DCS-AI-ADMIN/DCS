@@ -15,6 +15,22 @@ export async function getSheetDates(yard: string) {
   return data
 }
 
+export async function getYardOverviewStats(yard: string) {
+  const supabase = await createClient()
+  const [{ count }, sheet] = await Promise.all([
+    supabase
+      .from('internal_fridge_logs')
+      .select('id', { count: 'exact', head: true })
+      .eq('yard_code', yard)
+      .is('exit_at', null),
+    getSheetDates(yard),
+  ])
+  return {
+    onSiteCount: count ?? 0,
+    sheet,
+  }
+}
+
 export async function resolveDefaultDate(yard: string) {
   const last = await getSheetDates(yard)
   if (!last) return hkToday()
