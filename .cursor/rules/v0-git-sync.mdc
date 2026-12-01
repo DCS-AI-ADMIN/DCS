@@ -1,0 +1,13 @@
+---
+description: Keep local git in sync with the v0-linked GitHub remote
+alwaysApply: true
+---
+
+# v0 / GitHub sync
+
+This repo is linked to v0 (`DCS-AI-ADMIN/DCS`). v0 and Vercel also push/deploy from the same remote.
+
+- At the start of substantive work: `git checkout main`, `git pull --ff-only origin main` (or rebase onto latest main before branching).
+- After commits the user asked for: `git push -u origin HEAD` (feature branches) or push the agreed branch; do not force-push `main`.
+- Before opening a PR: ensure the branch is pushed and based on up-to-date `origin/main`.
+- If pull reports divergent history from v0 pushes, prefer fast-forward or rebase; never rewrite shared `main` without explicit user approval.
