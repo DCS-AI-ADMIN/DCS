@@ -44,6 +44,10 @@ export function FuelSheet({
   parties,
   varianceDefault = null,
   recentEquipment = [],
+  recentCompanies = [],
+  recentSuppliers = [],
+  defaultCompany,
+  defaultSupplier,
 }: {
   yard: string
   date: string
@@ -53,13 +57,15 @@ export function FuelSheet({
   parties: FuelParty[]
   varianceDefault?: number | null
   recentEquipment?: string[]
+  recentCompanies?: string[]
+  recentSuppliers?: string[]
+  defaultCompany: string
+  defaultSupplier: string
 }) {
   const [pending, start] = useTransition()
   const [deleteTarget, setDeleteTarget] = useState<FuelLog | null>(null)
   const [ensureError, setEnsureError] = useState<string | null>(null)
   const ensured = useRef(false)
-  const defaultSupplier = parties.find((p) => p.kind === 'supplier' && p.is_default)?.name ?? '金財'
-  const defaultCompany = parties.find((p) => p.kind === 'equipment_company' && p.is_default)?.name ?? '港龍'
 
   useEffect(() => {
     if (!canEdit || balance || ensured.current) return
@@ -133,11 +139,13 @@ export function FuelSheet({
         <AddFuelForm
           yard={yard}
           date={date}
-          parties={parties}
           defaultCompany={defaultCompany}
           defaultSupplier={defaultSupplier}
           varianceDefault={varianceDefault}
           recentEquipment={recentEquipment}
+          recentCompanies={recentCompanies}
+          recentSuppliers={recentSuppliers}
+          parties={parties}
         />
       )}
 
@@ -152,7 +160,7 @@ export function FuelSheet({
                   <span className="font-mono font-semibold">#{log.fuel_log_no}</span>
                   <Badge variant="outline">{FUEL_ENTRY_LABELS[log.entry_type]}</Badge>
                 </div>
-                <p>{log.company_name}</p>
+                <p>{displayCompany(log)}</p>
                 <p className="font-mono text-xs text-muted-foreground">
                   {[log.equipment_label, log.event_time?.slice(0, 5), log.hour_meter != null ? `機鐘 ${log.hour_meter}` : null]
                     .filter(Boolean)
@@ -195,7 +203,7 @@ export function FuelSheet({
                 <tr className="border-b text-muted-foreground">
                   <th className="px-3 py-2 text-left font-medium">#</th>
                   <th className="px-3 py-2 text-left font-medium">類型</th>
-                  <th className="px-3 py-2 text-left font-medium">公司</th>
+                  <th className="px-3 py-2 text-left font-medium">公司／油公司</th>
                   <th className="px-3 py-2 text-left font-medium">設備</th>
                   <th className="px-3 py-2 text-right font-medium">油錶Δ</th>
                   <th className="px-3 py-2 text-right font-medium">油缸Δ</th>
@@ -210,7 +218,7 @@ export function FuelSheet({
                     <td className="px-3 py-2">
                       <Badge variant="outline">{FUEL_ENTRY_LABELS[log.entry_type]}</Badge>
                     </td>
-                    <td className="px-3 py-2">{log.company_name}</td>
+                    <td className="px-3 py-2">{displayCompany(log)}</td>
                     <td className="px-3 py-2 font-mono text-xs">
                       {[log.equipment_label, log.event_time?.slice(0, 5), log.hour_meter != null ? `機鐘 ${log.hour_meter}` : null]
                         .filter(Boolean)
@@ -250,7 +258,7 @@ export function FuelSheet({
             <DialogTitle>刪除油表紀錄？</DialogTitle>
             <DialogDescription>
               {deleteTarget
-                ? `會刪除 #${deleteTarget.fuel_log_no}（${FUEL_ENTRY_LABELS[deleteTarget.entry_type]} · ${deleteTarget.company_name}）。`
+                ? `會刪除 #${deleteTarget.fuel_log_no}（${FUEL_ENTRY_LABELS[deleteTarget.entry_type]} · ${displayCompany(deleteTarget)}）。`
                 : ''}
             </DialogDescription>
           </DialogHeader>
@@ -281,6 +289,11 @@ export function FuelSheet({
   )
 }
 
+function displayCompany(log: FuelLog) {
+  if (log.entry_type === 'refill') return log.supplier_name || log.company_name
+  return log.company_name
+}
+
 function Stat({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-lg border bg-card px-4 py-3">
@@ -304,6 +317,8 @@ function AddFuelForm({
   defaultSupplier,
   varianceDefault = null,
   recentEquipment = [],
+  recentCompanies = [],
+  recentSuppliers = [],
 }: {
   yard: string
   date: string
@@ -312,6 +327,8 @@ function AddFuelForm({
   defaultSupplier: string
   varianceDefault?: number | null
   recentEquipment?: string[]
+  recentCompanies?: string[]
+  recentSuppliers?: string[]
 }) {
   const [pending, start] = useTransition()
   const formRef = useRef<HTMLFormElement>(null)
@@ -323,7 +340,6 @@ function AddFuelForm({
   const [hourMeter, setHourMeter] = useState('')
   const [eventTime, setEventTime] = useState('')
   const [supplierName, setSupplierName] = useState(defaultSupplier)
-  const [equipmentCompany, setEquipmentCompany] = useState(defaultCompany)
   const [note, setNote] = useState('')
   const [meterDelta, setMeterDelta] = useState('')
   const [tankDelta, setTankDelta] = useState('')
@@ -331,8 +347,16 @@ function AddFuelForm({
     varianceDefault === null || varianceDefault === undefined ? '' : String(varianceDefault),
   )
 
-  const suppliers = parties.filter((p) => p.kind === 'supplier')
-  const companies = parties.filter((p) => p.kind === 'equipment_company')
+  const companyOptions = useMemo(() => {
+    const fromParties = parties.filter((p) => p.kind === 'equipment_company').map((p) => p.name)
+    return uniquePreserve([...recentCompanies, ...fromParties])
+  }, [parties, recentCompanies])
+
+  const supplierOptions = useMemo(() => {
+    const fromParties = parties.filter((p) => p.kind === 'supplier').map((p) => p.name)
+    return uniquePreserve([...recentSuppliers, ...fromParties])
+  }, [parties, recentSuppliers])
+
   const amountNum = num(amount)
   const derivedHint =
     entryType === 'consumption' && amountNum != null
@@ -348,6 +372,15 @@ function AddFuelForm({
     if (!moved) formRef.current?.requestSubmit()
   }
 
+  function switchType(type: FuelEntryType) {
+    setEntryType(type)
+    if (type === 'refill' && !supplierName.trim()) setSupplierName(defaultSupplier)
+    if (type === 'consumption' && !companyName.trim()) setCompanyName(defaultCompany)
+    if (type === 'variance' && !varianceTarget.trim() && varianceDefault != null) {
+      setVarianceTarget(String(varianceDefault))
+    }
+  }
+
   return (
     <form
       ref={formRef}
@@ -355,17 +388,24 @@ function AddFuelForm({
       onSubmit={(e) => {
         e.preventDefault()
         start(async () => {
+          const company =
+            entryType === 'refill'
+              ? supplierName.trim() || defaultSupplier
+              : entryType === 'variance' || entryType === 'adjustment'
+                ? companyName.trim() || defaultCompany
+                : companyName.trim()
           const result = await addFuelLog({
             yard,
             date,
             entryType,
             amount: num(amount),
-            companyName: entryType === 'refill' ? supplierName || companyName : companyName,
+            companyName: company,
             equipmentLabel: equipmentLabel || null,
             hourMeter: num(hourMeter),
             eventTime: eventTime || null,
-            supplierName: entryType === 'refill' ? supplierName || null : null,
-            equipmentCompany: entryType === 'consumption' ? equipmentCompany || null : null,
+            supplierName: entryType === 'refill' ? company : null,
+            // Keep one company for consumption; no second「設備公司」field.
+            equipmentCompany: entryType === 'consumption' ? company : null,
             note: note || null,
             meterDelta: num(meterDelta),
             tankDelta: num(tankDelta),
@@ -382,6 +422,7 @@ function AddFuelForm({
             setMeterDelta('')
             setTankDelta('')
             setVarianceTarget(varianceDefault != null ? String(varianceDefault) : '')
+            // Keep last company / oil company for next entry.
             queueMicrotask(() => {
               if (amountRef.current) amountRef.current.focus()
               else formRef.current?.querySelector<HTMLElement>(FUEL_FIELD)?.focus()
@@ -393,7 +434,7 @@ function AddFuelForm({
       <div className="flex flex-col gap-1">
         <h2 className="font-semibold">新增紀錄</h2>
         <p className="text-sm text-muted-foreground">
-          用油會加油錶減油缸；入油只加油缸；順差一日一筆。Enter 跳下一欄，最後一欄 Enter 加入。
+          用油：加油錶、減油缸。入油：只加油缸。公司會記住上次；撳常用名快選。Enter 跳欄，最後 Enter 加入。
         </p>
       </div>
 
@@ -402,14 +443,7 @@ function AddFuelForm({
           <button
             key={type}
             type="button"
-            onClick={() => {
-              setEntryType(type)
-              if (type === 'refill') setCompanyName(supplierName || defaultSupplier)
-              if (type === 'consumption') setCompanyName(defaultCompany)
-              if (type === 'variance' && !varianceTarget.trim() && varianceDefault != null) {
-                setVarianceTarget(String(varianceDefault))
-              }
-            }}
+            onClick={() => switchType(type)}
             className={cn(
               'rounded-md border px-3 py-2 text-sm',
               entryType === type ? 'bg-primary text-primary-foreground' : 'bg-background',
@@ -481,61 +515,54 @@ function AddFuelForm({
             />
           </Field>
         )}
-        <Field label={entryType === 'refill' ? '油公司' : '公司'} htmlFor="fuel-company">
-          <Input
-            id="fuel-company"
-            data-fuel-field
-            list={entryType === 'refill' ? 'fuel-suppliers' : 'fuel-companies'}
-            enterKeyHint="next"
-            value={entryType === 'refill' ? supplierName : companyName}
-            onChange={(e) => (entryType === 'refill' ? setSupplierName(e.target.value) : setCompanyName(e.target.value))}
+
+        {entryType === 'refill' ? (
+          <SuggestField
+            label="油公司"
+            htmlFor="fuel-supplier"
+            listId="fuel-suppliers"
+            value={supplierName}
+            options={supplierOptions}
+            onChange={setSupplierName}
             onKeyDown={onFieldEnter}
-            className="h-10"
             required
           />
-          <datalist id="fuel-suppliers">
-            {suppliers.map((p) => (
-              <option key={p.id} value={p.name} />
-            ))}
-          </datalist>
-          <datalist id="fuel-companies">
-            {companies.map((p) => (
-              <option key={p.id} value={p.name} />
-            ))}
-          </datalist>
-        </Field>
+        ) : entryType === 'consumption' ? (
+          <SuggestField
+            label="用油公司"
+            htmlFor="fuel-company"
+            listId="fuel-companies"
+            value={companyName}
+            options={companyOptions}
+            onChange={setCompanyName}
+            onKeyDown={onFieldEnter}
+            required
+          />
+        ) : (
+          <SuggestField
+            label="公司"
+            htmlFor="fuel-company"
+            listId="fuel-companies"
+            value={companyName}
+            options={companyOptions}
+            onChange={setCompanyName}
+            onKeyDown={onFieldEnter}
+            required
+          />
+        )}
+
         {entryType === 'consumption' && (
           <>
-            <Field label="設備公司" htmlFor="fuel-equip-company">
-              <Input
-                id="fuel-equip-company"
-                data-fuel-field
-                list="fuel-companies"
-                enterKeyHint="next"
-                value={equipmentCompany}
-                onChange={(e) => setEquipmentCompany(e.target.value)}
-                onKeyDown={onFieldEnter}
-                className="h-10"
-              />
-            </Field>
-            <Field label="設備" htmlFor="fuel-equip">
-              <Input
-                id="fuel-equip"
-                data-fuel-field
-                list="fuel-equipment"
-                enterKeyHint="next"
-                value={equipmentLabel}
-                onChange={(e) => setEquipmentLabel(e.target.value)}
-                onKeyDown={onFieldEnter}
-                placeholder="例如 K10"
-                className="h-10"
-              />
-              <datalist id="fuel-equipment">
-                {recentEquipment.map((label) => (
-                  <option key={label} value={label} />
-                ))}
-              </datalist>
-            </Field>
+            <SuggestField
+              label="設備"
+              htmlFor="fuel-equip"
+              listId="fuel-equipment"
+              value={equipmentLabel}
+              options={recentEquipment}
+              onChange={setEquipmentLabel}
+              onKeyDown={onFieldEnter}
+              placeholder="例如 K10"
+            />
             <Field label="時間" htmlFor="fuel-time">
               <Input
                 id="fuel-time"
@@ -583,6 +610,80 @@ function AddFuelForm({
       </div>
     </form>
   )
+}
+
+function SuggestField({
+  label,
+  htmlFor,
+  listId,
+  value,
+  options,
+  onChange,
+  onKeyDown,
+  placeholder,
+  required,
+}: {
+  label: string
+  htmlFor: string
+  listId: string
+  value: string
+  options: string[]
+  onChange: (value: string) => void
+  onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void
+  placeholder?: string
+  required?: boolean
+}) {
+  return (
+    <Field label={label} htmlFor={htmlFor}>
+      {options.length > 0 && (
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={`${label}常用`}>
+          {options.slice(0, 8).map((name) => (
+            <button
+              key={name}
+              type="button"
+              onClick={() => onChange(name)}
+              className={cn(
+                'rounded-md border px-2.5 py-1 text-xs',
+                value === name ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:bg-muted',
+              )}
+              aria-pressed={value === name}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+      <Input
+        id={htmlFor}
+        data-fuel-field
+        list={listId}
+        enterKeyHint="next"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={onKeyDown}
+        placeholder={placeholder}
+        className="h-10"
+        required={required}
+      />
+      <datalist id={listId}>
+        {options.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
+    </Field>
+  )
+}
+
+function uniquePreserve(values: string[]) {
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const value of values) {
+    const name = value.trim()
+    if (!name || seen.has(name)) continue
+    seen.add(name)
+    out.push(name)
+  }
+  return out
 }
 
 function Field({ label, htmlFor, children }: { label: string; htmlFor: string; children: React.ReactNode }) {
