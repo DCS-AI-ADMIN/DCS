@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireUser } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { CONTAINER_NO_HINT, isValidContainerNo, normalizeContainerNo } from '@/lib/container-no'
 import { ISO_DATE_RE, slotKey } from '@/lib/dates'
 import { NEW_CUSTOMER, STATUS_ORDER, type ActionResult, type ReadingStatus } from '@/lib/fridge-types'
 
@@ -158,9 +159,9 @@ async function ensureManualCustomer(name: string, userId: string): Promise<{ id?
 
 export async function checkContainerNo(yard: string, raw: string): Promise<ActionResult> {
   await requireUser()
-  const containerNo = raw.toUpperCase().replace(/\s/g, '')
+  const containerNo = normalizeContainerNo(raw)
   if (!containerNo) return {}
-  if (!/^\*?[A-Z]{4}\d{7}$/.test(containerNo)) return { error: '櫃號要係 4 個英文字母加 7 個數字，例如 MSCU1234565。' }
+  if (!isValidContainerNo(containerNo)) return { error: CONTAINER_NO_HINT }
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('internal_fridge_logs')
@@ -178,7 +179,7 @@ export async function checkIn(_prev: ActionResult, fd: FormData): Promise<Action
   const session = await requireUser()
   const yard = str(fd, 'yard')
   const date = str(fd, 'date')
-  const containerNo = str(fd, 'container_no').toUpperCase().replace(/\s/g, '')
+  const containerNo = normalizeContainerNo(str(fd, 'container_no'))
   let customerId = str(fd, 'customer_id')
   const manualName = str(fd, 'customer_name').replace(/\s+/g, ' ').slice(0, 40)
   const setPointRaw = str(fd, 'set_point')
@@ -192,7 +193,7 @@ export async function checkIn(_prev: ActionResult, fd: FormData): Promise<Action
     const diffDays = (Date.parse(date) - Date.parse(entryDate)) / 86_400_000
     if (diffDays < 0 || diffDays > 7) return { error: '入場日期只可以揀過去 7 日內。' }
   }
-  if (!/^\*?[A-Z]{4}\d{7}$/.test(containerNo)) return { error: '櫃號要係 4 個英文字母加 7 個數字，例如 MSCU1234565。' }
+  if (!isValidContainerNo(containerNo)) return { error: CONTAINER_NO_HINT }
   if (isManual ? !manualName : !UUID_RE.test(customerId)) return { error: isManual ? '請輸入客戶名稱。' : '請揀客戶。' }
   if (!TIME_RE.test(entryTime)) return { error: '請輸入入場時間。' }
   const wantsBk = str(fd, 'bk_on') === '1'

@@ -14,6 +14,7 @@ import {
   createDraftTransfer,
   saveTransferPair,
 } from '@/app/(app)/[yard]/transfers/actions'
+import { normalizeContainerNo } from '@/lib/container-no'
 import { NEW_CUSTOMER, type CustomerOption } from '@/lib/fridge-types'
 import { sanitizeTemp } from '@/lib/temp-input'
 import { SheetEmpty } from '@/components/sheet/sheet-empty'
@@ -660,7 +661,7 @@ function PairEditor({
   ) : (
     <Input
       value={canEdit ? ladenNo : (pair.laden_container_no ?? '')}
-      onChange={(e) => setLadenNo(e.target.value.toUpperCase())}
+      onChange={(e) => setLadenNo(normalizeContainerNo(e.target.value))}
       onBlur={() => persist(undefined, true)}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing || e.keyCode === 229 || e.key !== 'Enter') return
@@ -688,7 +689,7 @@ function PairEditor({
     <Input
       data-transfer-empty={pair.id}
       value={canEdit ? emptyNo : (pair.empty_container_no ?? '')}
-      onChange={(e) => setEmptyNo(e.target.value.toUpperCase())}
+      onChange={(e) => setEmptyNo(normalizeContainerNo(e.target.value))}
       onBlur={() => persist(undefined, true)}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing || e.keyCode === 229 || e.key !== 'Enter') return
