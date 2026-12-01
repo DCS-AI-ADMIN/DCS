@@ -1,8 +1,15 @@
 import 'server-only'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { createClient } from '@/lib/supabase/server'
 import { clearNeedsPdfRegen, type PdfDocType } from '@/lib/pdf/archive'
 import { loadCustomerSheetIndex } from '@/lib/pdf/data'
-import { renderCustomerSheetPdf, renderInternalSheetPdf } from '@/lib/pdf/render'
+import {
+  renderCustomerSheetPdf,
+  renderFuelSheetPdf,
+  renderInternalSheetPdf,
+  renderTransferSheetPdf,
+} from '@/lib/pdf/render'
+import { yardHasModule } from '@/lib/yard-modules'
 
 const BUCKET = 'pdfs'
 
@@ -99,7 +106,14 @@ async function uploadAndRecord(args: {
 
 /** Best-effort: generate + store closed-day PDFs. Never throws to callers. */
 export async function persistClosingPdfs(yard: string, date: string, generatedBy: string | null) {
-  const results = { internal: false, customers: 0, errors: [] as string[] }
+  const results = { internal: false, customers: 0, fuel: false, transfer: false, errors: [] as string[] }
+
+  const supabase = await createClient()
+  const { data: yardRow } = await supabase
+    .from('yards')
+    .select('modules')
+    .eq('code', yard)
+    .maybeSingle<{ modules: string[] | null }>()
 
   try {
     const internal = await renderInternalSheetPdf(yard, date)
@@ -149,7 +163,52 @@ export async function persistClosingPdfs(yard: string, date: string, generatedBy
     results.errors.push(`index: ${message}`)
   }
 
-  if (results.errors.length === 0 && (results.internal || results.customers > 0)) {
+  if (yardHasModule(yardRow ?? {}, 'fuel')) {
+    try {
+      const fuel = await renderFuelSheetPdf(yard, date)
+      if (fuel) {
+        await uploadAndRecord({
+          docType: 'fuel',
+          yard,
+          date,
+          customerId: null,
+          displayName: fuel.displayName,
+          buffer: fuel.buffer,
+          generatedBy,
+        })
+        results.fuel = true
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      console.error('[pdf.persist] fuel failed', yard, date, message)
+      results.errors.push(`fuel: ${message}`)
+    }
+  }
+
+  if (yardHasModule(yardRow ?? {}, 'transfer')) {
+    try {
+      const transfer = await renderTransferSheetPdf(yard, date)
+      if (transfer) {
+        await uploadAndRecord({
+          docType: 'cargo_transfer',
+          yard,
+          date,
+          customerId: null,
+          displayName: transfer.displayName,
+          buffer: transfer.buffer,
+          generatedBy,
+        })
+        results.transfer = true
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      console.error('[pdf.persist] transfer failed', yard, date, message)
+      results.errors.push(`transfer: ${message}`)
+    }
+  }
+
+  const wroteSomething = results.internal || results.customers > 0 || results.fuel || results.transfer
+  if (results.errors.length === 0 && wroteSomething) {
     try {
       await clearNeedsPdfRegen(yard, date)
     } catch (err) {

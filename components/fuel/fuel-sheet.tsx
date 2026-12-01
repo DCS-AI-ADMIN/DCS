@@ -29,6 +29,7 @@ export function FuelSheet({
   logs,
   balance,
   parties,
+  varianceDefault = null,
 }: {
   yard: string
   date: string
@@ -36,6 +37,7 @@ export function FuelSheet({
   logs: FuelLog[]
   balance: FuelBalance | null
   parties: FuelParty[]
+  varianceDefault?: number | null
 }) {
   const [pending, start] = useTransition()
   const defaultSupplier = parties.find((p) => p.kind === 'supplier' && p.is_default)?.name ?? '金財'
@@ -188,7 +190,9 @@ function AddFuelForm({
   const [note, setNote] = useState('')
   const [meterDelta, setMeterDelta] = useState('')
   const [tankDelta, setTankDelta] = useState('')
-  const [varianceTarget, setVarianceTarget] = useState('')
+  const [varianceTarget, setVarianceTarget] = useState(
+    varianceDefault === null || varianceDefault === undefined ? '' : String(varianceDefault),
+  )
 
   return (
     <form
@@ -241,6 +245,9 @@ function AddFuelForm({
               setEntryType(type)
               if (type === 'refill') setCompanyName(supplierName || defaultSupplier)
               if (type === 'consumption') setCompanyName(defaultCompany)
+              if (type === 'variance' && !varianceTarget.trim() && varianceDefault != null) {
+                setVarianceTarget(String(varianceDefault))
+              }
             }}
             className={cn(
               'rounded-md border px-3 py-2 text-sm',
