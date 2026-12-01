@@ -37,12 +37,8 @@ export default async function TransfersPage({
           <p className="text-sm text-muted-foreground">{yard.name}</p>
           <h1 className="flex items-center gap-3 text-2xl font-bold">
             過貨表
-            <Badge variant="outline">每張表 1 日</Badge>
             {data.sheetStatus === 'closed' && <Badge variant="secondary">已埋數</Badge>}
           </h1>
-          <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">
-            建立草稿 → 原重對過吉 → 打凍／Set Point → 確認。雪櫃連動會喺確認時一次過完成。要先開日先可以改。
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <DateBar yard={yard.code} date={date} basePath="transfers" />
