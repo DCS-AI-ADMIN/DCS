@@ -27,6 +27,34 @@ function refresh(yard: string) {
   revalidatePath(`/${yard}/transfers`)
 }
 
+/** Yard write permission + open-sheet guard (no service-role bypass). */
+async function requireWritableOpenSheet(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  yard: string,
+  date?: string | null,
+): Promise<ActionResult | null> {
+  const { data: allowed } = await supabase.rpc('can_write_yard', { p_yard: yard })
+  if (!allowed) return { error: '你冇權限修改呢個場。' }
+
+  let sheetDate = date && ISO_DATE_RE.test(date) ? date : null
+  if (!sheetDate) {
+    const { data } = await supabase
+      .from('daily_sheets')
+      .select('business_date')
+      .eq('yard_code', yard)
+      .eq('status', 'open')
+      .order('business_date', { ascending: false })
+      .limit(1)
+      .maybeSingle<{ business_date: string }>()
+    if (!data) return { error: '呢個場未有未埋數日子，唔可以改。' }
+    sheetDate = data.business_date
+  }
+
+  const { error } = await supabase.rpc('assert_sheet_open', { p_yard: yard, p_date: sheetDate })
+  if (error) return dbError(error)
+  return null
+}
+
 export async function openDay(yard: string, date: string): Promise<ActionResult> {
   await requireUser()
   if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
@@ -208,7 +236,7 @@ export async function checkIn(_prev: ActionResult, fd: FormData): Promise<Action
       .limit(1)
       .maybeSingle<{ id: string }>()
     const { error: bkError } = log
-      ? await createAdminClient()
+      ? await supabase
           .from('internal_fridge_logs')
           .update({ bk_at: bkIso, bk_remind_at: bkIso, bk_transfer: bkTransfer, updated_by: session.user.id })
           .eq('id', log.id)
@@ -244,9 +272,9 @@ export async function checkOut(_prev: ActionResult, fd: FormData): Promise<Actio
   p_freeze_stop_time: freezeStop || null,
   })
   if (error) return dbError(error)
-  const { error: bkError } = await createAdminClient()
+  const { error: bkError } = await supabase
     .from('internal_fridge_logs')
-    .update({ bk_at: null, bk_remind_at: null })
+    .update({ bk_at: null, bk_remind_at: null, bk_transfer: false })
     .eq('id', logId)
   if (bkError) console.error('[fridge] clear bk failed', bkError.code, bkError.message)
   refresh(yard)
@@ -288,7 +316,7 @@ export async function changeEntryDate(input: {
   })
   if (error) return dbError(error)
   if (typeof input.transfer === 'boolean') {
-    const { error: labelError } = await createAdminClient()
+    const { error: labelError } = await supabase
       .from('internal_fridge_logs')
       .update({ entry_label: input.transfer ? '過貨' : null, updated_by: session.user.id })
       .eq('id', logId)
@@ -495,7 +523,12 @@ export async function saveRemark(input: {
   return { ok: 'saved' }
 }
 
-export async function setLongRun(input: { yard: string; logId: string; on: boolean }): Promise<ActionResult> {
+export async function setLongRun(input: {
+  yard: string
+  logId: string
+  on: boolean
+  date?: string
+}): Promise<ActionResult> {
   const session = await requireUser()
   if (!UUID_RE.test(input.logId)) return { error: '資料唔齊。' }
   const supabase = await createClient()
@@ -505,13 +538,12 @@ export async function setLongRun(input: { yard: string; logId: string; on: boole
     .eq('id', input.logId)
     .maybeSingle<{ yard_code: string; custom_fields: Record<string, unknown> | null }>()
   if (!log) return { error: '搵唔到呢隻櫃。' }
-  const { data: allowed } = await supabase.rpc('can_write_yard', { p_yard: log.yard_code })
-  if (!allowed) return { error: '你冇權限修改呢個場。' }
+  if (log.yard_code !== input.yard) return { error: '場地唔啱。' }
+  const blocked = await requireWritableOpenSheet(supabase, log.yard_code, input.date)
+  if (blocked) return blocked
 
-  // Writes go through the service role after the yard permission check above,
-  // so only the long_run key is touched and other custom fields are preserved.
-  const admin = createAdminClient()
-  const { error } = await admin
+  // User-scoped update (RLS) so only writers can change; merge preserves other custom_fields keys.
+  const { error } = await supabase
     .from('internal_fridge_logs')
     .update({
       custom_fields: { ...(log.custom_fields ?? {}), long_run: input.on },
@@ -561,6 +593,7 @@ export async function savePo(input: { yard: string; logId: string; po: string })
 async function writeBk(
   logId: string,
   patch: { bk_at?: string | null; bk_remind_at: string | null; bk_transfer?: boolean },
+  date?: string,
 ): Promise<ActionResult | null> {
   const session = await requireUser()
   if (!UUID_RE.test(logId)) return { error: '資料唔齊。' }
@@ -572,11 +605,10 @@ async function writeBk(
     .maybeSingle<{ yard_code: string; exit_date: string | null }>()
   if (!log) return { error: '搵唔到呢隻櫃。' }
   if (log.exit_date && patch.bk_remind_at) return { error: '呢隻櫃已經離場。' }
-  const { data: allowed } = await supabase.rpc('can_write_yard', { p_yard: log.yard_code })
-  if (!allowed) return { error: '你冇權限修改呢個場。' }
+  const blocked = await requireWritableOpenSheet(supabase, log.yard_code, date)
+  if (blocked) return blocked
 
-  const admin = createAdminClient()
-  const { error } = await admin
+  const { error } = await supabase
     .from('internal_fridge_logs')
     .update({ ...patch, updated_by: session.user.id })
     .eq('id', logId)
@@ -604,17 +636,21 @@ export async function setBk(input: {
   const ts = bkTimestamp(input.date, input.time)
   if ('error' in ts) return ts
   const transfer = input.transfer === true
-  const failed = await writeBk(input.logId, { bk_at: ts.iso, bk_remind_at: ts.iso, bk_transfer: transfer })
+  const failed = await writeBk(
+    input.logId,
+    { bk_at: ts.iso, bk_remind_at: ts.iso, bk_transfer: transfer },
+    input.date,
+  )
   return failed ?? { ok: `已設定 ${transfer ? '過貨' : 'BK'} ${input.time}` }
 }
 
-export async function cancelBk(logId: string): Promise<ActionResult> {
-  const failed = await writeBk(logId, { bk_at: null, bk_remind_at: null, bk_transfer: false })
+export async function cancelBk(logId: string, date?: string): Promise<ActionResult> {
+  const failed = await writeBk(logId, { bk_at: null, bk_remind_at: null, bk_transfer: false }, date)
   return failed ?? { ok: '已取消 BK 預約' }
 }
 
-export async function snoozeBk(logId: string): Promise<ActionResult> {
+export async function snoozeBk(logId: string, date?: string): Promise<ActionResult> {
   const next = new Date(Date.now() + 10 * 60_000).toISOString()
-  const failed = await writeBk(logId, { bk_remind_at: next })
+  const failed = await writeBk(logId, { bk_remind_at: next }, date)
   return failed ?? { ok: '10 分鐘後再提醒' }
 }

@@ -62,7 +62,7 @@ export function RouteList({
                     {p.reading && p.reading.status !== 'normal' && <StatusIcon status={p.reading.status} />}
                     {editable && (
                       <>
-                        <LongRunButton size="sm" yard={yard} logId={p.logId} containerNo={p.containerNo} on={p.longRun} />
+                        <LongRunButton size="sm" yard={yard} date={date} logId={p.logId} containerNo={p.containerNo} on={p.longRun} />
                         <RemarkButton size="sm" yard={yard} date={date} logId={p.logId} containerNo={p.containerNo} remark={p.remark} />
                       </>
                     )}
@@ -115,7 +115,7 @@ export function RouteList({
                     <span className="truncate text-xs text-muted-foreground">{c.customer}</span>
                     {editable && (
                       <>
-                        <LongRunButton size="sm" yard={yard} logId={c.id} containerNo={c.containerNo} on={c.longRun} />
+                        <LongRunButton size="sm" yard={yard} date={date} logId={c.id} containerNo={c.containerNo} on={c.longRun} />
                         <RemarkButton size="sm" yard={yard} date={date} logId={c.id} containerNo={c.containerNo} remark={c.remark} />
                       </>
                     )}

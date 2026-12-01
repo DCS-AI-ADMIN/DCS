@@ -49,7 +49,7 @@ export function RowActions({ yard, date, row }: { yard: string; date: string; ro
           <MoreHorizontal className="size-4" aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => run(() => setLongRun({ yard, logId: row.id, on: !row.long_run }))}>
+          <DropdownMenuItem onClick={() => run(() => setLongRun({ yard, date, logId: row.id, on: !row.long_run }))}>
             <Zap className="size-4 text-info" aria-hidden="true" />
             {row.long_run ? '取消長打' : '設為長打'}
           </DropdownMenuItem>
