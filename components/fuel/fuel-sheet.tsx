@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { addFuelLog, deleteFuelLog, ensureFuelBalance } from '@/app/(app)/[yard]/fuel/actions'
 import { SheetEmpty } from '@/components/sheet/sheet-empty'
+import { focusNextField } from '@/lib/form-focus'
 import {
   FUEL_ENTRY_LABELS,
   type FuelBalance,
@@ -16,6 +17,8 @@ import {
   type FuelParty,
 } from '@/lib/fuel-types'
 import { cn } from '@/lib/utils'
+
+const FUEL_FIELD = '[data-fuel-field]:not(:disabled)'
 
 function num(v: string) {
   if (!v.trim()) return null
@@ -31,6 +34,7 @@ export function FuelSheet({
   balance,
   parties,
   varianceDefault = null,
+  recentEquipment = [],
 }: {
   yard: string
   date: string
@@ -39,6 +43,7 @@ export function FuelSheet({
   balance: FuelBalance | null
   parties: FuelParty[]
   varianceDefault?: number | null
+  recentEquipment?: string[]
 }) {
   const [pending, start] = useTransition()
   const defaultSupplier = parties.find((p) => p.kind === 'supplier' && p.is_default)?.name ?? '金財'
@@ -93,6 +98,7 @@ export function FuelSheet({
           defaultCompany={defaultCompany}
           defaultSupplier={defaultSupplier}
           varianceDefault={varianceDefault}
+          recentEquipment={recentEquipment}
         />
       )}
 
@@ -236,6 +242,7 @@ function AddFuelForm({
   defaultCompany,
   defaultSupplier,
   varianceDefault = null,
+  recentEquipment = [],
 }: {
   yard: string
   date: string
@@ -243,8 +250,10 @@ function AddFuelForm({
   defaultCompany: string
   defaultSupplier: string
   varianceDefault?: number | null
+  recentEquipment?: string[]
 }) {
   const [pending, start] = useTransition()
+  const formRef = useRef<HTMLFormElement>(null)
   const amountRef = useRef<HTMLInputElement>(null)
   const [entryType, setEntryType] = useState<FuelEntryType>('consumption')
   const [amount, setAmount] = useState('')
@@ -271,8 +280,16 @@ function AddFuelForm({
         ? `會記 油缸 +${amountNum}`
         : null
 
+  function onFieldEnter(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.nativeEvent.isComposing || e.keyCode === 229 || e.key !== 'Enter') return
+    e.preventDefault()
+    const moved = focusNextField(e.currentTarget, FUEL_FIELD, formRef.current)
+    if (!moved) formRef.current?.requestSubmit()
+  }
+
   return (
     <form
+      ref={formRef}
       className="flex flex-col gap-4 rounded-lg border bg-card p-4"
       onSubmit={(e) => {
         e.preventDefault()
@@ -304,14 +321,19 @@ function AddFuelForm({
             setMeterDelta('')
             setTankDelta('')
             setVarianceTarget(varianceDefault != null ? String(varianceDefault) : '')
-            queueMicrotask(() => amountRef.current?.focus())
+            queueMicrotask(() => {
+              if (amountRef.current) amountRef.current.focus()
+              else formRef.current?.querySelector<HTMLElement>(FUEL_FIELD)?.focus()
+            })
           }
         })
       }}
     >
       <div className="flex flex-col gap-1">
         <h2 className="font-semibold">新增紀錄</h2>
-        <p className="text-sm text-muted-foreground">用油會加油錶減油缸；入油只加油缸；順差一日一筆。</p>
+        <p className="text-sm text-muted-foreground">
+          用油會加油錶減油缸；入油只加油缸；順差一日一筆。Enter 跳下一欄，最後一欄 Enter 加入。
+        </p>
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -343,9 +365,12 @@ function AddFuelForm({
             <Input
               id="fuel-amount"
               ref={amountRef}
+              data-fuel-field
               inputMode="decimal"
+              enterKeyHint="next"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
+              onKeyDown={onFieldEnter}
               className="h-10"
               required
             />
@@ -355,24 +380,55 @@ function AddFuelForm({
         {entryType === 'adjustment' && (
           <>
             <Field label="油錶Δ" htmlFor="fuel-meter">
-              <Input id="fuel-meter" inputMode="decimal" value={meterDelta} onChange={(e) => setMeterDelta(e.target.value)} className="h-10" />
+              <Input
+                id="fuel-meter"
+                data-fuel-field
+                inputMode="decimal"
+                enterKeyHint="next"
+                value={meterDelta}
+                onChange={(e) => setMeterDelta(e.target.value)}
+                onKeyDown={onFieldEnter}
+                className="h-10"
+              />
             </Field>
             <Field label="油缸Δ" htmlFor="fuel-tank">
-              <Input id="fuel-tank" inputMode="decimal" value={tankDelta} onChange={(e) => setTankDelta(e.target.value)} className="h-10" />
+              <Input
+                id="fuel-tank"
+                data-fuel-field
+                inputMode="decimal"
+                enterKeyHint="next"
+                value={tankDelta}
+                onChange={(e) => setTankDelta(e.target.value)}
+                onKeyDown={onFieldEnter}
+                className="h-10"
+              />
             </Field>
           </>
         )}
         {entryType === 'variance' && (
           <Field label="目標油缸" htmlFor="fuel-target">
-            <Input id="fuel-target" inputMode="decimal" value={varianceTarget} onChange={(e) => setVarianceTarget(e.target.value)} className="h-10" required />
+            <Input
+              id="fuel-target"
+              data-fuel-field
+              inputMode="decimal"
+              enterKeyHint="next"
+              value={varianceTarget}
+              onChange={(e) => setVarianceTarget(e.target.value)}
+              onKeyDown={onFieldEnter}
+              className="h-10"
+              required
+            />
           </Field>
         )}
         <Field label={entryType === 'refill' ? '油公司' : '公司'} htmlFor="fuel-company">
           <Input
             id="fuel-company"
+            data-fuel-field
             list={entryType === 'refill' ? 'fuel-suppliers' : 'fuel-companies'}
+            enterKeyHint="next"
             value={entryType === 'refill' ? supplierName : companyName}
             onChange={(e) => (entryType === 'refill' ? setSupplierName(e.target.value) : setCompanyName(e.target.value))}
+            onKeyDown={onFieldEnter}
             className="h-10"
             required
           />
@@ -392,25 +448,70 @@ function AddFuelForm({
             <Field label="設備公司" htmlFor="fuel-equip-company">
               <Input
                 id="fuel-equip-company"
+                data-fuel-field
                 list="fuel-companies"
+                enterKeyHint="next"
                 value={equipmentCompany}
                 onChange={(e) => setEquipmentCompany(e.target.value)}
+                onKeyDown={onFieldEnter}
                 className="h-10"
               />
             </Field>
             <Field label="設備" htmlFor="fuel-equip">
-              <Input id="fuel-equip" value={equipmentLabel} onChange={(e) => setEquipmentLabel(e.target.value)} placeholder="例如 K10" className="h-10" />
+              <Input
+                id="fuel-equip"
+                data-fuel-field
+                list="fuel-equipment"
+                enterKeyHint="next"
+                value={equipmentLabel}
+                onChange={(e) => setEquipmentLabel(e.target.value)}
+                onKeyDown={onFieldEnter}
+                placeholder="例如 K10"
+                className="h-10"
+              />
+              <datalist id="fuel-equipment">
+                {recentEquipment.map((label) => (
+                  <option key={label} value={label} />
+                ))}
+              </datalist>
             </Field>
             <Field label="時間" htmlFor="fuel-time">
-              <Input id="fuel-time" type="time" step={300} value={eventTime} onChange={(e) => setEventTime(e.target.value)} className="h-10" />
+              <Input
+                id="fuel-time"
+                data-fuel-field
+                type="time"
+                step={300}
+                enterKeyHint="next"
+                value={eventTime}
+                onChange={(e) => setEventTime(e.target.value)}
+                onKeyDown={onFieldEnter}
+                className="h-10"
+              />
             </Field>
             <Field label="機鐘" htmlFor="fuel-hour">
-              <Input id="fuel-hour" inputMode="decimal" value={hourMeter} onChange={(e) => setHourMeter(e.target.value)} className="h-10" />
+              <Input
+                id="fuel-hour"
+                data-fuel-field
+                inputMode="decimal"
+                enterKeyHint="next"
+                value={hourMeter}
+                onChange={(e) => setHourMeter(e.target.value)}
+                onKeyDown={onFieldEnter}
+                className="h-10"
+              />
             </Field>
           </>
         )}
         <Field label="備註" htmlFor="fuel-note">
-          <Input id="fuel-note" value={note} onChange={(e) => setNote(e.target.value)} className="h-10" />
+          <Input
+            id="fuel-note"
+            data-fuel-field
+            enterKeyHint="done"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            onKeyDown={onFieldEnter}
+            className="h-10"
+          />
         </Field>
       </div>
 
