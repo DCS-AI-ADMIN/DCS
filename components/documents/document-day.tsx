@@ -1,0 +1,97 @@
+import { Download, FileText } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { fmtDate, fmtWeekday } from '@/lib/dates'
+
+type Day = {
+  business_date: string
+  status: 'open' | 'closed'
+  operator_name: string | null
+  customers: { id: string; name: string; short_code: string | null; print_customer_sheet: boolean; count: number }[]
+}
+
+export function DocumentDay({ yard, day }: { yard: string; day: Day }) {
+  const base = `/${yard}/documents`
+  const date = day.business_date
+  const printable = day.customers.filter((c) => c.print_customer_sheet)
+  const others = day.customers.filter((c) => !c.print_customer_sheet)
+
+  return (
+    <section className="flex flex-col gap-4 rounded-lg border bg-card p-4" aria-label={fmtDate(date)}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <h2 className="font-mono text-base font-semibold">
+            {fmtDate(date)}
+            <span className="ml-2 font-sans text-sm font-normal text-muted-foreground">{fmtWeekday(date)}</span>
+          </h2>
+          {day.status === 'closed' ? <Badge variant="secondary">已埋數</Badge> : <Badge variant="outline">未埋數</Badge>}
+        </div>
+        <span className="text-sm text-muted-foreground">使用者：{day.operator_name || '未揀'}</span>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <PdfLink href={`${base}/internal/${date}`} label="內部雪櫃表" primary />
+      </div>
+
+      {day.status === 'closed' && (
+        <div className="flex flex-col gap-2">
+          <h3 className="text-xs font-medium text-muted-foreground">客戶雪櫃表</h3>
+          {day.customers.length === 0 ? (
+            <p className="text-sm text-muted-foreground">當日冇客戶雪櫃記錄。</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {[...printable, ...others].map((c) => (
+                <PdfLink
+                  key={c.id}
+                  href={`${base}/customer/${date}/${c.id}`}
+                  label={`${c.short_code || c.name}（${c.count}）`}
+                  title={c.print_customer_sheet ? c.name : `${c.name}（預設唔印客戶表）`}
+                  muted={!c.print_customer_sheet}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function PdfLink({
+  href,
+  label,
+  title,
+  primary,
+  muted,
+}: {
+  href: string
+  label: string
+  title?: string
+  primary?: boolean
+  muted?: boolean
+}) {
+  return (
+    <span
+      className={`inline-flex items-stretch overflow-hidden rounded-md border text-sm ${
+        primary ? 'border-primary' : ''
+      } ${muted ? 'opacity-60' : ''}`}
+    >
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener"
+        title={title}
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <FileText className="size-4" aria-hidden="true" />
+        {label}
+      </a>
+      <a
+        href={`${href}?download`}
+        className="inline-flex items-center border-l px-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <Download className="size-4" aria-hidden="true" />
+        <span className="sr-only">下載 {label}</span>
+      </a>
+    </span>
+  )
+}
