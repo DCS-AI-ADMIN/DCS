@@ -1,8 +1,9 @@
 'use client'
 
+import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Search } from 'lucide-react'
+import { ListOrdered, Search } from 'lucide-react'
 import { FridgeSheet } from '@/components/fridge/fridge-sheet'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
@@ -88,6 +89,13 @@ export function FridgeSheetWithFilters({
               {f.label}
             </button>
           ))}
+          <Link
+            href={`/${yard}/readings?date=${date}`}
+            className="inline-flex items-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-sm hover:bg-muted"
+          >
+            <ListOrdered className="size-3.5" aria-hidden="true" />
+            巡抄
+          </Link>
         </div>
       </div>
       {(query.trim() || filter !== 'all') && (

@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState, useTransition } from 'react'
+import { useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -300,7 +300,7 @@ function TransferCard({
               <th className="px-2 py-2 text-left font-medium">過吉</th>
               <th className="px-2 py-2 text-left font-medium">打凍</th>
               <th className="px-2 py-2 text-left font-medium">Set Point</th>
-              {canEdit && <th className="px-2 py-2 text-left font-medium">儲存</th>}
+              {canEdit && <th className="px-2 py-2 text-left font-medium">狀態</th>}
             </tr>
           </thead>
           <tbody>
@@ -338,39 +338,91 @@ function PairEditor({
   layout: 'row' | 'card'
 }) {
   const [pending, start] = useTransition()
+  const [saveError, setSaveError] = useState(false)
   const [ladenId, setLadenId] = useState(pair.laden_fridge_log_id ?? '')
   const [ladenNo, setLadenNo] = useState(pair.laden_container_no ?? '')
   const [emptyNo, setEmptyNo] = useState(pair.empty_container_no ?? '')
   const [freeze, setFreeze] = useState<FreezeOption>(pair.freeze_choice ?? 'freeze')
   const [setPoint, setSetPoint] = useState(pair.set_point?.toString() ?? '')
+  const saved = useRef({
+    ladenId: pair.laden_fridge_log_id ?? '',
+    ladenNo: pair.laden_container_no ?? '',
+    emptyNo: pair.empty_container_no ?? '',
+    freeze: pair.freeze_choice ?? ('freeze' as FreezeOption),
+    setPoint: pair.set_point?.toString() ?? '',
+  })
 
-  function save() {
+  const dirty =
+    ladenId !== saved.current.ladenId ||
+    ladenNo !== saved.current.ladenNo ||
+    emptyNo !== saved.current.emptyNo ||
+    freeze !== saved.current.freeze ||
+    setPoint !== saved.current.setPoint
+
+  function persist(next?: {
+    ladenId?: string
+    ladenNo?: string
+    emptyNo?: string
+    freeze?: FreezeOption
+    setPoint?: string
+  }) {
+    if (!canEdit) return
+    const snapshot = {
+      ladenId: next?.ladenId ?? ladenId,
+      ladenNo: next?.ladenNo ?? ladenNo,
+      emptyNo: next?.emptyNo ?? emptyNo,
+      freeze: next?.freeze ?? freeze,
+      setPoint: next?.setPoint ?? setPoint,
+    }
+    if (
+      snapshot.ladenId === saved.current.ladenId &&
+      snapshot.ladenNo === saved.current.ladenNo &&
+      snapshot.emptyNo === saved.current.emptyNo &&
+      snapshot.freeze === saved.current.freeze &&
+      snapshot.setPoint === saved.current.setPoint
+    ) {
+      setSaveError(false)
+      return
+    }
+
     start(async () => {
-      const sp = setPoint.trim() === '' ? null : Number(setPoint)
+      const sp = snapshot.setPoint.trim() === '' ? null : Number(snapshot.setPoint)
       const result = await saveTransferPair({
         yard,
         pairId: pair.id,
-        ladenFridgeLogId: ladenId || null,
-        ladenContainerNo: ladenNo || null,
-        emptyContainerNo: emptyNo,
-        freezeChoice: freeze,
+        ladenFridgeLogId: snapshot.ladenId || null,
+        ladenContainerNo: snapshot.ladenNo || null,
+        emptyContainerNo: snapshot.emptyNo,
+        freezeChoice: snapshot.freeze,
         setPoint: Number.isFinite(sp as number) ? (sp as number) : null,
       })
-      if (result.error) toast.error(result.error)
-      else toast.success(result.ok)
+      if (result.error) {
+        toast.error(result.error)
+        setSaveError(true)
+        return
+      }
+      saved.current = snapshot
+      setSaveError(false)
     })
   }
+
+  const statusLabel = pending ? '儲存中…' : saveError ? '儲存失敗' : dirty ? '未存' : '已自動存'
 
   const ladenField = linkFridge ? (
     <select
       value={ladenId}
       onChange={(e) => {
         const id = e.target.value
-        setLadenId(id)
         const hit = ladenOptions.find((c) => c.id === id)
-        setLadenNo(hit?.container_no ?? '')
-        if (hit?.set_point != null && !setPoint) setSetPoint(String(hit.set_point))
+        const nextLadenNo = hit?.container_no ?? ''
+        const nextSetPoint =
+          hit?.set_point != null && !setPoint ? String(hit.set_point) : setPoint
+        setLadenId(id)
+        setLadenNo(nextLadenNo)
+        if (nextSetPoint !== setPoint) setSetPoint(nextSetPoint)
+        persist({ ladenId: id, ladenNo: nextLadenNo, setPoint: nextSetPoint })
       }}
+      onBlur={() => persist()}
       className="h-9 w-full min-w-40 rounded-md border bg-background px-2 text-sm"
       disabled={!canEdit}
     >
@@ -385,6 +437,10 @@ function PairEditor({
     <Input
       value={canEdit ? ladenNo : (pair.laden_container_no ?? '')}
       onChange={(e) => setLadenNo(e.target.value.toUpperCase())}
+      onBlur={() => persist()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) e.currentTarget.blur()
+      }}
       placeholder="原重櫃號"
       className="h-9 font-mono"
       disabled={!canEdit}
@@ -396,6 +452,10 @@ function PairEditor({
     <Input
       value={canEdit ? emptyNo : (pair.empty_container_no ?? '')}
       onChange={(e) => setEmptyNo(e.target.value.toUpperCase())}
+      onBlur={() => persist()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) e.currentTarget.blur()
+      }}
       placeholder="過吉櫃號"
       className="h-9 font-mono"
       disabled={!canEdit}
@@ -409,7 +469,10 @@ function PairEditor({
         <button
           key={opt}
           type="button"
-          onClick={() => setFreeze(opt)}
+          onClick={() => {
+            setFreeze(opt)
+            persist({ freeze: opt })
+          }}
           className={cn(
             'rounded-md border px-2 py-1.5 text-xs',
             freeze === opt ? 'bg-primary text-primary-foreground' : 'bg-background',
@@ -428,6 +491,10 @@ function PairEditor({
       value={setPoint}
       disabled={freeze !== 'freeze'}
       onChange={(e) => setSetPoint(sanitizeTemp(e.target.value))}
+      onBlur={() => persist()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) e.currentTarget.blur()
+      }}
       placeholder="可後補"
       className="h-9 w-full max-w-28 font-mono"
     />
@@ -437,8 +504,19 @@ function PairEditor({
 
   if (layout === 'card') {
     return (
-      <div className="flex flex-col gap-3 rounded-md border bg-background/60 p-3 text-sm">
-        <div className="font-mono font-semibold">#{pair.pair_no}</div>
+      <div
+        className={cn(
+          'flex flex-col gap-3 rounded-md border bg-background/60 p-3 text-sm',
+          dirty && !saveError && 'border-amber-500/50',
+          saveError && 'border-destructive',
+        )}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="font-mono font-semibold">#{pair.pair_no}</div>
+          {canEdit && (
+            <span className={cn('text-xs', saveError ? 'text-destructive' : 'text-muted-foreground')}>{statusLabel}</span>
+          )}
+        </div>
         <label className="flex flex-col gap-1">
           <span className="text-xs text-muted-foreground">原重</span>
           {ladenField}
@@ -455,17 +533,12 @@ function PairEditor({
           <span className="text-xs text-muted-foreground">Set Point</span>
           {setPointField}
         </label>
-        {canEdit && (
-          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={save} className="self-start">
-            儲存
-          </Button>
-        )}
       </div>
     )
   }
 
   return (
-    <tr className="border-t align-top">
+    <tr className={cn('border-t align-top', dirty && !saveError && 'bg-amber-500/5', saveError && 'bg-destructive/5')}>
       <td className="px-2 py-2 font-mono">{pair.pair_no}</td>
       <td className="px-2 py-2">{canEdit ? ladenField : <span className="font-mono">{pair.laden_container_no ?? '—'}</span>}</td>
       <td className="px-2 py-2">{canEdit ? emptyField : <span className="font-mono">{pair.empty_container_no ?? '—'}</span>}</td>
@@ -473,9 +546,7 @@ function PairEditor({
       <td className="px-2 py-2">{setPointField}</td>
       {canEdit && (
         <td className="px-2 py-2">
-          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={save}>
-            儲存
-          </Button>
+          <span className={cn('text-xs', saveError ? 'text-destructive' : 'text-muted-foreground')}>{statusLabel}</span>
         </td>
       )}
     </tr>
