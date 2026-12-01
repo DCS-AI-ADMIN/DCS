@@ -20,6 +20,8 @@ import { SheetEmpty } from '@/components/sheet/sheet-empty'
 import { focusNextField } from '@/lib/form-focus'
 import {
   FUEL_ENTRY_LABELS,
+  formatFuelDelta,
+  formatFuelQty,
   type FuelBalance,
   type FuelEntryType,
   type FuelLog,
@@ -162,23 +164,23 @@ export function FuelSheet({
                 </div>
                 <p>{displayCompany(log)}</p>
                 <p className="font-mono text-xs text-muted-foreground">
-                  {[log.equipment_label, log.event_time?.slice(0, 5), log.hour_meter != null ? `機鐘 ${log.hour_meter}` : null]
+                  {[log.equipment_label, log.event_time?.slice(0, 5), log.hour_meter != null ? `機鐘 ${formatFuelQty(log.hour_meter)}` : null]
                     .filter(Boolean)
                     .join(' · ') || '—'}
                 </p>
                 <dl className="grid grid-cols-2 gap-2 font-mono tabular-nums">
                   <div>
                     <dt className="text-xs text-muted-foreground">油錶Δ</dt>
-                    <dd>{fmtDelta(log.meter_delta)}</dd>
+                    <dd>{formatFuelDelta(log.meter_delta)}</dd>
                   </div>
                   <div>
                     <dt className="text-xs text-muted-foreground">油缸Δ</dt>
-                    <dd>{fmtDelta(log.tank_delta)}</dd>
+                    <dd>{formatFuelDelta(log.tank_delta)}</dd>
                   </div>
                 </dl>
                 <p className="text-muted-foreground">
                   {log.entry_type === 'variance'
-                    ? `目標 ${log.variance_target}（前 ${log.variance_base}）`
+                    ? `目標 ${formatFuelQty(log.variance_target)}（前 ${formatFuelQty(log.variance_base)}）`
                     : log.note || '—'}
                 </p>
                 {canEdit && (
@@ -220,15 +222,15 @@ export function FuelSheet({
                     </td>
                     <td className="px-3 py-2">{displayCompany(log)}</td>
                     <td className="px-3 py-2 font-mono text-xs">
-                      {[log.equipment_label, log.event_time?.slice(0, 5), log.hour_meter != null ? `機鐘 ${log.hour_meter}` : null]
+                      {[log.equipment_label, log.event_time?.slice(0, 5), log.hour_meter != null ? `機鐘 ${formatFuelQty(log.hour_meter)}` : null]
                         .filter(Boolean)
                         .join(' · ') || '—'}
                     </td>
-                    <td className="px-3 py-2 text-right font-mono tabular-nums">{fmtDelta(log.meter_delta)}</td>
-                    <td className="px-3 py-2 text-right font-mono tabular-nums">{fmtDelta(log.tank_delta)}</td>
+                    <td className="px-3 py-2 text-right font-mono tabular-nums">{formatFuelDelta(log.meter_delta)}</td>
+                    <td className="px-3 py-2 text-right font-mono tabular-nums">{formatFuelDelta(log.tank_delta)}</td>
                     <td className="px-3 py-2 text-muted-foreground">
                       {log.entry_type === 'variance'
-                        ? `目標 ${log.variance_target}（前 ${log.variance_base}）`
+                        ? `目標 ${formatFuelQty(log.variance_target)}（前 ${formatFuelQty(log.variance_base)}）`
                         : log.note || '—'}
                     </td>
                     {canEdit && (
@@ -298,17 +300,9 @@ function StatCompact({ label, value }: { label: string; value: number }) {
   return (
     <span className="inline-flex items-baseline gap-1.5">
       <span className="text-xs text-muted-foreground">{label}</span>
-      <span className="font-mono font-semibold tabular-nums">
-        {value.toLocaleString('en-HK', { maximumFractionDigits: 2 })}
-      </span>
+      <span className="font-mono font-semibold tabular-nums">{formatFuelQty(value)}</span>
     </span>
   )
-}
-
-function fmtDelta(n: number) {
-  const v = Number(n)
-  if (v > 0) return `+${v}`
-  return String(v)
 }
 
 function AddFuelForm({
