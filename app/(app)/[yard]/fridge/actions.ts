@@ -556,37 +556,24 @@ export async function setLongRun(input: {
   return { ok: input.on ? '已設為長打' : '已取消長打' }
 }
 
-export async function savePo(input: { yard: string; logId: string; po: string }): Promise<ActionResult> {
-  const session = await requireUser()
-  if (!UUID_RE.test(input.logId)) return { error: '資料唔齊。' }
+export async function savePo(input: {
+  yard: string
+  logId: string
+  po: string
+  date: string
+}): Promise<ActionResult> {
+  await requireUser()
+  if (!UUID_RE.test(input.logId) || !ISO_DATE_RE.test(input.date)) return { error: '資料唔齊。' }
   const po = input.po.trim().slice(0, 60)
   const supabase = await createClient()
-  const { data: log } = await supabase
-    .from('internal_fridge_logs')
-    .select('yard_code, custom_fields')
-    .eq('id', input.logId)
-    .maybeSingle<{ yard_code: string; custom_fields: Record<string, unknown> | null }>()
-  if (!log) return { error: '搵唔到呢隻櫃。' }
-  if (log.yard_code !== input.yard) return { error: '場地唔啱。' }
-  const { data: allowed } = await supabase.rpc('can_write_yard', { p_yard: log.yard_code })
-  if (!allowed) return { error: '你冇權限修改呢個場。' }
-
-  const nextFields = { ...(log.custom_fields ?? {}) }
-  if (po) nextFields.po = po
-  else delete nextFields.po
-
-  // Service role after yard check so only the po key is touched (same pattern as long_run).
-  const admin = createAdminClient()
-  const { error } = await admin
-    .from('internal_fridge_logs')
-    .update({
-      custom_fields: nextFields,
-      updated_by: session.user.id,
-    })
-    .eq('id', input.logId)
+  const { error } = await supabase.rpc('save_log_po', {
+    p_log_id: input.logId,
+    p_po: po,
+    p_date: input.date,
+  })
   if (error) return dbError(error)
-  refresh(log.yard_code)
-  revalidatePath(`/${log.yard_code}/documents`)
+  refresh(input.yard)
+  revalidatePath(`/${input.yard}/documents`)
   return { ok: 'saved' }
 }
 
