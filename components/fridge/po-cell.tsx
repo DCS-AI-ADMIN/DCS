@@ -7,12 +7,14 @@ import { cn } from '@/lib/utils'
 
 export function PoCell({
   yard,
+  date,
   logId,
   initial,
   disabled,
   compact = false,
 }: {
   yard: string
+  date: string
   logId: string
   initial: string
   disabled: boolean
@@ -26,7 +28,7 @@ export function PoCell({
     const next = text.trim()
     if (next === saved.current) return
     setSaving(true)
-    const res = await savePo({ yard, logId, po: next })
+    const res = await savePo({ yard, date, logId, po: next })
     setSaving(false)
     if (res.error) {
       toast.error(`P.O：${res.error}`)

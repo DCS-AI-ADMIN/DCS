@@ -83,7 +83,7 @@ export function SheetRow({
           {row.po_required && (
             <span className="flex items-center gap-2 text-base text-muted-foreground md:hidden">
               P.O
-              <PoCell yard={yard} logId={row.id} initial={row.po ?? ''} disabled={!rowEditable} />
+              <PoCell yard={yard} date={date} logId={row.id} initial={row.po ?? ''} disabled={!rowEditable} />
             </span>
           )}
           {rowEditable && (
@@ -142,7 +142,7 @@ export function SheetRow({
           <span className="block truncate text-base font-medium">{row.customer_name}</span>
           {row.po_required && (
             <div className="mt-1">
-              <PoCell yard={yard} logId={row.id} initial={row.po ?? ''} disabled={!rowEditable} compact />
+              <PoCell yard={yard} date={date} logId={row.id} initial={row.po ?? ''} disabled={!rowEditable} compact />
             </div>
           )}
         </div>
