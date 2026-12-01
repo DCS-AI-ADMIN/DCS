@@ -2,6 +2,7 @@ import { canWrite, requireUser } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { getYardOrNotFound } from '@/lib/yard'
 import { yardHasModule } from '@/lib/yard-modules'
+import { listEmailDispatches } from '@/lib/mail/dispatch'
 import { listPdfArchives } from '@/lib/pdf/archive'
 import { loadCustomerSheetIndex } from '@/lib/pdf/data'
 import { DocumentDay } from '@/components/documents/document-day'
@@ -35,7 +36,7 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
 
   const days = await Promise.all(
     (sheets ?? []).map(async (sheet) => {
-      const [customers, transferRes, archives] = await Promise.all([
+      const [customers, transferRes, archives, dispatches] = await Promise.all([
         sheet.status === 'closed' ? loadCustomerSheetIndex(yard.code, sheet.business_date) : Promise.resolve([]),
         showTransfer
           ? supabase
@@ -46,6 +47,7 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
               .neq('status', 'cancelled')
           : Promise.resolve({ count: 0 }),
         sheet.status === 'closed' ? listPdfArchives(yard.code, sheet.business_date) : Promise.resolve([]),
+        sheet.status === 'closed' ? listEmailDispatches(yard.code, sheet.business_date) : Promise.resolve([]),
       ])
 
       const internal = archives.find((a) => a.doc_type === 'internal_fridge' && !a.customer_id)
@@ -64,6 +66,8 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
         archiveCount: archives.length,
         internalRevision: internal?.revision ?? null,
         canRearchive: writer,
+        canQueueEmail: writer,
+        dispatches,
       }
     }),
   )
@@ -76,7 +80,7 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
         </span>
         <h1 className="text-2xl font-bold text-balance">PDF 文件庫</h1>
         <p className="text-sm leading-relaxed text-muted-foreground text-pretty">
-          埋數後會封存內部／客戶雪櫃表；有封存就讀 Storage，未封存先即時產出。追溯改數會標示要重新封存。
+          埋數後會封存內部／客戶雪櫃表；有封存就讀 Storage。可建立寄件清單（暫只排隊，未接電郵服務）。
         </p>
       </header>
 

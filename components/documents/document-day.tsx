@@ -1,7 +1,10 @@
 import { Download, FileText } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { DispatchList } from '@/components/documents/dispatch-list'
+import { DispatchQueueButton } from '@/components/documents/dispatch-queue-button'
 import { RearchiveButton } from '@/components/documents/rearchive-button'
 import { fmtDate, fmtWeekday } from '@/lib/dates'
+import type { EmailDispatch } from '@/lib/mail/dispatch'
 
 type Day = {
   business_date: string
@@ -10,6 +13,8 @@ type Day = {
   needs_pdf_regen: boolean
   archiveCount: number
   canRearchive: boolean
+  canQueueEmail: boolean
+  dispatches: EmailDispatch[]
   customers: {
     id: string
     name: string
@@ -48,6 +53,9 @@ export function DocumentDay({ yard, day }: { yard: string; day: Day }) {
           <span className="text-sm text-muted-foreground">使用者：{day.operator_name || '未揀'}</span>
           {day.canRearchive && day.status === 'closed' && (day.needs_pdf_regen || day.archiveCount === 0) && (
             <RearchiveButton yard={yard} date={date} />
+          )}
+          {day.canQueueEmail && day.status === 'closed' && day.archiveCount > 0 && !day.needs_pdf_regen && (
+            <DispatchQueueButton yard={yard} date={date} />
           )}
         </div>
       </div>
@@ -88,6 +96,8 @@ export function DocumentDay({ yard, day }: { yard: string; day: Day }) {
           )}
         </div>
       )}
+
+      {day.status === 'closed' && <DispatchList rows={day.dispatches} />}
     </section>
   )
 }
