@@ -1,6 +1,7 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { slotKey } from '@/lib/dates'
+import { poFromFields } from '@/lib/fridge-types'
 
 export type YardHeader = {
   code: string
@@ -29,14 +30,6 @@ export type CustomerSheetRow = {
   readings: Record<string, CustomerReading | string>
   custom_fields?: Record<string, unknown> | null
   po?: string | null
-}
-
-function poFromFields(fields: Record<string, unknown> | null | undefined) {
-  if (!fields) return null
-  const raw = fields.po ?? fields.PO ?? fields.purchase_order
-  if (raw === undefined || raw === null) return null
-  const text = String(raw).trim()
-  return text || null
 }
 
 export async function loadYardHeader(yard: string) {
@@ -79,12 +72,16 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
       .maybeSingle<CustomerHeader>(),
     supabase
       .from('customer_fridge_logs')
-      .select('container_no, readings, custom_fields')
+      .select('container_no, readings, custom_fields, internal_fridge_logs(custom_fields)')
       .eq('yard_code', yard)
       .eq('business_date', date)
       .eq('customer_id', customerId)
       .order('container_no')
-      .returns<CustomerSheetRow[]>(),
+      .returns<
+        (CustomerSheetRow & {
+          internal_fridge_logs: { custom_fields: Record<string, unknown> | null } | null
+        })[]
+      >(),
     supabase
       .from('daily_sheet_slots')
       .select('slot_time, label')
@@ -94,9 +91,9 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
       .returns<{ slot_time: string; label: string }[]>(),
   ])
 
-  const rowList = (rows ?? []).map((r) => ({
+  const rowList = (rows ?? []).map(({ internal_fridge_logs, ...r }) => ({
     ...r,
-    po: poFromFields(r.custom_fields),
+    po: poFromFields(internal_fridge_logs?.custom_fields ?? r.custom_fields),
   }))
   const slotList = (slots ?? []).map((s) => ({ key: slotKey(s.slot_time), label: s.label || slotKey(s.slot_time) }))
   const known = new Set(slotList.map((s) => s.key))

@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { BkControl } from '@/components/fridge/bk'
 import { ReadingCell } from '@/components/fridge/reading-cell'
+import { PoCell } from '@/components/fridge/po-cell'
 import { RemarkCell } from '@/components/fridge/remark-cell'
 import { LongRunMark } from '@/components/long-run-mark'
 import { CheckOutDialog, RowActions } from '@/components/fridge/row-actions'
@@ -79,6 +80,12 @@ export function SheetRow({
             {row.customer_name}・入場 {fmtDate(shownEntryDate).slice(0, 5)} {row.entry_label ?? fmtTime(row.entry_at)}
             {!rowEditable && row.set_point !== null && `・Set ${row.set_point.toFixed(1)}`}
           </span>
+          {row.po_required && (
+            <span className="flex items-center gap-2 text-base text-muted-foreground md:hidden">
+              P.O
+              <PoCell yard={yard} logId={row.id} initial={row.po ?? ''} disabled={!rowEditable} />
+            </span>
+          )}
           {rowEditable && (
             <span className="flex items-center gap-2 text-base text-muted-foreground md:hidden">
               Set
@@ -131,9 +138,14 @@ export function SheetRow({
             </span>
           )}
         </div>
-        <span role="cell" className="hidden truncate text-base font-medium md:block">
-          {row.customer_name}
-        </span>
+        <div role="cell" className="hidden min-w-0 md:block">
+          <span className="block truncate text-base font-medium">{row.customer_name}</span>
+          {row.po_required && (
+            <div className="mt-1">
+              <PoCell yard={yard} logId={row.id} initial={row.po ?? ''} disabled={!rowEditable} compact />
+            </div>
+          )}
+        </div>
         <div role="cell" className="hidden text-right md:block">
           <SetPointCell logId={row.id} containerNo={row.container_no} initial={row.set_point} disabled={!rowEditable} />
         </div>

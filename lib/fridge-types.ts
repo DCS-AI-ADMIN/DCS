@@ -37,6 +37,8 @@ export type FridgeRow = {
   readings: Record<string, Reading>
   remark: string
   long_run: boolean
+  po: string | null
+  po_required: boolean
   bk_at: string | null
   bk_remind_at: string | null
   bk_transfer: boolean
@@ -44,6 +46,15 @@ export type FridgeRow = {
 
 export function isLongRun(customFields: unknown) {
   return !!customFields && typeof customFields === 'object' && (customFields as Record<string, unknown>).long_run === true
+}
+
+export function poFromFields(customFields: unknown) {
+  if (!customFields || typeof customFields !== 'object') return null
+  const fields = customFields as Record<string, unknown>
+  const raw = fields.po ?? fields.PO ?? fields.purchase_order
+  if (raw === undefined || raw === null) return null
+  const text = String(raw).trim()
+  return text || null
 }
 
 export type CustomerOption = { id: string; name: string }
