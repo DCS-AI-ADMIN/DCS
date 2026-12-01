@@ -2,9 +2,10 @@ import { canWrite, requireUser } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { getYardOrNotFound } from '@/lib/yard'
 import { yardHasModule } from '@/lib/yard-modules'
-import { listEmailDispatches } from '@/lib/mail/dispatch'
-import { listPdfArchives } from '@/lib/pdf/archive'
-import { loadCustomerSheetIndex } from '@/lib/pdf/data'
+import type { EmailDispatch } from '@/lib/mail/dispatch'
+import { isMailConfigured } from '@/lib/mail/send'
+import type { PdfArchiveMeta } from '@/lib/pdf/archive'
+import { loadCustomerSheetIndexesForDates } from '@/lib/pdf/data'
 import { DocumentDay } from '@/components/documents/document-day'
 
 export const metadata = { title: 'PDF 文件庫｜港龍貨櫃' }
@@ -18,6 +19,7 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
   const showFuel = yardHasModule(yard, 'fuel')
   const showTransfer = yardHasModule(yard, 'transfer')
   const writer = canWrite(role)
+  const mailReady = isMailConfigured()
 
   const { data: sheets } = await supabase
     .from('daily_sheets')
@@ -34,43 +36,89 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
       }[]
     >()
 
-  const days = await Promise.all(
-    (sheets ?? []).map(async (sheet) => {
-      const [customers, transferRes, archives, dispatches] = await Promise.all([
-        sheet.status === 'closed' ? loadCustomerSheetIndex(yard.code, sheet.business_date) : Promise.resolve([]),
-        showTransfer
-          ? supabase
-              .from('cargo_transfers')
-              .select('transfer_id', { count: 'exact', head: true })
-              .eq('yard_code', yard.code)
-              .eq('transfer_date', sheet.business_date)
-              .neq('status', 'cancelled')
-          : Promise.resolve({ count: 0 }),
-        sheet.status === 'closed' ? listPdfArchives(yard.code, sheet.business_date) : Promise.resolve([]),
-        sheet.status === 'closed' ? listEmailDispatches(yard.code, sheet.business_date) : Promise.resolve([]),
-      ])
+  const sheetList = sheets ?? []
+  const allDates = sheetList.map((s) => s.business_date)
+  const closedDates = sheetList.filter((s) => s.status === 'closed').map((s) => s.business_date)
 
-      const internal = archives.find((a) => a.doc_type === 'internal_fridge' && !a.customer_id)
-      const byCustomer = new Map(
-        archives.filter((a) => a.doc_type === 'customer_fridge' && a.customer_id).map((a) => [a.customer_id!, a]),
-      )
+  const [customerIndexes, archivesRes, dispatchesRes, transfersRes] = await Promise.all([
+    loadCustomerSheetIndexesForDates(yard.code, closedDates),
+    closedDates.length
+      ? supabase
+          .from('pdf_documents')
+          .select('id, doc_type, customer_id, storage_path, display_name, revision, generated_at, business_date')
+          .eq('yard_code', yard.code)
+          .in('business_date', closedDates)
+          .returns<(PdfArchiveMeta & { business_date: string })[]>()
+      : Promise.resolve({ data: [] as (PdfArchiveMeta & { business_date: string })[], error: null }),
+    closedDates.length
+      ? supabase
+          .from('email_dispatches')
+          .select('id, kind, recipient, pdf_ids, status, error, sent_at, business_date')
+          .eq('yard_code', yard.code)
+          .in('business_date', closedDates)
+          .returns<(EmailDispatch & { business_date: string })[]>()
+      : Promise.resolve({ data: [] as (EmailDispatch & { business_date: string })[], error: null }),
+    showTransfer && allDates.length
+      ? supabase
+          .from('cargo_transfers')
+          .select('transfer_date')
+          .eq('yard_code', yard.code)
+          .in('transfer_date', allDates)
+          .neq('status', 'cancelled')
+          .returns<{ transfer_date: string }[]>()
+      : Promise.resolve({ data: [] as { transfer_date: string }[], error: null }),
+  ])
 
-      return {
-        ...sheet,
-        customers: customers.map((c) => ({
-          ...c,
-          archivedRevision: byCustomer.get(c.id)?.revision ?? null,
-        })),
-        showFuel,
-        transferCount: transferRes.count ?? 0,
-        archiveCount: archives.length,
-        internalRevision: internal?.revision ?? null,
-        canRearchive: writer,
-        canQueueEmail: writer,
-        dispatches,
-      }
-    }),
-  )
+  if (archivesRes.error) console.error('[documents] archives batch failed', archivesRes.error.message)
+  if (dispatchesRes.error) console.error('[documents] dispatches batch failed', dispatchesRes.error.message)
+  if (transfersRes.error) console.error('[documents] transfers batch failed', transfersRes.error.message)
+
+  const archivesByDate = new Map<string, PdfArchiveMeta[]>()
+  for (const row of archivesRes.data ?? []) {
+    const { business_date, ...meta } = row
+    const list = archivesByDate.get(business_date) ?? []
+    list.push(meta)
+    archivesByDate.set(business_date, list)
+  }
+
+  const dispatchesByDate = new Map<string, EmailDispatch[]>()
+  for (const row of dispatchesRes.data ?? []) {
+    const { business_date, ...dispatch } = row
+    const list = dispatchesByDate.get(business_date) ?? []
+    list.push(dispatch)
+    dispatchesByDate.set(business_date, list)
+  }
+
+  const transferCountByDate = new Map<string, number>()
+  for (const row of transfersRes.data ?? []) {
+    transferCountByDate.set(row.transfer_date, (transferCountByDate.get(row.transfer_date) ?? 0) + 1)
+  }
+
+  const days = sheetList.map((sheet) => {
+    const archives = sheet.status === 'closed' ? (archivesByDate.get(sheet.business_date) ?? []) : []
+    const customers = sheet.status === 'closed' ? (customerIndexes.get(sheet.business_date) ?? []) : []
+    const dispatches = sheet.status === 'closed' ? (dispatchesByDate.get(sheet.business_date) ?? []) : []
+    const internal = archives.find((a) => a.doc_type === 'internal_fridge' && !a.customer_id)
+    const byCustomer = new Map(
+      archives.filter((a) => a.doc_type === 'customer_fridge' && a.customer_id).map((a) => [a.customer_id!, a]),
+    )
+
+    return {
+      ...sheet,
+      customers: customers.map((c) => ({
+        ...c,
+        archivedRevision: byCustomer.get(c.id)?.revision ?? null,
+      })),
+      showFuel,
+      transferCount: transferCountByDate.get(sheet.business_date) ?? 0,
+      archiveCount: archives.length,
+      internalRevision: internal?.revision ?? null,
+      canRearchive: writer,
+      canQueueEmail: writer,
+      canSendEmail: writer && mailReady,
+      dispatches,
+    }
+  })
 
   return (
     <div className="flex flex-col gap-6">
@@ -80,7 +128,8 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
         </span>
         <h1 className="text-2xl font-bold text-balance">PDF 文件庫</h1>
         <p className="text-sm leading-relaxed text-muted-foreground text-pretty">
-          埋數後會封存內部／客戶雪櫃表；有封存就讀 Storage。可建立寄件清單（暫只排隊，未接電郵服務）。
+          埋數後會封存內部／客戶雪櫃表；有封存就讀 Storage。可建立寄件清單
+          {mailReady ? '，並用 Resend 寄出待寄郵件。' : '（寄信需設定 RESEND_API_KEY）。'}
         </p>
       </header>
 

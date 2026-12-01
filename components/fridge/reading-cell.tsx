@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { ChevronDown } from 'lucide-react'
 import {
@@ -36,11 +37,15 @@ export function ReadingCell({
   setPoint: number | null
   disabled: boolean
 }) {
+  const router = useRouter()
   const [text, setText] = useState(initial?.value != null ? initial.value.toFixed(1) : '')
   const [status, setStatus] = useState<ReadingStatus>(initial?.status ?? 'normal')
   const [isEstimated, setIsEstimated] = useState(initial?.isEstimated ?? false)
   const [save, setSave] = useState<SaveState>('idle')
   const saved = useRef({ text, status, isEstimated })
+  const recordedAtRef = useRef<string | null>(initial?.recordedAt ?? null)
+  /** Stable for retries of the same edit; rotate after success. */
+  const mutationIdRef = useRef(crypto.randomUUID())
   const inputRef = useRef<HTMLInputElement>(null)
 
   // Sync state if initial props change
@@ -48,12 +53,13 @@ export function ReadingCell({
     setText(initial?.value != null ? initial.value.toFixed(1) : '')
     setStatus(initial?.status ?? 'normal')
     setIsEstimated(initial?.isEstimated ?? false)
+    recordedAtRef.current = initial?.recordedAt ?? null
     saved.current = {
       text: initial?.value != null ? initial.value.toFixed(1) : '',
       status: initial?.status ?? 'normal',
       isEstimated: initial?.isEstimated ?? false,
     }
-  }, [initial?.value, initial?.status, initial?.isEstimated])
+  }, [initial?.value, initial?.status, initial?.isEstimated, initial?.recordedAt])
 
   // Native `change` fires on blur after an edit and also when tests dispatch it directly.
   const onNativeChange = useEffectEvent((raw: string) => commit(sanitizeTemp(raw), status))
@@ -65,9 +71,9 @@ export function ReadingCell({
     return () => el.removeEventListener('change', handler)
   }, [])
 
-  async function commit(nextText: string, nextStatus: ReadingStatus) {
+  async function commit(nextText: string, nextStatus: ReadingStatus, force = false) {
     const trimmed = nextText.trim()
-    if (trimmed === saved.current.text && nextStatus === saved.current.status && !isEstimated) return
+    if (!force && trimmed === saved.current.text && nextStatus === saved.current.status && !isEstimated) return
     let value: number | null = null
     if (trimmed) {
       value = Number(trimmed)
@@ -79,7 +85,33 @@ export function ReadingCell({
       value = Math.round(value * 10) / 10
     }
     setSave('saving')
-    const res = await saveReading({ logId, date, slot, value, status: nextStatus, mutationId: crypto.randomUUID() })
+    const res = await saveReading({
+      logId,
+      date,
+      slot,
+      value,
+      status: nextStatus,
+      mutationId: mutationIdRef.current,
+      expectedRecordedAt: recordedAtRef.current,
+      force,
+    })
+    if (res.conflict) {
+      setSave('error')
+      toast.error(`${label}：${res.error}`, {
+        duration: 8000,
+        action: {
+          label: '強制覆寫',
+          onClick: () => {
+            void commit(nextText, nextStatus, true)
+          },
+        },
+        cancel: {
+          label: '重載',
+          onClick: () => router.refresh(),
+        },
+      })
+      return
+    }
     if (res.error) {
       toast.error(`${label}：${res.error}`)
       setSave('error')
@@ -87,6 +119,8 @@ export function ReadingCell({
     }
     const display = value === null ? '' : value.toFixed(1)
     saved.current = { text: display, status: nextStatus, isEstimated: false }
+    recordedAtRef.current = res.recordedAt ?? null
+    mutationIdRef.current = crypto.randomUUID()
     setText(display)
     setIsEstimated(false)
     setSave('idle')

@@ -11,7 +11,14 @@ export const STATUS_LABELS: Record<ReadingStatus, string> = {
 
 export const STATUS_ORDER: ReadingStatus[] = ['normal', 'alarm', 'defrost', 'tripped', 'rotating_plug', 'not_visible']
 
-export type Reading = { value: number | null; status: ReadingStatus; confirmed?: boolean; isEstimated?: boolean }
+export type Reading = {
+  value: number | null
+  status: ReadingStatus
+  confirmed?: boolean
+  isEstimated?: boolean
+  /** Server timestamp for optimistic concurrency on cell save. */
+  recordedAt?: string | null
+}
 
 export type SheetSlot = { slot_time: string; label: string; forced_label: string | null }
 
@@ -75,6 +82,13 @@ export type SheetInfo = {
 
 export type OperatorOption = { id: string; name: string }
 
-export type ActionResult = { error?: string; ok?: string }
+export type ActionResult = {
+  error?: string
+  ok?: string
+  /** True when another writer changed the same reading cell. */
+  conflict?: boolean
+  /** Latest recorded_at after a successful save_reading (ISO). */
+  recordedAt?: string | null
+}
 
 export const NEW_CUSTOMER = '__new__'

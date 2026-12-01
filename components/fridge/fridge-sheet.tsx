@@ -1,4 +1,6 @@
 import { SheetRow } from '@/components/fridge/sheet-row'
+import { SheetEmpty } from '@/components/sheet/sheet-empty'
+import { SheetScroll } from '@/components/sheet/sheet-scroll'
 import { fmtDate } from '@/lib/dates'
 import type { FridgeRow, SheetSlot } from '@/lib/fridge-types'
 
@@ -20,14 +22,14 @@ export function FridgeSheet({
 
   if (rows.length === 0) {
     return (
-      <p className="rounded-lg border border-dashed bg-card p-10 text-center text-sm text-muted-foreground">
-        今日未有雪櫃在場。{editable && '撳「入場」加第一隻。'}
-      </p>
+      <SheetEmpty>
+        今日未有雪櫃在場（或篩選後冇結果）。{editable && '撳「入場」加第一隻。'}
+      </SheetEmpty>
     )
   }
 
   return (
-    <div className="overflow-x-auto rounded-lg border bg-card md:max-h-[calc(100svh-7.5rem)] md:overflow-auto md:overscroll-contain">
+    <SheetScroll>
       <div role="table" aria-label={`${fmtDate(date)} 內部雪櫃表`} className="flex min-w-full flex-col md:w-max">
         <div
           role="row"
@@ -55,7 +57,7 @@ export function FridgeSheet({
         </div>
 
         {rows.map((row, i) => (
-          <div key={row.id} className="flex flex-col">
+          <div key={row.id} id={`row-${row.container_no}`} className="flex flex-col scroll-mt-24">
             {i === firstNew && (
               <div className="border-b border-t bg-secondary px-3 py-1.5 text-xs font-semibold text-secondary-foreground">
                 今日入場
@@ -65,6 +67,6 @@ export function FridgeSheet({
           </div>
         ))}
       </div>
-    </div>
+    </SheetScroll>
   )
 }

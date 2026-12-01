@@ -12,6 +12,12 @@ const UUID_RE = /^[0-9a-f-]{36}$/i
 
 function dbError(error: { code?: string; message: string }): ActionResult {
   console.error('[fridge] rpc failed', error.code, error.message)
+  if (error.code === 'P0002' || error.message.startsWith('CONFLICT')) {
+    return {
+      error: error.message.replace(/^CONFLICT:\s*/i, '') || '呢格已被其他人改過。',
+      conflict: true,
+    }
+  }
   if (error.code === 'P0001' || error.code === '42501') return { error: error.message }
   if (error.code === '23505') return { error: '呢隻櫃已經在場。' }
   return { error: '操作失敗，請再試。' }
@@ -345,9 +351,11 @@ export async function saveReading(input: {
   value: number | null
   status: ReadingStatus
   mutationId: string
+  expectedRecordedAt?: string | null
+  force?: boolean
 }): Promise<ActionResult> {
   await requireUser()
-  const { logId, date, slot, value, status, mutationId } = input
+  const { logId, date, slot, value, status, mutationId, expectedRecordedAt = null, force = false } = input
   if (!UUID_RE.test(logId) || !UUID_RE.test(mutationId) || !ISO_DATE_RE.test(date) || !TIME_RE.test(slot)) {
     return { error: '資料唔齊。' }
   }
@@ -357,31 +365,19 @@ export async function saveReading(input: {
   }
 
   const supabase = await createClient()
-  const { error } = await supabase.rpc('save_reading', {
+  const { data, error } = await supabase.rpc('save_reading', {
     p_log_id: logId,
     p_date: date,
     p_slot: slot,
     p_value: value,
     p_status: status,
     p_client_mutation_id: mutationId,
+    p_expected_recorded_at: expectedRecordedAt,
+    p_force: force,
   })
   if (error) return dbError(error)
 
-  // Try clearing is_estimated flag on manual edit if column exists
-  if (value !== null || status !== 'normal') {
-    try {
-      await supabase
-        .from('temperature_readings')
-        .update({ is_estimated: false })
-        .eq('fridge_log_id', logId)
-        .eq('business_date', date)
-        .eq('slot_time', slot)
-    } catch {
-      // Ignore if is_estimated column is absent
-    }
-  }
-
-  return { ok: 'saved' }
+  return { ok: 'saved', recordedAt: (data as string | null) ?? null }
 }
 
 export async function generateFloatingData(
@@ -397,28 +393,21 @@ export async function generateFloatingData(
 
   // 1. Double-check live database to fetch ALL existing readings for these logs
   const logIds = Array.from(new Set(items.map((i) => i.logId)))
-  
-  let dbReadingsRes: { data: any[] | null; error: any } = await supabase
+
+  const dbReadingsRes = await supabase
     .from('temperature_readings')
     .select('fridge_log_id, slot_time, value, status, confirmed_normal, is_estimated')
     .eq('business_date', date)
     .in('fridge_log_id', logIds)
 
-  if (dbReadingsRes.error) {
-    dbReadingsRes = await supabase
-      .from('temperature_readings')
-      .select('fridge_log_id, slot_time, value, status, confirmed_normal')
-      .eq('business_date', date)
-      .in('fridge_log_id', logIds)
-  }
+  if (dbReadingsRes.error) return dbError(dbReadingsRes.error)
 
   // 2. Identify manual readings (numeric values, non-normal statuses, confirmed normal, or non-estimated)
   const manualSet = new Set<string>()
-  for (const r of (dbReadingsRes.data ?? []) as any[]) {
+  for (const r of dbReadingsRes.data ?? []) {
     const keyShort = slotKey(r.slot_time)
     const isManual =
-      (r.value !== null || r.status !== 'normal' || Boolean(r.confirmed_normal)) &&
-      !Boolean(r.is_estimated)
+      (r.value !== null || r.status !== 'normal' || Boolean(r.confirmed_normal)) && !Boolean(r.is_estimated)
 
     if (isManual) {
       manualSet.add(`${r.fridge_log_id}_${keyShort}`)
@@ -454,22 +443,7 @@ export async function generateFloatingData(
     .from('temperature_readings')
     .upsert(payload, { onConflict: 'fridge_log_id,business_date,slot_time' })
 
-  if (error) {
-    // Fallback if is_estimated column is not created yet
-    const fallbackPayload = safeItems.map((item) => ({
-      fridge_log_id: item.logId,
-      yard_code: yard,
-      business_date: date,
-      slot_time: item.slot,
-      value: item.value,
-      status: 'normal',
-      recorded_at: new Date().toISOString(),
-    }))
-    const { error: fallbackError } = await supabase
-      .from('temperature_readings')
-      .upsert(fallbackPayload, { onConflict: 'fridge_log_id,business_date,slot_time' })
-    if (fallbackError) return dbError(fallbackError)
-  }
+  if (error) return dbError(error)
 
   refresh(yard)
   revalidatePath(`/${yard}/fridge`)

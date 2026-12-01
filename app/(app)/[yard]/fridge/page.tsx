@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { Suspense } from 'react'
 import { Lock } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -8,6 +9,7 @@ import { CheckInDialog } from '@/components/fridge/check-in-dialog'
 import { DateBar } from '@/components/fridge/date-bar'
 import { FloatingDataButton } from '@/components/fridge/floating-data-button'
 import { FridgeSheet } from '@/components/fridge/fridge-sheet'
+import { FridgeSheetWithFilters } from '@/components/fridge/fridge-sheet-filters'
 import { HolidayToggle } from '@/components/fridge/holiday-toggle'
 import { EarlyCloseDialog } from '@/components/fridge/early-close-dialog'
 import { OpenDayPanel } from '@/components/fridge/open-day-panel'
@@ -144,7 +146,17 @@ export default async function FridgePage({
           {editable && (
             <BkReminder yard={yard.code} date={date} rows={data.rows.filter((r) => r.bk_remind_at && !r.exit_date)} />
           )}
-          <FridgeSheet yard={yard.code} date={date} rows={data.rows} slots={data.slots} editable={editable} />
+          <Suspense
+            fallback={<FridgeSheet yard={yard.code} date={date} rows={data.rows} slots={data.slots} editable={editable} />}
+          >
+            <FridgeSheetWithFilters
+              yard={yard.code}
+              date={date}
+              rows={data.rows}
+              slots={data.slots}
+              editable={editable}
+            />
+          </Suspense>
           {!writer && <p className="text-sm text-muted-foreground">你嘅帳戶只可以睇。</p>}
         </>
       )}

@@ -147,35 +147,15 @@ export async function loadFridgeSheet(yard: string, date: string) {
   const logList = logs ?? []
   const ids = logList.map((l) => l.id)
 
-  let readingsRes: {
-    data:
-      | {
-          fridge_log_id: string
-          slot_time: string
-          value: number | null
-          status: Reading['status']
-          confirmed_normal: boolean
-          is_estimated?: boolean
-        }[]
-      | null
-    error: any
-  } = ids.length
+  const readingsRes = ids.length
     ? await supabase
         .from('temperature_readings')
-        .select('fridge_log_id, slot_time, value, status, confirmed_normal, is_estimated')
+        .select('fridge_log_id, slot_time, value, status, confirmed_normal, is_estimated, recorded_at')
         .eq('business_date', date)
         .in('fridge_log_id', ids)
-    : { data: [], error: null }
+    : { data: [] as never[], error: null }
 
-  if (readingsRes.error) {
-    readingsRes = ids.length
-      ? await supabase
-          .from('temperature_readings')
-          .select('fridge_log_id, slot_time, value, status, confirmed_normal')
-          .eq('business_date', date)
-          .in('fridge_log_id', ids)
-      : { data: [], error: null }
-  }
+  if (readingsRes.error) throw readingsRes.error
 
   const { data: notes } = ids.length
     ? await supabase
@@ -191,7 +171,8 @@ export async function loadFridgeSheet(yard: string, date: string) {
     value: number | null
     status: Reading['status']
     confirmed_normal: boolean
-    is_estimated?: boolean
+    is_estimated: boolean
+    recorded_at: string
   }[]
 
   const rank = new Map(customerList.map((c, i) => [c.id, i]))
@@ -205,6 +186,7 @@ export async function loadFridgeSheet(yard: string, date: string) {
       status: r.status,
       confirmed: r.confirmed_normal,
       isEstimated: Boolean(r.is_estimated),
+      recordedAt: r.recorded_at ?? null,
     }
     readingMap.set(r.fridge_log_id, m)
   }

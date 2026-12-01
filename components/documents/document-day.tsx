@@ -2,6 +2,7 @@ import { Download, FileText } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { DispatchList } from '@/components/documents/dispatch-list'
 import { DispatchQueueButton } from '@/components/documents/dispatch-queue-button'
+import { DispatchSendButton } from '@/components/documents/dispatch-send-button'
 import { RearchiveButton } from '@/components/documents/rearchive-button'
 import { fmtDate, fmtWeekday } from '@/lib/dates'
 import type { EmailDispatch } from '@/lib/mail/dispatch'
@@ -14,6 +15,7 @@ type Day = {
   archiveCount: number
   canRearchive: boolean
   canQueueEmail: boolean
+  canSendEmail: boolean
   dispatches: EmailDispatch[]
   customers: {
     id: string
@@ -57,6 +59,11 @@ export function DocumentDay({ yard, day }: { yard: string; day: Day }) {
           {day.canQueueEmail && day.status === 'closed' && day.archiveCount > 0 && !day.needs_pdf_regen && (
             <DispatchQueueButton yard={yard} date={date} />
           )}
+          {day.canSendEmail &&
+            day.status === 'closed' &&
+            day.dispatches.some((d) => d.status === 'pending' || d.status === 'failed') && (
+              <DispatchSendButton yard={yard} date={date} />
+            )}
         </div>
       </div>
 

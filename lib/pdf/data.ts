@@ -42,24 +42,50 @@ export async function loadYardHeader(yard: string) {
   return data
 }
 
+export type CustomerSheetIndexRow = CustomerHeader & { count: number }
+
 export async function loadCustomerSheetIndex(yard: string, date: string) {
+  const byDate = await loadCustomerSheetIndexesForDates(yard, [date])
+  return byDate.get(date) ?? []
+}
+
+/** Batch customer sheet indexes for many business dates (documents page). */
+export async function loadCustomerSheetIndexesForDates(yard: string, dates: string[]) {
+  const out = new Map<string, CustomerSheetIndexRow[]>()
+  if (dates.length === 0) return out
+
   const supabase = await createClient()
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('customer_fridge_logs')
     .select(
-      'customer_id, customers!inner(id, name, short_code, doc_title, tel, fax, print_customer_sheet, po_required)',
+      'business_date, customer_id, customers!inner(id, name, short_code, doc_title, tel, fax, print_customer_sheet, po_required)',
     )
     .eq('yard_code', yard)
-    .eq('business_date', date)
-    .returns<{ customer_id: string; customers: CustomerHeader }[]>()
+    .in('business_date', dates)
+    .returns<{ business_date: string; customer_id: string; customers: CustomerHeader }[]>()
 
-  const byCustomer = new Map<string, CustomerHeader & { count: number }>()
-  for (const row of data ?? []) {
-    const existing = byCustomer.get(row.customer_id)
-    if (existing) existing.count += 1
-    else byCustomer.set(row.customer_id, { ...row.customers, count: 1 })
+  if (error) {
+    console.error('[pdf.data] customer index batch failed', yard, error.message)
+    return out
   }
-  return [...byCustomer.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-HK'))
+
+  const nested = new Map<string, Map<string, CustomerSheetIndexRow>>()
+  for (const row of data ?? []) {
+    const dayMap = nested.get(row.business_date) ?? new Map<string, CustomerSheetIndexRow>()
+    const existing = dayMap.get(row.customer_id)
+    if (existing) existing.count += 1
+    else dayMap.set(row.customer_id, { ...row.customers, count: 1 })
+    nested.set(row.business_date, dayMap)
+  }
+
+  for (const date of dates) {
+    const dayMap = nested.get(date)
+    out.set(
+      date,
+      dayMap ? [...dayMap.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-HK')) : [],
+    )
+  }
+  return out
 }
 
 export async function loadCustomerSheet(yard: string, date: string, customerId: string) {

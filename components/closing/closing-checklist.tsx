@@ -25,6 +25,11 @@ export function ClosingChecklist({ check, yard, date }: { check: ClosingCheck; y
     )
   }
 
+  const fridgeHref = (container?: string) =>
+    container
+      ? `/${yard}/fridge?date=${date}&q=${encodeURIComponent(container)}#row-${encodeURIComponent(container)}`
+      : `/${yard}/fridge?date=${date}`
+
   return (
     <div className="flex flex-col gap-4">
       {check.blockers.length > 0 && (
@@ -39,7 +44,8 @@ export function ClosingChecklist({ check, yard, date }: { check: ClosingCheck; y
         <Group tone="error" title={`冇數據可以補（${check.no_source.length} 格）`}>
           {check.no_source.map((n) => (
             <li key={`${n.container_no}-${n.slot}`}>
-              <span className="font-mono">{n.container_no}</span>（{n.customer}）{n.slot} — 冇 Set Point 亦冇上一格，客戶表會留空
+              <FridgeJump href={fridgeHref(n.container_no)} label={n.container_no} />（{n.customer}）{n.slot} — 冇
+              Set Point 亦冇上一格，客戶表會留空
             </li>
           ))}
         </Group>
@@ -49,7 +55,7 @@ export function ClosingChecklist({ check, yard, date }: { check: ClosingCheck; y
         <Group tone="warn" title={`未填 Set Point（${check.missing_set_point.length} 隻）`}>
           {check.missing_set_point.map((m) => (
             <li key={m.container_no}>
-              <span className="font-mono">{m.container_no}</span>（{m.customer}）
+              <FridgeJump href={fridgeHref(m.container_no)} label={m.container_no} />（{m.customer}）
             </li>
           ))}
         </Group>
@@ -59,7 +65,7 @@ export function ClosingChecklist({ check, yard, date }: { check: ClosingCheck; y
         <Group tone="warn" title={`未抄溫度（${check.missing_readings.length} 格，會自動補上）`}>
           {[...missingByContainer.entries()].map(([no, { customer, slots }]) => (
             <li key={no}>
-              <span className="font-mono">{no}</span>（{customer}）：
+              <FridgeJump href={fridgeHref(no)} label={no} />（{customer}）：
               <span className="font-mono tabular-nums">{slots.join('、')}</span>
             </li>
           ))}
@@ -67,13 +73,21 @@ export function ClosingChecklist({ check, yard, date }: { check: ClosingCheck; y
       )}
 
       <p className="text-sm text-muted-foreground">
-        要補抄？去{' '}
-        <Link href={`/${yard}/fridge?date=${date}`} className="font-medium text-primary underline underline-offset-4">
-          雪櫃表
+        要補抄？撳櫃號跳去雪櫃表，或者開{' '}
+        <Link href={fridgeHref()} className="font-medium text-primary underline underline-offset-4">
+          全日雪櫃表
         </Link>{' '}
         填好再返嚟。
       </p>
     </div>
+  )
+}
+
+function FridgeJump({ href, label }: { href: string; label: string }) {
+  return (
+    <Link href={href} className="font-mono font-medium text-primary underline underline-offset-2">
+      {label}
+    </Link>
   )
 }
 
