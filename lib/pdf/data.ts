@@ -1,6 +1,6 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
-import { slotKey } from '@/lib/dates'
+import { fmtDate, slotKey } from '@/lib/dates'
 import { poFromFields } from '@/lib/fridge-types'
 
 export type YardHeader = {
@@ -30,6 +30,16 @@ export type CustomerSheetRow = {
   readings: Record<string, CustomerReading | string>
   custom_fields?: Record<string, unknown> | null
   po?: string | null
+  set_point?: number | null
+  entry_display?: string | null
+  exit_display?: string | null
+}
+
+type InternalJoin = {
+  custom_fields: Record<string, unknown> | null
+  set_point: number | string | null
+  entry_date: string | null
+  exit_date: string | null
 }
 
 export async function loadYardHeader(yard: string) {
@@ -98,16 +108,14 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
       .maybeSingle<CustomerHeader>(),
     supabase
       .from('customer_fridge_logs')
-      .select('container_no, readings, custom_fields, internal_fridge_logs(custom_fields)')
+      .select(
+        'container_no, readings, custom_fields, internal_fridge_logs(custom_fields, set_point, entry_date, exit_date)',
+      )
       .eq('yard_code', yard)
       .eq('business_date', date)
       .eq('customer_id', customerId)
       .order('container_no')
-      .returns<
-        (CustomerSheetRow & {
-          internal_fridge_logs: { custom_fields: Record<string, unknown> | null } | null
-        })[]
-      >(),
+      .returns<(CustomerSheetRow & { internal_fridge_logs: InternalJoin | null })[]>(),
     supabase
       .from('daily_sheet_slots')
       .select('slot_time, label')
@@ -117,10 +125,19 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
       .returns<{ slot_time: string; label: string }[]>(),
   ])
 
-  const rowList = (rows ?? []).map(({ internal_fridge_logs, ...r }) => ({
-    ...r,
-    po: poFromFields(internal_fridge_logs?.custom_fields ?? r.custom_fields),
-  }))
+  const rowList = (rows ?? []).map(({ internal_fridge_logs, ...r }) => {
+    const setPoint =
+      internal_fridge_logs?.set_point === null || internal_fridge_logs?.set_point === undefined
+        ? null
+        : Number(internal_fridge_logs.set_point)
+    return {
+      ...r,
+      po: poFromFields(internal_fridge_logs?.custom_fields ?? r.custom_fields),
+      set_point: Number.isFinite(setPoint) ? setPoint : null,
+      entry_display: internal_fridge_logs?.entry_date ? fmtDate(internal_fridge_logs.entry_date) : '',
+      exit_display: internal_fridge_logs?.exit_date ? fmtDate(internal_fridge_logs.exit_date) : '',
+    }
+  })
   const slotList = (slots ?? []).map((s) => ({ key: slotKey(s.slot_time), label: s.label || slotKey(s.slot_time) }))
   const known = new Set(slotList.map((s) => s.key))
   const extra = new Set<string>()

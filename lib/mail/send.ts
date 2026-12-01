@@ -86,7 +86,7 @@ async function sendOneDispatch(
   }
   if (attachments.length === 0) throw new Error('冇附件可以寄')
 
-  const kindLabel = row.kind === 'internal_bundle' ? '內部雪櫃表' : '客戶雪櫃表'
+  const kindLabel = row.kind === 'internal_bundle' ? '雪櫃表' : '客戶雪櫃表'
   const subject = `【港龍貨櫃】${yard} 場 ${fmtDate(date)} ${kindLabel}`
   const html = `<p>${yard} 場 ${fmtDate(date)} ${kindLabel}，請查收附件。</p>`
 

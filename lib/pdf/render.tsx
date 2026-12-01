@@ -43,7 +43,7 @@ export async function renderInternalSheetPdf(yard: string, date: string) {
   const buffer = await renderToBuffer(
     <InternalSheetPdf yard={header} date={date} sheet={data.sheet} slots={data.slots} rows={data.rows} />,
   )
-  const displayName = `${pdfFileName([yard, date, '內部雪櫃表'])}.pdf`
+  const displayName = `${pdfFileName([yard, date, '雪櫃表'])}.pdf`
   return { buffer, displayName, yardHeader: header }
 }
 

@@ -3,6 +3,7 @@ import { Badge } from '@/components/ui/badge'
 import { DispatchList } from '@/components/documents/dispatch-list'
 import { DispatchQueueButton } from '@/components/documents/dispatch-queue-button'
 import { DispatchSendButton } from '@/components/documents/dispatch-send-button'
+import { ExcelIcon } from '@/components/documents/excel-icon'
 import { RearchiveButton } from '@/components/documents/rearchive-button'
 import { fmtDate, fmtWeekday } from '@/lib/dates'
 import type { EmailDispatch } from '@/lib/mail/dispatch'
@@ -68,18 +69,15 @@ export function DocumentDay({ yard, day }: { yard: string; day: Day }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <PdfLink
+        <DocLink
           href={`${base}/internal/${date}`}
-          label={
-            day.internalRevision
-              ? `內部雪櫃表（r${day.internalRevision}）`
-              : '內部雪櫃表'
-          }
+          excelHref={`${base}/internal/${date}/excel`}
+          label={day.internalRevision ? `雪櫃表（r${day.internalRevision}）` : '雪櫃表'}
           primary
         />
-        {day.showFuel && <PdfLink href={`${base}/fuel/${date}`} label="油表" />}
+        {day.showFuel && <DocLink href={`${base}/fuel/${date}`} label="油表" />}
         {day.transferCount > 0 && (
-          <PdfLink href={`${base}/transfers/${date}`} label={`過貨表（${day.transferCount}）`} />
+          <DocLink href={`${base}/transfers/${date}`} label={`過貨表（${day.transferCount}）`} />
         )}
       </div>
 
@@ -91,9 +89,10 @@ export function DocumentDay({ yard, day }: { yard: string; day: Day }) {
           ) : (
             <div className="flex flex-wrap gap-2">
               {[...printable, ...others].map((c) => (
-                <PdfLink
+                <DocLink
                   key={c.id}
                   href={`${base}/customer/${date}/${c.id}`}
+                  excelHref={`${base}/customer/${date}/${c.id}/excel`}
                   label={`${c.short_code || c.name}（${c.count}${c.archivedRevision ? ` · r${c.archivedRevision}` : ''}）`}
                   title={c.print_customer_sheet ? c.name : `${c.name}（預設唔印客戶表）`}
                   muted={!c.print_customer_sheet}
@@ -109,14 +108,16 @@ export function DocumentDay({ yard, day }: { yard: string; day: Day }) {
   )
 }
 
-function PdfLink({
+function DocLink({
   href,
+  excelHref,
   label,
   title,
   primary,
   muted,
 }: {
   href: string
+  excelHref?: string
   label: string
   title?: string
   primary?: boolean
@@ -141,10 +142,21 @@ function PdfLink({
       <a
         href={`${href}?download`}
         className="inline-flex items-center border-l px-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        title={`下載 PDF：${label}`}
       >
         <Download className="size-4" aria-hidden="true" />
-        <span className="sr-only">下載 {label}</span>
+        <span className="sr-only">下載 PDF {label}</span>
       </a>
+      {excelHref ? (
+        <a
+          href={excelHref}
+          className="inline-flex items-center border-l px-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          title={`下載 Excel：${label}`}
+        >
+          <ExcelIcon className="size-4" />
+          <span className="sr-only">下載 Excel {label}</span>
+        </a>
+      ) : null}
     </span>
   )
 }

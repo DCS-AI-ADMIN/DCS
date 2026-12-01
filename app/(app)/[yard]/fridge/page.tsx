@@ -21,7 +21,7 @@ import { hkDateOf, ISO_DATE_RE, slotKey } from '@/lib/dates'
 import { loadFridgeSheet, resolveDefaultDate } from '@/lib/fridge'
 import { getYardOrNotFound } from '@/lib/yard'
 
-export const metadata = { title: '內部雪櫃表｜港龍貨櫃' }
+export const metadata = { title: '雪櫃表｜港龍貨櫃' }
 
 export default async function FridgePage({
   params,
@@ -64,7 +64,7 @@ export default async function FridgePage({
         <div className="flex flex-col gap-1">
           <p className="text-sm text-muted-foreground">{yard.name}</p>
           <h1 className="flex items-center gap-3 text-2xl font-bold">
-            內部雪櫃表
+            雪櫃表
             {data.sheet?.status === 'closed' && (
               <ClosedBadge yard={yard.code} date={date} canReopen={role === 'admin'} />
             )}
