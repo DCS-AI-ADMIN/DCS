@@ -1,14 +1,26 @@
 import { Download, FileText } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { RearchiveButton } from '@/components/documents/rearchive-button'
 import { fmtDate, fmtWeekday } from '@/lib/dates'
 
 type Day = {
   business_date: string
   status: 'open' | 'closed'
   operator_name: string | null
-  customers: { id: string; name: string; short_code: string | null; print_customer_sheet: boolean; count: number }[]
+  needs_pdf_regen: boolean
+  archiveCount: number
+  canRearchive: boolean
+  customers: {
+    id: string
+    name: string
+    short_code: string | null
+    print_customer_sheet: boolean
+    count: number
+    archivedRevision: number | null
+  }[]
   showFuel: boolean
   transferCount: number
+  internalRevision: number | null
 }
 
 export function DocumentDay({ yard, day }: { yard: string; day: Day }) {
@@ -16,22 +28,40 @@ export function DocumentDay({ yard, day }: { yard: string; day: Day }) {
   const date = day.business_date
   const printable = day.customers.filter((c) => c.print_customer_sheet)
   const others = day.customers.filter((c) => !c.print_customer_sheet)
+  const showArchiveHints = day.status === 'closed'
 
   return (
     <section className="flex flex-col gap-4 rounded-lg border bg-card p-4" aria-label={fmtDate(date)}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <h2 className="font-mono text-base font-semibold">
             {fmtDate(date)}
             <span className="ml-2 font-sans text-sm font-normal text-muted-foreground">{fmtWeekday(date)}</span>
           </h2>
           {day.status === 'closed' ? <Badge variant="secondary">已埋數</Badge> : <Badge variant="outline">未埋數</Badge>}
+          {day.needs_pdf_regen && <Badge variant="destructive">要重新封存</Badge>}
+          {showArchiveHints && day.archiveCount > 0 && !day.needs_pdf_regen && (
+            <Badge variant="outline">已封存 {day.archiveCount}</Badge>
+          )}
         </div>
-        <span className="text-sm text-muted-foreground">使用者：{day.operator_name || '未揀'}</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-sm text-muted-foreground">使用者：{day.operator_name || '未揀'}</span>
+          {day.canRearchive && day.status === 'closed' && (day.needs_pdf_regen || day.archiveCount === 0) && (
+            <RearchiveButton yard={yard} date={date} />
+          )}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <PdfLink href={`${base}/internal/${date}`} label="內部雪櫃表" primary />
+        <PdfLink
+          href={`${base}/internal/${date}`}
+          label={
+            day.internalRevision
+              ? `內部雪櫃表（r${day.internalRevision}）`
+              : '內部雪櫃表'
+          }
+          primary
+        />
         {day.showFuel && <PdfLink href={`${base}/fuel/${date}`} label="油表" />}
         {day.transferCount > 0 && (
           <PdfLink href={`${base}/transfers/${date}`} label={`過貨表（${day.transferCount}）`} />
@@ -49,7 +79,7 @@ export function DocumentDay({ yard, day }: { yard: string; day: Day }) {
                 <PdfLink
                   key={c.id}
                   href={`${base}/customer/${date}/${c.id}`}
-                  label={`${c.short_code || c.name}（${c.count}）`}
+                  label={`${c.short_code || c.name}（${c.count}${c.archivedRevision ? ` · r${c.archivedRevision}` : ''}）`}
                   title={c.print_customer_sheet ? c.name : `${c.name}（預設唔印客戶表）`}
                   muted={!c.print_customer_sheet}
                 />
