@@ -12,7 +12,8 @@ This project was bootstrapped with [v0](https://v0.app). You can keep iterating 
 
 1. Copy `.env.example` to `.env.local` and fill in Supabase (+ optional AI gateway) values.
 2. Apply SQL under `supabase/migrations` to your Supabase project.
-3. Install and run:
+3. PDF routes need `fonts/NotoSansTC-*.otf` (vendored; see `fonts/SOURCE.txt`).
+4. Install and run:
 
 ```bash
 pnpm install
