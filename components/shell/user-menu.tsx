@@ -19,7 +19,7 @@ const SIGN_OUT_FORM_ID = 'sign-out-form'
 export function UserMenu({
   user,
 }: {
-  user: { displayName: string; email: string; role: keyof typeof ROLE_LABELS }
+  user: { displayName: string; username: string | null; role: keyof typeof ROLE_LABELS }
 }) {
   return (
     <DropdownMenu>
@@ -39,7 +39,9 @@ export function UserMenu({
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex flex-col gap-0.5">
             <span className="text-sm font-medium text-foreground">{user.displayName}</span>
-            <span className="truncate text-xs font-normal text-muted-foreground">{user.email}</span>
+            {user.username ? (
+              <span className="truncate text-xs font-normal text-muted-foreground">{user.username}</span>
+            ) : null}
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />

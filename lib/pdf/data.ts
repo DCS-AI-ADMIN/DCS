@@ -19,6 +19,7 @@ export type CustomerHeader = {
   tel: string | null
   fax: string | null
   print_customer_sheet: boolean
+  po_required: boolean
 }
 
 export type CustomerReading = { display?: string; source?: string; is_fallback?: boolean }
@@ -26,6 +27,16 @@ export type CustomerReading = { display?: string; source?: string; is_fallback?:
 export type CustomerSheetRow = {
   container_no: string
   readings: Record<string, CustomerReading | string>
+  custom_fields?: Record<string, unknown> | null
+  po?: string | null
+}
+
+function poFromFields(fields: Record<string, unknown> | null | undefined) {
+  if (!fields) return null
+  const raw = fields.po ?? fields.PO ?? fields.purchase_order
+  if (raw === undefined || raw === null) return null
+  const text = String(raw).trim()
+  return text || null
 }
 
 export async function loadYardHeader(yard: string) {
@@ -42,7 +53,9 @@ export async function loadCustomerSheetIndex(yard: string, date: string) {
   const supabase = await createClient()
   const { data } = await supabase
     .from('customer_fridge_logs')
-    .select('customer_id, customers!inner(id, name, short_code, doc_title, tel, fax, print_customer_sheet)')
+    .select(
+      'customer_id, customers!inner(id, name, short_code, doc_title, tel, fax, print_customer_sheet, po_required)',
+    )
     .eq('yard_code', yard)
     .eq('business_date', date)
     .returns<{ customer_id: string; customers: CustomerHeader }[]>()
@@ -61,12 +74,12 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
   const [{ data: customer }, { data: rows }, { data: slots }] = await Promise.all([
     supabase
       .from('customers')
-      .select('id, name, short_code, doc_title, tel, fax, print_customer_sheet')
+      .select('id, name, short_code, doc_title, tel, fax, print_customer_sheet, po_required')
       .eq('id', customerId)
       .maybeSingle<CustomerHeader>(),
     supabase
       .from('customer_fridge_logs')
-      .select('container_no, readings')
+      .select('container_no, readings, custom_fields')
       .eq('yard_code', yard)
       .eq('business_date', date)
       .eq('customer_id', customerId)
@@ -81,7 +94,10 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
       .returns<{ slot_time: string; label: string }[]>(),
   ])
 
-  const rowList = rows ?? []
+  const rowList = (rows ?? []).map((r) => ({
+    ...r,
+    po: poFromFields(r.custom_fields),
+  }))
   const slotList = (slots ?? []).map((s) => ({ key: slotKey(s.slot_time), label: s.label || slotKey(s.slot_time) }))
   const known = new Set(slotList.map((s) => s.key))
   const extra = new Set<string>()
