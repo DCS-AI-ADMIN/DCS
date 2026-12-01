@@ -1,7 +1,15 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { addDays, hkNowRounded, hkToday, slotKey } from '@/lib/dates'
-import { isLongRun, type CustomerOption, type FridgeRow, type Reading, type SheetInfo, type SheetSlot } from '@/lib/fridge-types'
+import {
+  isLongRun,
+  poFromFields,
+  type CustomerOption,
+  type FridgeRow,
+  type Reading,
+  type SheetInfo,
+  type SheetSlot,
+} from '@/lib/fridge-types'
 
 export async function getSheetDates(yard: string) {
   const supabase = await createClient()
@@ -77,10 +85,15 @@ export async function loadFridgeSheet(yard: string, date: string) {
     getSheetDates(yard),
     supabase
       .from('customers')
-      .select('id, name, is_active, freeze_window_start, freeze_window_end')
+      .select('id, name, is_active, freeze_window_start, freeze_window_end, po_required')
       .order('name')
       .returns<
-        (CustomerOption & { is_active: boolean; freeze_window_start: string | null; freeze_window_end: string | null })[]
+        (CustomerOption & {
+          is_active: boolean
+          freeze_window_start: string | null
+          freeze_window_end: string | null
+          po_required: boolean
+        })[]
       >(),
   ])
 
@@ -118,7 +131,15 @@ export async function loadFridgeSheet(yard: string, date: string) {
       .returns<
         (Omit<
           FridgeRow,
-          'customer_name' | 'isNewToday' | 'readings' | 'remark' | 'long_run' | 'freeze_window_start' | 'freeze_window_end'
+          | 'customer_name'
+          | 'isNewToday'
+          | 'readings'
+          | 'remark'
+          | 'long_run'
+          | 'po'
+          | 'po_required'
+          | 'freeze_window_start'
+          | 'freeze_window_end'
         > & { custom_fields: unknown })[]
       >(),
   ])
@@ -193,6 +214,8 @@ export async function loadFridgeSheet(yard: string, date: string) {
     .map(({ custom_fields, ...l }) => ({
       ...l,
       long_run: isLongRun(custom_fields),
+      po: poFromFields(custom_fields),
+      po_required: Boolean(windowOf.get(l.customer_id)?.po_required),
       set_point: l.set_point === null ? null : Number(l.set_point),
       customer_name: nameOf.get(l.customer_id) ?? '—',
       freeze_window_start: windowOf.get(l.customer_id)?.freeze_window_start?.slice(0, 5) ?? null,
