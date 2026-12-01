@@ -46,9 +46,18 @@ export default async function FuelPage({
         <div className="flex flex-wrap items-center gap-3">
           <DateBar yard={yard.code} date={date} basePath="fuel" />
           {data.sheet && (
-            <Button variant="outline" nativeButton={false} render={<Link href={`/${yard.code}/fridge?date=${date}`} />}>
-              雪櫃表
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                nativeButton={false}
+                render={<Link href={`/${yard.code}/documents/fuel/${date}`} target="_blank" />}
+              >
+                PDF
+              </Button>
+              <Button variant="outline" nativeButton={false} render={<Link href={`/${yard.code}/fridge?date=${date}`} />}>
+                雪櫃表
+              </Button>
+            </>
           )}
         </div>
       </header>
