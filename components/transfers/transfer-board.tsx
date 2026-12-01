@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { CircleAlert, TriangleAlert } from 'lucide-react'
+import { ChevronDown, CircleAlert, TriangleAlert } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -136,6 +136,25 @@ export function TransferBoard({
     [ladenCandidates, usedLadenIds],
   )
 
+  const activeTransfers = useMemo(() => transfers.filter((t) => t.status !== 'cancelled'), [transfers])
+  const cancelledTransfers = useMemo(() => transfers.filter((t) => t.status === 'cancelled'), [transfers])
+  const [cancelledOpen, setCancelledOpen] = useState(false)
+
+  function renderCard(t: CargoTransfer) {
+    return (
+      <TransferCard
+        yard={yard}
+        transfer={t}
+        canEdit={canEdit && t.status === 'draft'}
+        ladenCandidates={availableLaden}
+        allLadenCandidates={ladenCandidates}
+        localLadenByPair={localLadenByPair}
+        onLadenChange={(pairId, ladenId) => setLocalLadenByPair((prev) => ({ ...prev, [pairId]: ladenId }))}
+        sheetOpen={sheetStatus === 'open'}
+      />
+    )
+  }
+
   return (
     <div className="flex flex-col gap-6">
       {canEdit && needsOpenDay && hasFridgeLinkedDraft && (
@@ -164,24 +183,43 @@ export function TransferBoard({
       {transfers.length === 0 ? (
         <SheetEmpty>呢日未有過貨表。</SheetEmpty>
       ) : (
-        <ul className="flex flex-col gap-4">
-          {transfers.map((t) => (
-            <li key={t.transfer_id}>
-              <TransferCard
-                yard={yard}
-                transfer={t}
-                canEdit={canEdit && t.status === 'draft'}
-                ladenCandidates={availableLaden}
-                allLadenCandidates={ladenCandidates}
-                localLadenByPair={localLadenByPair}
-                onLadenChange={(pairId, ladenId) =>
-                  setLocalLadenByPair((prev) => ({ ...prev, [pairId]: ladenId }))
-                }
-                sheetOpen={sheetStatus === 'open'}
-              />
-            </li>
-          ))}
-        </ul>
+        <div className="flex flex-col gap-4">
+          {activeTransfers.length === 0 ? (
+            <SheetEmpty>呢日未有進行中／已確認過貨（只有已取消）。</SheetEmpty>
+          ) : (
+            <ul className="flex flex-col gap-4">
+              {activeTransfers.map((t) => (
+                <li key={t.transfer_id}>{renderCard(t)}</li>
+              ))}
+            </ul>
+          )}
+
+          {cancelledTransfers.length > 0 && (
+            <section className="rounded-lg border bg-muted/30">
+              <button
+                type="button"
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm"
+                aria-expanded={cancelledOpen}
+                onClick={() => setCancelledOpen((v) => !v)}
+              >
+                <span className="font-medium text-muted-foreground">
+                  已取消（{cancelledTransfers.length}）
+                </span>
+                <ChevronDown
+                  className={cn('size-4 shrink-0 text-muted-foreground transition-transform', cancelledOpen && 'rotate-180')}
+                  aria-hidden="true"
+                />
+              </button>
+              {cancelledOpen && (
+                <ul className="flex flex-col gap-3 border-t px-3 py-3 opacity-80">
+                  {cancelledTransfers.map((t) => (
+                    <li key={t.transfer_id}>{renderCard(t)}</li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+        </div>
       )}
     </div>
   )
