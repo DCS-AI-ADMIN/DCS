@@ -39,7 +39,7 @@ export function AppShell({
   defaultCollapsed = false,
   children,
 }: {
-  user: { displayName: string; email: string; role: Role }
+  user: { displayName: string; username: string | null; role: Role }
   yards: { code: string; name: string }[]
   defaultYard: string | null
   defaultCollapsed?: boolean

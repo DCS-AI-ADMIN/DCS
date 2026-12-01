@@ -43,6 +43,7 @@ export function CustomerSheetPdf({
     yard.address,
     [yard.tel && `電話 ${yard.tel}`, yard.fax && `傳真 ${yard.fax}`, yard.email].filter(Boolean).join('　'),
   ].filter(Boolean)
+  const showPo = customer.po_required
 
   return (
     <Document title={`${customer.short_code ?? customer.name} ${date}`} author="港龍貨櫃">
@@ -81,9 +82,14 @@ export function CustomerSheetPdf({
             <View style={[s.cell, { width: 22 }]}>
               <Text style={s.center}>#</Text>
             </View>
-            <View style={[s.cell, { width: 90 }]}>
+            <View style={[s.cell, { width: showPo ? 78 : 90 }]}>
               <Text style={s.center}>櫃號</Text>
             </View>
+            {showPo ? (
+              <View style={[s.cell, { width: 54 }]}>
+                <Text style={s.center}>P.O</Text>
+              </View>
+            ) : null}
             {columns.map((c) => (
               <View key={c.key} style={[s.cell, { flex: 1 }]}>
                 <Text style={s.center}>{c.label}</Text>
@@ -99,9 +105,14 @@ export function CustomerSheetPdf({
               <View style={[s.cell, { width: 22 }]}>
                 <Text style={s.center}>{i + 1}</Text>
               </View>
-              <View style={[s.cell, { width: 90 }]}>
+              <View style={[s.cell, { width: showPo ? 78 : 90 }]}>
                 <Text style={{ fontWeight: 700 }}>{row.container_no}</Text>
               </View>
+              {showPo ? (
+                <View style={[s.cell, { width: 54 }]}>
+                  <Text style={s.center}>{row.po ?? ''}</Text>
+                </View>
+              ) : null}
               {columns.map((c) => (
                 <View key={c.key} style={[s.cell, { flex: 1 }]}>
                   <Text style={s.center}>{customerReadingText(row.readings?.[c.key])}</Text>
