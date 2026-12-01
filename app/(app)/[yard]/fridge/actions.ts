@@ -23,6 +23,8 @@ function str(fd: FormData, key: string) {
 
 function refresh(yard: string) {
   revalidatePath(`/${yard}/fridge`)
+  revalidatePath(`/${yard}/fuel`)
+  revalidatePath(`/${yard}/transfers`)
 }
 
 export async function openDay(yard: string, date: string): Promise<ActionResult> {
