@@ -54,10 +54,15 @@ export function ReadingCell({
   const [focused, setFocused] = useState(false)
   const saved = useRef({ text, status, isEstimated })
   const recordedAtRef = useRef<string | null>(initial?.recordedAt ?? null)
-  /** Stable for retries of the same edit; rotate after success. */
-  const mutationIdRef = useRef(crypto.randomUUID())
+  /** Stable for retries of the same edit; rotate after success. Lazily created (avoid SSR UUID churn). */
+  const mutationIdRef = useRef<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const latest = useRef(text)
+
+  function mutationId() {
+    if (!mutationIdRef.current) mutationIdRef.current = crypto.randomUUID()
+    return mutationIdRef.current
+  }
 
   function updateText(next: string) {
     latest.current = next
@@ -112,7 +117,7 @@ export function ReadingCell({
       slot,
       value,
       status: nextStatus,
-      mutationId: mutationIdRef.current,
+      mutationId: mutationId(),
       expectedRecordedAt: recordedAtRef.current,
       force,
     })
