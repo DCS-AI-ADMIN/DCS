@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase/server'
 export type FuelSettingsState = { error?: string; ok?: string; savedAt?: number }
 
 const UUID_RE = /^[0-9a-f-]{36}$/i
-const KINDS = new Set(['supplier', 'equipment_company'])
+const KINDS = new Set(['supplier', 'equipment_company', 'equipment'])
 
 function text(formData: FormData, key: string, max = 80) {
   const v = String(formData.get(key) ?? '').trim()
@@ -65,6 +65,32 @@ export async function saveFuelParty(_prev: FuelSettingsState, formData: FormData
 
   refresh()
   return { ok: id ? '已儲存' : `已新增 ${name}`, savedAt: Date.now() }
+}
+
+export async function deleteFuelParty(id: string): Promise<FuelSettingsState> {
+  await requireRole('admin')
+  if (!UUID_RE.test(id)) return { error: '搵唔到呢個主檔。' }
+
+  const supabase = await createClient()
+  const { data, error: findError } = await supabase
+    .from('fuel_parties')
+    .select('id, name')
+    .eq('id', id)
+    .maybeSingle<{ id: string; name: string }>()
+  if (findError) {
+    console.error('[fuel-parties] lookup failed', findError.message)
+    return { error: '刪除失敗，請再試。' }
+  }
+  if (!data) return { error: '搵唔到呢個主檔。' }
+
+  const { error } = await supabase.from('fuel_parties').delete().eq('id', id)
+  if (error) {
+    console.error('[fuel-parties] delete failed', error.code, error.message)
+    return { error: '刪除失敗，請再試。' }
+  }
+
+  refresh()
+  return { ok: `已刪除 ${data.name}`, savedAt: Date.now() }
 }
 
 export async function saveVarianceTargets(

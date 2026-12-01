@@ -366,6 +366,11 @@ function AddFuelForm({
     return uniquePreserve([...recentSuppliers, ...fromParties])
   }, [parties, recentSuppliers])
 
+  const equipmentOptions = useMemo(() => {
+    const fromParties = parties.filter((p) => p.kind === 'equipment').map((p) => p.name)
+    return uniquePreserve([...fromParties, ...recentEquipment])
+  }, [parties, recentEquipment])
+
   const amountNum = num(amount)
   const derivedHint =
     entryType === 'consumption' && amountNum != null
@@ -471,7 +476,7 @@ function AddFuelForm({
               htmlFor="fuel-equip"
               listId="fuel-equipment"
               value={equipmentLabel}
-              options={recentEquipment}
+              options={equipmentOptions}
               onChange={setEquipmentLabel}
               onKeyDown={onFieldEnter}
               placeholder="例如 K10"
