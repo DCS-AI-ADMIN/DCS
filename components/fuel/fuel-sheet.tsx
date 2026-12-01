@@ -84,7 +84,15 @@ export function FuelSheet({
         </div>
       )}
 
-      {canEdit && <AddFuelForm yard={yard} date={date} defaultCompany={defaultCompany} defaultSupplier={defaultSupplier} />}
+      {canEdit && (
+        <AddFuelForm
+          yard={yard}
+          date={date}
+          defaultCompany={defaultCompany}
+          defaultSupplier={defaultSupplier}
+          varianceDefault={varianceDefault}
+        />
+      )}
 
       {logs.length === 0 ? (
         <p className="rounded-lg border border-dashed bg-card p-8 text-sm text-muted-foreground">未有油表紀錄。</p>
@@ -172,11 +180,13 @@ function AddFuelForm({
   date,
   defaultCompany,
   defaultSupplier,
+  varianceDefault = null,
 }: {
   yard: string
   date: string
   defaultCompany: string
   defaultSupplier: string
+  varianceDefault?: number | null
 }) {
   const [pending, start] = useTransition()
   const [entryType, setEntryType] = useState<FuelEntryType>('consumption')
