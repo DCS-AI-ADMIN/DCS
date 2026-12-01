@@ -1,11 +1,10 @@
 import 'server-only'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { clearNeedsPdfRegen, type PdfDocType } from '@/lib/pdf/archive'
 import { loadCustomerSheetIndex } from '@/lib/pdf/data'
 import { renderCustomerSheetPdf, renderInternalSheetPdf } from '@/lib/pdf/render'
 
 const BUCKET = 'pdfs'
-
-type PdfDocType = 'internal_fridge' | 'customer_fridge' | 'cargo_transfer' | 'fuel'
 
 function objectPath(yard: string, date: string, displayName: string) {
   return `${yard}/${date}/${displayName}`
@@ -148,6 +147,16 @@ export async function persistClosingPdfs(yard: string, date: string, generatedBy
     const message = err instanceof Error ? err.message : String(err)
     console.error('[pdf.persist] customer index failed', yard, date, message)
     results.errors.push(`index: ${message}`)
+  }
+
+  if (results.errors.length === 0 && (results.internal || results.customers > 0)) {
+    try {
+      await clearNeedsPdfRegen(yard, date)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      console.error('[pdf.persist] clear needs_pdf_regen failed', yard, date, message)
+      results.errors.push(`clear flag: ${message}`)
+    }
   }
 
   return results

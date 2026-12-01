@@ -1,0 +1,40 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { canWrite, requireUser } from '@/lib/auth'
+import { ISO_DATE_RE } from '@/lib/dates'
+import type { ActionResult } from '@/lib/fridge-types'
+import { persistClosingPdfs } from '@/lib/pdf/persist'
+import { createClient } from '@/lib/supabase/server'
+
+export async function rearchiveDayPdfs(yard: string, date: string): Promise<ActionResult> {
+  const session = await requireUser()
+  if (!canWrite(session.role)) return { error: '冇權限重新封存。' }
+  if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
+
+  const supabase = await createClient()
+  const { data: sheet, error } = await supabase
+    .from('daily_sheets')
+    .select('status')
+    .eq('yard_code', yard)
+    .eq('business_date', date)
+    .maybeSingle<{ status: 'open' | 'closed' }>()
+
+  if (error) {
+    console.error('[documents] sheet lookup failed', error.message)
+    return { error: '讀取雪櫃表失敗。' }
+  }
+  if (!sheet) return { error: '搵唔到當日雪櫃表。' }
+  if (sheet.status !== 'closed') return { error: '未埋數嘅日子唔使封存；埋數時會自動產出。' }
+
+  const result = await persistClosingPdfs(yard, date, session.user.id)
+  if (result.errors.length && !result.internal && result.customers === 0) {
+    return { error: `封存失敗：${result.errors[0]}` }
+  }
+
+  revalidatePath(`/${yard}/documents`)
+  if (result.errors.length) {
+    return { ok: `已部分封存（內部 ${result.internal ? 'OK' : '失敗'}，客戶 ${result.customers}），請睇 log。` }
+  }
+  return { ok: `已重新封存（內部 ${result.internal ? '1' : '0'}，客戶 ${result.customers}）。` }
+}

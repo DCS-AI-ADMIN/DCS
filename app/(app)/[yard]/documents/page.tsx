@@ -1,7 +1,8 @@
-import { requireUser } from '@/lib/auth'
+import { canWrite, requireUser } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { getYardOrNotFound } from '@/lib/yard'
 import { yardHasModule } from '@/lib/yard-modules'
+import { listPdfArchives } from '@/lib/pdf/archive'
 import { loadCustomerSheetIndex } from '@/lib/pdf/data'
 import { DocumentDay } from '@/components/documents/document-day'
 
@@ -10,23 +11,31 @@ export const metadata = { title: 'PDF 文件庫｜港龍貨櫃' }
 const DAYS_SHOWN = 14
 
 export default async function DocumentsPage({ params }: { params: Promise<{ yard: string }> }) {
-  await requireUser()
+  const { role } = await requireUser()
   const yard = await getYardOrNotFound(params)
   const supabase = await createClient()
   const showFuel = yardHasModule(yard, 'fuel')
   const showTransfer = yardHasModule(yard, 'transfer')
+  const writer = canWrite(role)
 
   const { data: sheets } = await supabase
     .from('daily_sheets')
-    .select('business_date, status, operator_name')
+    .select('business_date, status, operator_name, needs_pdf_regen')
     .eq('yard_code', yard.code)
     .order('business_date', { ascending: false })
     .limit(DAYS_SHOWN)
-    .returns<{ business_date: string; status: 'open' | 'closed'; operator_name: string | null }[]>()
+    .returns<
+      {
+        business_date: string
+        status: 'open' | 'closed'
+        operator_name: string | null
+        needs_pdf_regen: boolean
+      }[]
+    >()
 
   const days = await Promise.all(
     (sheets ?? []).map(async (sheet) => {
-      const [customers, transferRes] = await Promise.all([
+      const [customers, transferRes, archives] = await Promise.all([
         sheet.status === 'closed' ? loadCustomerSheetIndex(yard.code, sheet.business_date) : Promise.resolve([]),
         showTransfer
           ? supabase
@@ -36,13 +45,25 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
               .eq('transfer_date', sheet.business_date)
               .neq('status', 'cancelled')
           : Promise.resolve({ count: 0 }),
+        sheet.status === 'closed' ? listPdfArchives(yard.code, sheet.business_date) : Promise.resolve([]),
       ])
+
+      const internal = archives.find((a) => a.doc_type === 'internal_fridge' && !a.customer_id)
+      const byCustomer = new Map(
+        archives.filter((a) => a.doc_type === 'customer_fridge' && a.customer_id).map((a) => [a.customer_id!, a]),
+      )
 
       return {
         ...sheet,
-        customers,
+        customers: customers.map((c) => ({
+          ...c,
+          archivedRevision: byCustomer.get(c.id)?.revision ?? null,
+        })),
         showFuel,
         transferCount: transferRes.count ?? 0,
+        archiveCount: archives.length,
+        internalRevision: internal?.revision ?? null,
+        canRearchive: writer,
       }
     }),
   )
@@ -55,7 +76,7 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
         </span>
         <h1 className="text-2xl font-bold text-balance">PDF 文件庫</h1>
         <p className="text-sm leading-relaxed text-muted-foreground text-pretty">
-          內部雪櫃表、油表同過貨表可即時產出；客戶雪櫃表要埋數後先會生成，檔名用客戶英文簡寫。
+          埋數後會封存內部／客戶雪櫃表；有封存就讀 Storage，未封存先即時產出。追溯改數會標示要重新封存。
         </p>
       </header>
 
