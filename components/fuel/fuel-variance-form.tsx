@@ -37,7 +37,7 @@ export function FuelVarianceForm({
               inputMode="decimal"
               defaultValue={y.variance ?? ''}
               className="h-10 font-mono"
-              placeholder="0"
+              placeholder="150"
             />
           </div>
         ))}

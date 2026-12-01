@@ -61,12 +61,15 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
     showTransfer && allDates.length
       ? supabase
           .from('cargo_transfers')
-          .select('transfer_date')
+          .select('transfer_date, customer_id, customer_name, status')
           .eq('yard_code', yard.code)
           .in('transfer_date', allDates)
-          .neq('status', 'cancelled')
-          .returns<{ transfer_date: string }[]>()
-      : Promise.resolve({ data: [] as { transfer_date: string }[], error: null }),
+          .eq('status', 'confirmed')
+          .returns<{ transfer_date: string; customer_id: string | null; customer_name: string; status: string }[]>()
+      : Promise.resolve({
+          data: [] as { transfer_date: string; customer_id: string | null; customer_name: string; status: string }[],
+          error: null,
+        }),
   ])
 
   if (archivesRes.error) console.error('[documents] archives batch failed', archivesRes.error.message)
@@ -89,9 +92,17 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
     dispatchesByDate.set(business_date, list)
   }
 
-  const transferCountByDate = new Map<string, number>()
+  const transferCustomersByDate = new Map<
+    string,
+    { customerId: string | null; customerName: string; archivedRevision: number | null }[]
+  >()
   for (const row of transfersRes.data ?? []) {
-    transferCountByDate.set(row.transfer_date, (transferCountByDate.get(row.transfer_date) ?? 0) + 1)
+    const list = transferCustomersByDate.get(row.transfer_date) ?? []
+    const key = row.customer_id ?? `name:${row.customer_name}`
+    if (!list.some((c) => (c.customerId ?? `name:${c.customerName}`) === key)) {
+      list.push({ customerId: row.customer_id, customerName: row.customer_name, archivedRevision: null })
+    }
+    transferCustomersByDate.set(row.transfer_date, list)
   }
 
   const days = sheetList.map((sheet) => {
@@ -102,6 +113,15 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
     const byCustomer = new Map(
       archives.filter((a) => a.doc_type === 'customer_fridge' && a.customer_id).map((a) => [a.customer_id!, a]),
     )
+    const transferArchived = new Map(
+      archives
+        .filter((a) => a.doc_type === 'cargo_transfer' && a.customer_id)
+        .map((a) => [a.customer_id!, a]),
+    )
+    const transferCustomers = (transferCustomersByDate.get(sheet.business_date) ?? []).map((t) => ({
+      ...t,
+      archivedRevision: t.customerId ? (transferArchived.get(t.customerId)?.revision ?? null) : null,
+    }))
 
     return {
       ...sheet,
@@ -110,7 +130,8 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
         archivedRevision: byCustomer.get(c.id)?.revision ?? null,
       })),
       showFuel,
-      transferCount: transferCountByDate.get(sheet.business_date) ?? 0,
+      transferCount: transferCustomers.length,
+      transferCustomers,
       archiveCount: archives.length,
       internalRevision: internal?.revision ?? null,
       canRearchive: writer,

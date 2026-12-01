@@ -8,6 +8,7 @@ import { DispatchQueueButton } from '@/components/documents/dispatch-queue-butto
 import { DispatchSendButton } from '@/components/documents/dispatch-send-button'
 import { ExcelIcon } from '@/components/documents/excel-icon'
 import { RearchiveButton } from '@/components/documents/rearchive-button'
+import { TransferExportButton } from '@/components/transfers/transfer-export-button'
 import { fmtDate, fmtWeekday } from '@/lib/dates'
 import type { EmailDispatch } from '@/lib/mail/dispatch'
 import { cn } from '@/lib/utils'
@@ -32,6 +33,11 @@ type Day = {
   }[]
   showFuel: boolean
   transferCount: number
+  transferCustomers: {
+    customerId: string | null
+    customerName: string
+    archivedRevision: number | null
+  }[]
   internalRevision: number | null
 }
 
@@ -116,9 +122,40 @@ export function DocumentDay({
             />
             {day.showFuel && <DocLink href={`${base}/fuel/${date}`} label="油表" title={liveHint} />}
             {day.transferCount > 0 && (
-              <DocLink href={`${base}/transfers/${date}`} label={`過貨表（${day.transferCount}）`} title={liveHint} />
+              <DocLink href={`${base}/transfers/${date}`} label={`過貨總覽（內部）`} title={liveHint} />
+            )}
+            {day.transferCustomers.length > 0 && (
+              <TransferExportButton
+                yard={yard}
+                date={date}
+                customers={day.transferCustomers.map((c) => ({
+                  customerId: c.customerId,
+                  customerName: c.customerName,
+                }))}
+              />
             )}
           </div>
+
+          {day.transferCustomers.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <h3 className="text-xs font-medium text-muted-foreground">客戶過貨資料</h3>
+              <div className="flex flex-wrap gap-2">
+                {day.transferCustomers.map((c) => {
+                  const slug = c.customerId ?? encodeURIComponent(c.customerName)
+                  return (
+                    <DocLink
+                      key={`${c.customerId ?? c.customerName}`}
+                      href={`${base}/transfers/${date}/${slug}`}
+                      label={`${c.customerName}${
+                        liveDocs ? ' · 即時' : c.archivedRevision ? ` · r${c.archivedRevision}` : ''
+                      }`}
+                      title={liveHint ?? c.customerName}
+                    />
+                  )
+                })}
+              </div>
+            </div>
+          )}
 
           {day.status === 'closed' && (
             <div className="flex flex-col gap-2">

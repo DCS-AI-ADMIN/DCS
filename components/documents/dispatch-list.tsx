@@ -4,6 +4,7 @@ import type { EmailDispatch } from '@/lib/mail/dispatch'
 const KIND_LABEL: Record<EmailDispatch['kind'], string> = {
   internal_bundle: '雪櫃表',
   customer_sheet: '客戶雪櫃表',
+  customer_transfer: '過貨資料',
 }
 
 const STATUS_LABEL: Record<EmailDispatch['status'], string> = {

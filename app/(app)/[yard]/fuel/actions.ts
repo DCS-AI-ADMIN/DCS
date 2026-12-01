@@ -41,17 +41,16 @@ export async function addFuelLog(input: {
   equipmentLabel: string | null
   hourMeter: number | null
   eventTime: string | null
+  vehiclePlate: string | null
   supplierName: string | null
   equipmentCompany: string | null
   note: string | null
-  meterDelta: number | null
-  tankDelta: number | null
   varianceTarget: number | null
 }): Promise<ActionResult> {
   await requireUser()
   if (!ISO_DATE_RE.test(input.date)) return { error: '日期格式唔啱。' }
-  if (!['refill', 'consumption', 'adjustment', 'variance'].includes(input.entryType)) {
-    return { error: '類型唔啱。' }
+  if (!['refill', 'consumption'].includes(input.entryType)) {
+    return { error: '只可以新增用油或入油。' }
   }
   if (input.eventTime && !TIME_RE.test(input.eventTime)) return { error: '時間格式唔啱。' }
 
@@ -68,9 +67,10 @@ export async function addFuelLog(input: {
     p_supplier_name: input.supplierName,
     p_equipment_company: input.equipmentCompany,
     p_note: input.note,
-    p_meter_delta: input.meterDelta,
-    p_tank_delta: input.tankDelta,
+    p_meter_delta: null,
+    p_tank_delta: null,
     p_variance_target: input.varianceTarget,
+    p_vehicle_plate: input.vehiclePlate,
   })
   if (error) return dbError(error)
   refresh(input.yard)

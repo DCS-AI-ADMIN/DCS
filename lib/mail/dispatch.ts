@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { listPdfArchives } from '@/lib/pdf/archive'
 import { EMAIL_RE } from '@/lib/username'
 
-export type DispatchKind = 'internal_bundle' | 'customer_sheet'
+export type DispatchKind = 'internal_bundle' | 'customer_sheet' | 'customer_transfer'
 export type DispatchStatus = 'pending' | 'sent' | 'failed'
 
 export type EmailDispatch = {
@@ -71,17 +71,37 @@ export async function buildEmailDispatchQueue(yard: string, date: string) {
 
   const internal = archives.find((a) => a.doc_type === 'internal_fridge' && !a.customer_id)
   const customerArchives = archives.filter((a) => a.doc_type === 'customer_fridge' && a.customer_id)
-  const customerIds = [...new Set(customerArchives.map((a) => a.customer_id!))]
+  const transferArchives = archives.filter((a) => a.doc_type === 'cargo_transfer' && a.customer_id)
+  const customerIds = [
+    ...new Set([
+      ...customerArchives.map((a) => a.customer_id!),
+      ...transferArchives.map((a) => a.customer_id!),
+    ]),
+  ]
 
   const [{ data: yardRow }, { data: customers }] = await Promise.all([
     supabase.from('yards').select('email').eq('code', yard).maybeSingle<{ email: string }>(),
     customerIds.length
       ? supabase
           .from('customers')
-          .select('id, emails, print_customer_sheet')
+          .select('id, emails, print_customer_sheet, print_transfer_sheet')
           .in('id', customerIds)
-          .returns<{ id: string; emails: string[]; print_customer_sheet: boolean }[]>()
-      : Promise.resolve({ data: [] as { id: string; emails: string[]; print_customer_sheet: boolean }[] }),
+          .returns<
+            {
+              id: string
+              emails: string[]
+              print_customer_sheet: boolean
+              print_transfer_sheet: boolean
+            }[]
+          >()
+      : Promise.resolve({
+          data: [] as {
+            id: string
+            emails: string[]
+            print_customer_sheet: boolean
+            print_transfer_sheet: boolean
+          }[],
+        }),
   ])
 
   type Planned = { kind: DispatchKind; recipient: string; pdf_ids: string[] }
@@ -100,9 +120,32 @@ export async function buildEmailDispatchQueue(yard: string, date: string) {
     }
   }
 
+  for (const archive of transferArchives) {
+    const customer = customerById.get(archive.customer_id!)
+    // Opt-in: only queue when 過貨可電郵 PDF is on (optional email)
+    if (!customer?.print_transfer_sheet) continue
+    for (const email of validEmails(customer.emails)) {
+      planned.push({ kind: 'customer_transfer', recipient: email, pdf_ids: [archive.id] })
+    }
+  }
+
   if (planned.length === 0) {
     return { created: 0, refreshed: 0, skippedSent: 0, planned: 0 }
   }
+
+  // Merge same kind+recipient (e.g. shared email across customers) into one dispatch with multiple PDFs
+  const merged = new Map<string, Planned>()
+  for (const row of planned) {
+    const key = `${row.kind}::${row.recipient}`
+    const prev = merged.get(key)
+    if (prev) {
+      const ids = new Set([...prev.pdf_ids, ...row.pdf_ids])
+      merged.set(key, { ...prev, pdf_ids: [...ids] })
+    } else {
+      merged.set(key, row)
+    }
+  }
+  const mergedPlanned = [...merged.values()]
 
   const existing = await listEmailDispatches(yard, date)
   const byKey = new Map(existing.map((row) => [`${row.kind}::${row.recipient}`, row]))
@@ -112,7 +155,7 @@ export async function buildEmailDispatchQueue(yard: string, date: string) {
   let refreshed = 0
   let skippedSent = 0
 
-  for (const row of planned) {
+  for (const row of mergedPlanned) {
     const key = `${row.kind}::${row.recipient}`
     const prev = byKey.get(key)
     if (prev?.status === 'sent') {
@@ -148,5 +191,5 @@ export async function buildEmailDispatchQueue(yard: string, date: string) {
     created += 1
   }
 
-  return { created, refreshed, skippedSent, planned: planned.length }
+  return { created, refreshed, skippedSent, planned: mergedPlanned.length }
 }

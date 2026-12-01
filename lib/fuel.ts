@@ -32,11 +32,11 @@ export async function loadFuelPage(yard: string, date: string) {
       supabase
         .from('fuel_logs')
         .select(
-          'fuel_log_id, fuel_log_no, entry_type, meter_delta, tank_delta, company_name, equipment_label, hour_meter, event_time, supplier_name, equipment_company, variance_target, variance_base, note',
+          'fuel_log_id, fuel_log_no, day_seq, entry_type, meter_delta, tank_delta, company_name, equipment_label, hour_meter, event_time, vehicle_plate, supplier_name, equipment_company, variance_target, variance_base, note',
         )
         .eq('yard_code', yard)
         .eq('business_date', date)
-        .order('fuel_log_no')
+        .order('day_seq')
         .returns<FuelLog[]>(),
       supabase
         .from('fuel_daily_balances')
@@ -50,7 +50,7 @@ export async function loadFuelPage(yard: string, date: string) {
         .eq('is_active', true)
         .order('name')
         .returns<FuelParty[]>(),
-      resolveConfigNumber('fuel.variance_target', yard, null),
+      resolveConfigNumber('fuel.variance_target', yard, 150),
       supabase
         .from('fuel_logs')
         .select('entry_type, company_name, supplier_name, equipment_company, equipment_label, fuel_log_no')

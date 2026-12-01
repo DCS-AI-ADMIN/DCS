@@ -12,6 +12,7 @@ import { rowHasMissing } from '@/lib/fridge-eligibility'
 import type { FridgeRow, SheetSlot } from '@/lib/fridge-types'
 
 type FilterKey = 'all' | 'missing' | 'bk' | 'new' | 'long_run' | 'po'
+type SortKey = 'entry' | 'company'
 
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'all', label: '全部' },
@@ -20,6 +21,11 @@ const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'new', label: '今日入場' },
   { key: 'long_run', label: '長打' },
   { key: 'po', label: '未填 PO' },
+]
+
+const SORTS: { key: SortKey; label: string }[] = [
+  { key: 'entry', label: '入場時間' },
+  { key: 'company', label: '公司名' },
 ]
 
 export function FridgeSheetWithFilters({
@@ -41,6 +47,7 @@ export function FridgeSheetWithFilters({
   // Start empty so SSR/hydration match; apply ?q= after mount.
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<FilterKey>('all')
+  const [sort, setSort] = useState<SortKey>('entry')
 
   useHashScroll({ block: 'center' })
 
@@ -48,6 +55,8 @@ export function FridgeSheetWithFilters({
     setQuery(searchParams.get('q') ?? '')
     const raw = searchParams.get('filter')
     if (raw && FILTERS.some((f) => f.key === raw)) setFilter(raw as FilterKey)
+    const sortRaw = searchParams.get('sort')
+    if (sortRaw && SORTS.some((s) => s.key === sortRaw)) setSort(sortRaw as SortKey)
   }, [searchParams])
 
   useEffect(() => {
@@ -58,17 +67,19 @@ export function FridgeSheetWithFilters({
       else params.delete('q')
       if (filter !== 'all') params.set('filter', filter)
       else params.delete('filter')
+      if (sort !== 'entry') params.set('sort', sort)
+      else params.delete('sort')
       const next = params.toString()
       const current = searchParams.toString()
       if (next === current) return
       router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false })
     }, 250)
     return () => window.clearTimeout(handle)
-  }, [query, filter, pathname, router, searchParams])
+  }, [query, filter, sort, pathname, router, searchParams])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return rows.filter((row) => {
+    const list = rows.filter((row) => {
       if (filter === 'new' && !row.isNewToday) return false
       if (filter === 'bk' && !row.bk_remind_at) return false
       if (filter === 'missing' && !rowHasMissing(row, slots, date)) return false
@@ -81,7 +92,21 @@ export function FridgeSheetWithFilters({
         (row.po ?? '').toLowerCase().includes(q)
       )
     })
-  }, [rows, slots, query, filter, date])
+    return [...list].sort((a, b) => {
+      if (sort === 'company') {
+        const byName = a.customer_name.localeCompare(b.customer_name, 'zh-HK')
+        if (byName) return byName
+        return a.entry_at.localeCompare(b.entry_at)
+      }
+      // entry: keep 今日入場 block after older rows when filtering all; otherwise pure entry time
+      if (filter === 'all' && !q) {
+        if (a.isNewToday !== b.isNewToday) return a.isNewToday ? 1 : -1
+      }
+      const byEntry = a.entry_at.localeCompare(b.entry_at)
+      if (byEntry) return byEntry
+      return a.container_no.localeCompare(b.container_no)
+    })
+  }, [rows, slots, query, filter, sort, date])
 
   return (
     <div className="flex flex-col gap-3">
@@ -96,7 +121,7 @@ export function FridgeSheetWithFilters({
             aria-label="搜尋雪櫃表"
           />
         </div>
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="篩選">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="篩選">
           {FILTERS.map((f) => (
             <button
               key={f.key}
@@ -109,6 +134,22 @@ export function FridgeSheetWithFilters({
               aria-pressed={filter === f.key}
             >
               {f.label}
+            </button>
+          ))}
+          <span className="mx-1 hidden h-5 w-px bg-border sm:inline-block" aria-hidden="true" />
+          <span className="text-xs text-muted-foreground">排序</span>
+          {SORTS.map((s) => (
+            <button
+              key={s.key}
+              type="button"
+              onClick={() => setSort(s.key)}
+              className={cn(
+                'rounded-md border px-3 py-1.5 text-sm',
+                sort === s.key ? 'bg-secondary text-secondary-foreground' : 'bg-background hover:bg-muted',
+              )}
+              aria-pressed={sort === s.key}
+            >
+              {s.label}
             </button>
           ))}
           <Link

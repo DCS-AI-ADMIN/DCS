@@ -14,6 +14,15 @@ import {
 
 export { paramToSlot, slotToParam }
 
+/** PDF / Excel：以入場日期時間排序。 */
+export function sortFridgeRowsByEntry(rows: FridgeRow[]) {
+  return [...rows].sort((a, b) => {
+    const byEntry = a.entry_at.localeCompare(b.entry_at)
+    if (byEntry) return byEntry
+    return a.container_no.localeCompare(b.container_no)
+  })
+}
+
 export async function getSheetDates(yard: string) {
   const supabase = await createClient()
   const { data } = await supabase

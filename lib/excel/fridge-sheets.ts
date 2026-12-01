@@ -1,6 +1,6 @@
 import 'server-only'
 import { fmtDate, fmtTime, hkDateOf, slotKey } from '@/lib/dates'
-import { loadFridgeSheet } from '@/lib/fridge'
+import { loadFridgeSheet, sortFridgeRowsByEntry } from '@/lib/fridge'
 import { STATUS_LABELS, type Reading } from '@/lib/fridge-types'
 import { customerReadingText, loadCustomerSheet, pdfFileName } from '@/lib/pdf/data'
 import { spreadsheetXml } from '@/lib/excel/response'
@@ -29,19 +29,20 @@ export async function buildInternalFridgeExcel(yard: string, date: string) {
     '#',
     '櫃號',
     '客戶',
-    '設定',
     '入場',
+    'SET POINT',
     ...data.slots.map((slot) => slot.label || slotKey(slot.slot_time)),
     '離場',
     '備註',
   ]
 
-  const rows = data.rows.map((row, i) => [
+  const sorted = sortFridgeRowsByEntry(data.rows)
+  const rows = sorted.map((row, i) => [
     i + 1,
     row.container_no,
     row.customer_name,
-    row.set_point === null ? '' : row.set_point,
     moment(row.entry_date, row.entry_at, row.entry_label, date),
+    row.set_point === null ? '' : row.set_point,
     ...data.slots.map((slot) => readingCell(row.readings[slotKey(slot.slot_time)], slot.forced_label)),
     moment(row.exit_date ?? date, row.exit_at, row.exit_label, date),
     [row.long_run ? '長打' : '', row.remark].filter(Boolean).join(' '),

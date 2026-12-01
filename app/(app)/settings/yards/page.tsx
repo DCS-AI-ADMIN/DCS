@@ -1,3 +1,4 @@
+import { TransferExportRootForm } from '@/components/transfers/transfer-export-root-form'
 import { YardSettingsForm, type YardProfile } from '@/components/yards/yard-settings-form'
 import { requireRole } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
@@ -40,6 +41,15 @@ export default async function YardsSettingsPage() {
           </section>
         ))
       )}
+
+      <section aria-labelledby="transfer-export-root" className="flex flex-col gap-3">
+        <h2 id="transfer-export-root" className="text-base font-bold">
+          過貨總檔匯出
+        </h2>
+        <div className="rounded-lg border bg-card p-4">
+          <TransferExportRootForm />
+        </div>
+      </section>
     </div>
   )
 }

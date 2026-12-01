@@ -138,15 +138,15 @@ export function SheetRow({
             </div>
           )}
         </div>
-        <div role="cell" className="hidden text-right md:block">
-          <SetPointCell logId={row.id} containerNo={row.container_no} initial={row.set_point} disabled={!rowEditable} />
-        </div>
         <span role="cell" className="hidden pl-2 font-mono text-xs leading-tight tabular-nums md:block">
           {shownEntryDate !== date && (
             <span className="block text-muted-foreground">{fmtDate(shownEntryDate).slice(0, 5)}</span>
           )}
           {row.entry_label ? <span className="font-sans font-semibold">{row.entry_label}</span> : fmtTime(row.entry_at)}
         </span>
+        <div role="cell" className="hidden text-right md:block">
+          <SetPointCell logId={row.id} containerNo={row.container_no} initial={row.set_point} disabled={!rowEditable} />
+        </div>
       </div>
 
       <div className="grid grid-cols-3 gap-2 md:contents">

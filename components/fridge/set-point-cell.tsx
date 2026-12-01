@@ -32,6 +32,11 @@ export function SetPointCell({
   const saved = useRef(initial)
   const inputRef = useRef<HTMLInputElement>(null)
 
+  useEffect(() => {
+    setText(fmt(initial))
+    saved.current = initial
+  }, [initial])
+
   // Native `change` fires on blur after an edit and when tests dispatch it directly.
   const onNativeChange = useEffectEvent((raw: string) => commit(sanitizeTemp(raw)))
   useEffect(() => {

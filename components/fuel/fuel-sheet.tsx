@@ -20,7 +20,9 @@ import { SheetEmpty } from '@/components/sheet/sheet-empty'
 import { focusNextField } from '@/lib/form-focus'
 import {
   FUEL_ENTRY_LABELS,
+  FUEL_FORM_ENTRY_TYPES,
   formatFuelDelta,
+  formatFuelPlateOrHour,
   formatFuelQty,
   type FuelBalance,
   type FuelEntryType,
@@ -44,7 +46,7 @@ export function FuelSheet({
   logs,
   balance,
   parties,
-  varianceDefault = null,
+  varianceDefault = 150,
   recentEquipment = [],
   recentCompanies = [],
   recentSuppliers = [],
@@ -88,11 +90,17 @@ export function FuelSheet({
     const openingTank = balance?.opening_tank ?? 0
     const meterDelta = logs.reduce((s, l) => s + Number(l.meter_delta), 0)
     const tankDelta = logs.reduce((s, l) => s + Number(l.tank_delta), 0)
+    const inTotal = logs.filter((l) => l.entry_type === 'refill').reduce((s, l) => s + Number(l.tank_delta), 0)
+    const outTotal = logs.filter((l) => l.entry_type === 'consumption').reduce((s, l) => s + Number(l.meter_delta), 0)
+    const varianceTotal = logs.filter((l) => l.entry_type === 'variance').reduce((s, l) => s + Number(l.tank_delta), 0)
     return {
       openingMeter,
       openingTank,
       closingMeter: balance?.closing_meter ?? openingMeter + meterDelta,
       closingTank: balance?.closing_tank ?? openingTank + tankDelta,
+      inTotal,
+      outTotal,
+      varianceTotal,
     }
   }, [balance, logs])
 
@@ -103,6 +111,9 @@ export function FuelSheet({
         <StatCompact label="開市油缸" value={totals.openingTank} />
         <StatCompact label="結餘油錶" value={totals.closingMeter} />
         <StatCompact label="結餘油缸" value={totals.closingTank} />
+        {varianceDefault != null && (
+          <span className="text-xs text-muted-foreground">入油後油缸 &lt; {formatFuelQty(varianceDefault)} 會自動補順差</span>
+        )}
       </div>
 
       {canEdit && !balance && (
@@ -159,14 +170,12 @@ export function FuelSheet({
             {logs.map((log) => (
               <li key={log.fuel_log_id} className="flex flex-col gap-2 rounded-lg border bg-card p-3 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono font-semibold">#{log.fuel_log_no}</span>
+                  <span className="font-mono font-semibold">#{log.day_seq}</span>
                   <Badge variant="outline">{FUEL_ENTRY_LABELS[log.entry_type]}</Badge>
                 </div>
                 <p>{displayCompany(log)}</p>
                 <p className="font-mono text-xs text-muted-foreground">
-                  {[log.equipment_label, log.event_time?.slice(0, 5), log.hour_meter != null ? `機鐘 ${formatFuelQty(log.hour_meter)}` : null]
-                    .filter(Boolean)
-                    .join(' · ') || '—'}
+                  {[formatFuelPlateOrHour(log), log.event_time?.slice(0, 5)].filter(Boolean).join(' · ') || '—'}
                 </p>
                 <dl className="grid grid-cols-2 gap-2 font-mono tabular-nums">
                   <div>
@@ -183,7 +192,7 @@ export function FuelSheet({
                     ? `目標 ${formatFuelQty(log.variance_target)}（前 ${formatFuelQty(log.variance_base)}）`
                     : log.note || '—'}
                 </p>
-                {canEdit && (
+                {canEdit && log.entry_type !== 'variance' && (
                   <Button
                     type="button"
                     size="sm"
@@ -205,10 +214,12 @@ export function FuelSheet({
                 <tr className="border-b text-muted-foreground">
                   <th className="px-3 py-2 text-left font-medium">#</th>
                   <th className="px-3 py-2 text-left font-medium">類型</th>
-                  <th className="px-3 py-2 text-left font-medium">公司／油公司</th>
-                  <th className="px-3 py-2 text-left font-medium">設備</th>
-                  <th className="px-3 py-2 text-right font-medium">油錶Δ</th>
-                  <th className="px-3 py-2 text-right font-medium">油缸Δ</th>
+                  <th className="px-3 py-2 text-left font-medium">公司</th>
+                  <th className="px-3 py-2 text-left font-medium">車牌／機鐘</th>
+                  <th className="px-3 py-2 text-left font-medium">時間</th>
+                  <th className="px-3 py-2 text-right font-medium">自用</th>
+                  <th className="px-3 py-2 text-right font-medium">來油</th>
+                  <th className="px-3 py-2 text-right font-medium">順差</th>
                   <th className="px-3 py-2 text-left font-medium">備註</th>
                   {canEdit && <th className="px-3 py-2 text-left font-medium" />}
                 </tr>
@@ -216,18 +227,22 @@ export function FuelSheet({
               <tbody>
                 {logs.map((log) => (
                   <tr key={log.fuel_log_id} className="border-b last:border-0">
-                    <td className="px-3 py-2 font-mono">{log.fuel_log_no}</td>
+                    <td className="px-3 py-2 font-mono">{log.day_seq}</td>
                     <td className="px-3 py-2">
                       <Badge variant="outline">{FUEL_ENTRY_LABELS[log.entry_type]}</Badge>
                     </td>
                     <td className="px-3 py-2">{displayCompany(log)}</td>
-                    <td className="px-3 py-2 font-mono text-xs">
-                      {[log.equipment_label, log.event_time?.slice(0, 5), log.hour_meter != null ? `機鐘 ${formatFuelQty(log.hour_meter)}` : null]
-                        .filter(Boolean)
-                        .join(' · ') || '—'}
+                    <td className="px-3 py-2 font-mono text-xs">{formatFuelPlateOrHour(log) || '—'}</td>
+                    <td className="px-3 py-2 font-mono text-xs">{log.event_time?.slice(0, 5) || '—'}</td>
+                    <td className="px-3 py-2 text-right font-mono tabular-nums">
+                      {log.entry_type === 'consumption' ? formatFuelQty(log.meter_delta) : ''}
                     </td>
-                    <td className="px-3 py-2 text-right font-mono tabular-nums">{formatFuelDelta(log.meter_delta)}</td>
-                    <td className="px-3 py-2 text-right font-mono tabular-nums">{formatFuelDelta(log.tank_delta)}</td>
+                    <td className="px-3 py-2 text-right font-mono tabular-nums">
+                      {log.entry_type === 'refill' ? formatFuelQty(log.tank_delta) : ''}
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono tabular-nums">
+                      {log.entry_type === 'variance' ? formatFuelQty(log.tank_delta) : ''}
+                    </td>
                     <td className="px-3 py-2 text-muted-foreground">
                       {log.entry_type === 'variance'
                         ? `目標 ${formatFuelQty(log.variance_target)}（前 ${formatFuelQty(log.variance_base)}）`
@@ -235,15 +250,17 @@ export function FuelSheet({
                     </td>
                     {canEdit && (
                       <td className="px-3 py-2">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          disabled={pending}
-                          onClick={() => setDeleteTarget(log)}
-                        >
-                          刪除
-                        </Button>
+                        {log.entry_type !== 'variance' && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            disabled={pending}
+                            onClick={() => setDeleteTarget(log)}
+                          >
+                            刪除
+                          </Button>
+                        )}
                       </td>
                     )}
                   </tr>
@@ -260,7 +277,7 @@ export function FuelSheet({
             <DialogTitle>刪除油表紀錄？</DialogTitle>
             <DialogDescription>
               {deleteTarget
-                ? `會刪除 #${deleteTarget.fuel_log_no}（${FUEL_ENTRY_LABELS[deleteTarget.entry_type]} · ${displayCompany(deleteTarget)}）。`
+                ? `會刪除 #${deleteTarget.day_seq}（${FUEL_ENTRY_LABELS[deleteTarget.entry_type]} · ${displayCompany(deleteTarget)}）。順序號會自動補上。`
                 : ''}
             </DialogDescription>
           </DialogHeader>
@@ -311,7 +328,7 @@ function AddFuelForm({
   parties,
   defaultCompany,
   defaultSupplier,
-  varianceDefault = null,
+  varianceDefault = 150,
   recentEquipment = [],
   recentCompanies = [],
   recentSuppliers = [],
@@ -328,20 +345,16 @@ function AddFuelForm({
 }) {
   const [pending, start] = useTransition()
   const formRef = useRef<HTMLFormElement>(null)
-  const amountRef = useRef<HTMLInputElement>(null)
+  const firstFieldRef = useRef<HTMLInputElement>(null)
   const [entryType, setEntryType] = useState<FuelEntryType>('consumption')
   const [amount, setAmount] = useState('')
   const [companyName, setCompanyName] = useState(defaultCompany)
   const [equipmentLabel, setEquipmentLabel] = useState('')
   const [hourMeter, setHourMeter] = useState('')
   const [eventTime, setEventTime] = useState('')
+  const [vehiclePlate, setVehiclePlate] = useState('')
   const [supplierName, setSupplierName] = useState(defaultSupplier)
   const [note, setNote] = useState('')
-  const [meterDelta, setMeterDelta] = useState('')
-  const [tankDelta, setTankDelta] = useState('')
-  const [varianceTarget, setVarianceTarget] = useState(
-    varianceDefault === null || varianceDefault === undefined ? '' : String(varianceDefault),
-  )
 
   const companyOptions = useMemo(() => {
     const fromParties = parties.filter((p) => p.kind === 'equipment_company').map((p) => p.name)
@@ -358,7 +371,7 @@ function AddFuelForm({
     entryType === 'consumption' && amountNum != null
       ? `會記 油錶 +${amountNum}／油缸 −${amountNum}`
       : entryType === 'refill' && amountNum != null
-        ? `會記 油缸 +${amountNum}`
+        ? `會記 油缸 +${amountNum}${varianceDefault != null ? `；結餘 < ${formatFuelQty(varianceDefault)} 自動補順差` : ''}`
         : null
 
   function onFieldEnter(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -372,9 +385,7 @@ function AddFuelForm({
     setEntryType(type)
     if (type === 'refill' && !supplierName.trim()) setSupplierName(defaultSupplier)
     if (type === 'consumption' && !companyName.trim()) setCompanyName(defaultCompany)
-    if (type === 'variance' && !varianceTarget.trim() && varianceDefault != null) {
-      setVarianceTarget(String(varianceDefault))
-    }
+    queueMicrotask(() => formRef.current?.querySelector<HTMLElement>(FUEL_FIELD)?.focus())
   }
 
   return (
@@ -385,11 +396,7 @@ function AddFuelForm({
         e.preventDefault()
         start(async () => {
           const company =
-            entryType === 'refill'
-              ? supplierName.trim() || defaultSupplier
-              : entryType === 'variance' || entryType === 'adjustment'
-                ? companyName.trim() || defaultCompany
-                : companyName.trim()
+            entryType === 'refill' ? supplierName.trim() || defaultSupplier : companyName.trim()
           const result = await addFuelLog({
             yard,
             date,
@@ -399,13 +406,11 @@ function AddFuelForm({
             equipmentLabel: equipmentLabel || null,
             hourMeter: num(hourMeter),
             eventTime: eventTime || null,
+            vehiclePlate: vehiclePlate || null,
             supplierName: entryType === 'refill' ? company : null,
-            // Keep one company for consumption; no second「設備公司」field.
             equipmentCompany: entryType === 'consumption' ? company : null,
             note: note || null,
-            meterDelta: num(meterDelta),
-            tankDelta: num(tankDelta),
-            varianceTarget: num(varianceTarget),
+            varianceTarget: varianceDefault,
           })
           if (result.error) toast.error(result.error)
           else {
@@ -414,13 +419,10 @@ function AddFuelForm({
             setEquipmentLabel('')
             setHourMeter('')
             setEventTime('')
+            setVehiclePlate('')
             setNote('')
-            setMeterDelta('')
-            setTankDelta('')
-            setVarianceTarget(varianceDefault != null ? String(varianceDefault) : '')
-            // Keep last company / oil company for next entry.
             queueMicrotask(() => {
-              if (amountRef.current) amountRef.current.focus()
+              if (firstFieldRef.current) firstFieldRef.current.focus()
               else formRef.current?.querySelector<HTMLElement>(FUEL_FIELD)?.focus()
             })
           }
@@ -430,12 +432,12 @@ function AddFuelForm({
       <div className="flex flex-col gap-1">
         <h2 className="font-semibold">新增紀錄</h2>
         <p className="text-sm text-muted-foreground">
-          用油：加油錶、減油缸。入油：只加油缸。公司會記住上次；撳常用名快選。Enter 跳欄，最後 Enter 加入。
+          直線輸入；Enter 跳下一欄，最後 Enter 加入。順差由系統喺入油後自動補，唔使人手入。
         </p>
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {(Object.keys(FUEL_ENTRY_LABELS) as FuelEntryType[]).map((type) => (
+        {FUEL_FORM_ENTRY_TYPES.map((type) => (
           <button
             key={type}
             type="button"
@@ -450,105 +452,20 @@ function AddFuelForm({
         ))}
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
-        {(entryType === 'consumption' || entryType === 'refill') && (
-          <Field label="數量" htmlFor="fuel-amount">
-            <Input
-              id="fuel-amount"
-              ref={amountRef}
-              data-fuel-field
-              inputMode="decimal"
-              enterKeyHint="next"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+      <div className="flex max-w-md flex-col gap-3">
+        {entryType === 'consumption' ? (
+          <>
+            <SuggestField
+              label="用油公司"
+              htmlFor="fuel-company"
+              listId="fuel-companies"
+              value={companyName}
+              options={companyOptions}
+              onChange={setCompanyName}
               onKeyDown={onFieldEnter}
-              className="h-10"
+              inputRef={firstFieldRef}
               required
             />
-            {derivedHint && <p className="text-xs text-muted-foreground">{derivedHint}</p>}
-          </Field>
-        )}
-        {entryType === 'adjustment' && (
-          <>
-            <Field label="油錶Δ" htmlFor="fuel-meter">
-              <Input
-                id="fuel-meter"
-                data-fuel-field
-                inputMode="decimal"
-                enterKeyHint="next"
-                value={meterDelta}
-                onChange={(e) => setMeterDelta(e.target.value)}
-                onKeyDown={onFieldEnter}
-                className="h-10"
-              />
-            </Field>
-            <Field label="油缸Δ" htmlFor="fuel-tank">
-              <Input
-                id="fuel-tank"
-                data-fuel-field
-                inputMode="decimal"
-                enterKeyHint="next"
-                value={tankDelta}
-                onChange={(e) => setTankDelta(e.target.value)}
-                onKeyDown={onFieldEnter}
-                className="h-10"
-              />
-            </Field>
-          </>
-        )}
-        {entryType === 'variance' && (
-          <Field label="目標油缸" htmlFor="fuel-target">
-            <Input
-              id="fuel-target"
-              data-fuel-field
-              inputMode="decimal"
-              enterKeyHint="next"
-              value={varianceTarget}
-              onChange={(e) => setVarianceTarget(e.target.value)}
-              onKeyDown={onFieldEnter}
-              className="h-10"
-              required
-            />
-          </Field>
-        )}
-
-        {entryType === 'refill' ? (
-          <SuggestField
-            label="油公司"
-            htmlFor="fuel-supplier"
-            listId="fuel-suppliers"
-            value={supplierName}
-            options={supplierOptions}
-            onChange={setSupplierName}
-            onKeyDown={onFieldEnter}
-            required
-          />
-        ) : entryType === 'consumption' ? (
-          <SuggestField
-            label="用油公司"
-            htmlFor="fuel-company"
-            listId="fuel-companies"
-            value={companyName}
-            options={companyOptions}
-            onChange={setCompanyName}
-            onKeyDown={onFieldEnter}
-            required
-          />
-        ) : (
-          <SuggestField
-            label="公司"
-            htmlFor="fuel-company"
-            listId="fuel-companies"
-            value={companyName}
-            options={companyOptions}
-            onChange={setCompanyName}
-            onKeyDown={onFieldEnter}
-            required
-          />
-        )}
-
-        {entryType === 'consumption' && (
-          <>
             <SuggestField
               label="設備"
               htmlFor="fuel-equip"
@@ -559,6 +476,18 @@ function AddFuelForm({
               onKeyDown={onFieldEnter}
               placeholder="例如 K10"
             />
+            <Field label="機鐘" htmlFor="fuel-hour">
+              <Input
+                id="fuel-hour"
+                data-fuel-field
+                inputMode="decimal"
+                enterKeyHint="next"
+                value={hourMeter}
+                onChange={(e) => setHourMeter(e.target.value)}
+                onKeyDown={onFieldEnter}
+                className="h-10"
+              />
+            </Field>
             <Field label="時間" htmlFor="fuel-time">
               <Input
                 id="fuel-time"
@@ -572,31 +501,83 @@ function AddFuelForm({
                 className="h-10"
               />
             </Field>
-            <Field label="機鐘" htmlFor="fuel-hour">
+            <Field label="數量" htmlFor="fuel-amount">
               <Input
-                id="fuel-hour"
+                id="fuel-amount"
                 data-fuel-field
                 inputMode="decimal"
                 enterKeyHint="next"
-                value={hourMeter}
-                onChange={(e) => setHourMeter(e.target.value)}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                onKeyDown={onFieldEnter}
+                className="h-10"
+                required
+              />
+              {derivedHint && <p className="text-xs text-muted-foreground">{derivedHint}</p>}
+            </Field>
+            <Field label="備註" htmlFor="fuel-note">
+              <Input
+                id="fuel-note"
+                data-fuel-field
+                enterKeyHint="done"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                onKeyDown={onFieldEnter}
+                className="h-10"
+              />
+            </Field>
+          </>
+        ) : (
+          <>
+            <SuggestField
+              label="油公司"
+              htmlFor="fuel-supplier"
+              listId="fuel-suppliers"
+              value={supplierName}
+              options={supplierOptions}
+              onChange={setSupplierName}
+              onKeyDown={onFieldEnter}
+              inputRef={firstFieldRef}
+              required
+            />
+            <Field label="車牌" htmlFor="fuel-plate">
+              <Input
+                id="fuel-plate"
+                data-fuel-field
+                enterKeyHint="next"
+                value={vehiclePlate}
+                onChange={(e) => setVehiclePlate(e.target.value)}
+                onKeyDown={onFieldEnter}
+                className="h-10"
+              />
+            </Field>
+            <Field label="數量" htmlFor="fuel-amount">
+              <Input
+                id="fuel-amount"
+                data-fuel-field
+                inputMode="decimal"
+                enterKeyHint="next"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                onKeyDown={onFieldEnter}
+                className="h-10"
+                required
+              />
+              {derivedHint && <p className="text-xs text-muted-foreground">{derivedHint}</p>}
+            </Field>
+            <Field label="備註" htmlFor="fuel-note">
+              <Input
+                id="fuel-note"
+                data-fuel-field
+                enterKeyHint="done"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
                 onKeyDown={onFieldEnter}
                 className="h-10"
               />
             </Field>
           </>
         )}
-        <Field label="備註" htmlFor="fuel-note">
-          <Input
-            id="fuel-note"
-            data-fuel-field
-            enterKeyHint="done"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            onKeyDown={onFieldEnter}
-            className="h-10"
-          />
-        </Field>
       </div>
 
       <div>
@@ -618,6 +599,7 @@ function SuggestField({
   onKeyDown,
   placeholder,
   required,
+  inputRef,
 }: {
   label: string
   htmlFor: string
@@ -628,6 +610,7 @@ function SuggestField({
   onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void
   placeholder?: string
   required?: boolean
+  inputRef?: React.RefObject<HTMLInputElement | null>
 }) {
   return (
     <Field label={label} htmlFor={htmlFor}>
@@ -651,6 +634,7 @@ function SuggestField({
       )}
       <Input
         id={htmlFor}
+        ref={inputRef}
         data-fuel-field
         list={listId}
         enterKeyHint="next"

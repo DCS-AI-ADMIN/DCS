@@ -39,6 +39,7 @@ type InternalJoin = {
   custom_fields: Record<string, unknown> | null
   set_point: number | string | null
   entry_date: string | null
+  entry_at: string | null
   exit_date: string | null
 }
 
@@ -109,7 +110,7 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
     supabase
       .from('customer_fridge_logs')
       .select(
-        'container_no, readings, custom_fields, internal_fridge_logs(custom_fields, set_point, entry_date, exit_date)',
+        'container_no, readings, custom_fields, internal_fridge_logs(custom_fields, set_point, entry_date, entry_at, exit_date)',
       )
       .eq('yard_code', yard)
       .eq('business_date', date)
@@ -125,19 +126,27 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
       .returns<{ slot_time: string; label: string }[]>(),
   ])
 
-  const rowList = (rows ?? []).map(({ internal_fridge_logs, ...r }) => {
-    const setPoint =
-      internal_fridge_logs?.set_point === null || internal_fridge_logs?.set_point === undefined
-        ? null
-        : Number(internal_fridge_logs.set_point)
-    return {
-      ...r,
-      po: poFromFields(internal_fridge_logs?.custom_fields ?? r.custom_fields),
-      set_point: Number.isFinite(setPoint) ? setPoint : null,
-      entry_display: internal_fridge_logs?.entry_date ? fmtDate(internal_fridge_logs.entry_date) : '',
-      exit_display: internal_fridge_logs?.exit_date ? fmtDate(internal_fridge_logs.exit_date) : '',
-    }
-  })
+  const rowList = (rows ?? [])
+    .map(({ internal_fridge_logs, ...r }) => {
+      const setPoint =
+        internal_fridge_logs?.set_point === null || internal_fridge_logs?.set_point === undefined
+          ? null
+          : Number(internal_fridge_logs.set_point)
+      return {
+        ...r,
+        po: poFromFields(internal_fridge_logs?.custom_fields ?? r.custom_fields),
+        set_point: Number.isFinite(setPoint) ? setPoint : null,
+        entry_display: internal_fridge_logs?.entry_date ? fmtDate(internal_fridge_logs.entry_date) : '',
+        exit_display: internal_fridge_logs?.exit_date ? fmtDate(internal_fridge_logs.exit_date) : '',
+        entry_at: internal_fridge_logs?.entry_at ?? null,
+      }
+    })
+    .sort((a, b) => {
+      const ae = a.entry_at ?? ''
+      const be = b.entry_at ?? ''
+      if (ae !== be) return ae.localeCompare(be)
+      return a.container_no.localeCompare(b.container_no)
+    })
   const slotList = (slots ?? []).map((s) => ({ key: slotKey(s.slot_time), label: s.label || slotKey(s.slot_time) }))
   const known = new Set(slotList.map((s) => s.key))
   const extra = new Set<string>()

@@ -7,6 +7,9 @@ export const FUEL_ENTRY_LABELS: Record<FuelEntryType, string> = {
   variance: '順差',
 }
 
+/** UI only exposes 用油／入油. */
+export const FUEL_FORM_ENTRY_TYPES: FuelEntryType[] = ['consumption', 'refill']
+
 export type FuelParty = {
   id: string
   kind: 'supplier' | 'equipment_company'
@@ -17,6 +20,7 @@ export type FuelParty = {
 export type FuelLog = {
   fuel_log_id: string
   fuel_log_no: number
+  day_seq: number
   entry_type: FuelEntryType
   meter_delta: number
   tank_delta: number
@@ -24,6 +28,7 @@ export type FuelLog = {
   equipment_label: string | null
   hour_meter: number | null
   event_time: string | null
+  vehicle_plate: string | null
   supplier_name: string | null
   equipment_company: string | null
   variance_target: number | null
@@ -49,4 +54,16 @@ export function formatFuelDelta(value: number | null | undefined, empty = '—')
   const n = Math.round(Number(value))
   if (n > 0) return `+${n.toLocaleString('en-HK')}`
   return n.toLocaleString('en-HK')
+}
+
+/** PDF／列表：車牌/機鐘欄 */
+export function formatFuelPlateOrHour(log: FuelLog) {
+  if (log.entry_type === 'refill') return log.vehicle_plate?.trim() || ''
+  if (log.entry_type === 'consumption') {
+    const equip = log.equipment_label?.trim() || ''
+    const hour = log.hour_meter == null ? '' : String(Math.round(Number(log.hour_meter)))
+    if (equip && hour) return `${equip} (${hour})`
+    return equip || hour
+  }
+  return ''
 }

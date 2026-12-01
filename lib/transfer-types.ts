@@ -57,3 +57,35 @@ export type LadenCandidate = {
   customer_name: string
   set_point: number | null
 }
+
+export type TransferCustomerGroup = {
+  customerId: string | null
+  customerName: string
+  pairs: { laden: string; empty: string }[]
+  transferIds: string[]
+}
+
+/** Group confirmed transfers for a day into per-customer letter sheets. */
+export function groupTransfersByCustomer(transfers: CargoTransfer[]): TransferCustomerGroup[] {
+  const map = new Map<string, TransferCustomerGroup>()
+  for (const t of transfers) {
+    if (t.status !== 'confirmed') continue
+    const key = t.customer_id ?? `name:${t.customer_name}`
+    const existing = map.get(key) ?? {
+      customerId: t.customer_id,
+      customerName: t.customer_name,
+      pairs: [],
+      transferIds: [],
+    }
+    existing.transferIds.push(t.transfer_id)
+    for (const p of t.pairs) {
+      if (!p.laden_container_no && !p.empty_container_no) continue
+      existing.pairs.push({
+        laden: p.laden_container_no ?? '',
+        empty: p.empty_container_no ?? '',
+      })
+    }
+    map.set(key, existing)
+  }
+  return [...map.values()].filter((g) => g.pairs.length > 0)
+}

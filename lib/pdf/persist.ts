@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { clearNeedsPdfRegen, type PdfDocType } from '@/lib/pdf/archive'
 import { loadCustomerSheetIndex } from '@/lib/pdf/data'
 import {
+  renderAllCustomerTransferPdfs,
   renderCustomerSheetPdf,
   renderFuelSheetPdf,
   renderInternalSheetPdf,
@@ -187,15 +188,35 @@ export async function persistClosingPdfs(yard: string, date: string, generatedBy
 
   if (yardHasModule(yardRow ?? {}, 'transfer')) {
     try {
-      const transfer = await renderTransferSheetPdf(yard, date)
-      if (transfer) {
+      const customerTransfers = await renderAllCustomerTransferPdfs(yard, date)
+      for (const rendered of customerTransfers) {
+        try {
+          await uploadAndRecord({
+            docType: 'cargo_transfer',
+            yard,
+            date,
+            customerId: rendered.customerId,
+            displayName: rendered.displayName,
+            buffer: rendered.buffer,
+            generatedBy,
+          })
+          results.transfer = true
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err)
+          console.error('[pdf.persist] transfer customer failed', yard, date, rendered.customerName, message)
+          results.errors.push(`transfer ${rendered.customerName}: ${message}`)
+        }
+      }
+      // Also keep an internal day overview archive (customer_id null) when there is activity
+      const overview = await renderTransferSheetPdf(yard, date)
+      if (overview) {
         await uploadAndRecord({
           docType: 'cargo_transfer',
           yard,
           date,
           customerId: null,
-          displayName: transfer.displayName,
-          buffer: transfer.buffer,
+          displayName: overview.displayName,
+          buffer: overview.buffer,
           generatedBy,
         })
         results.transfer = true

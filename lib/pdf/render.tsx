@@ -13,8 +13,12 @@ import { CustomerSheetPdf } from '@/lib/pdf/customer-sheet-pdf'
 import { FuelSheetPdf } from '@/lib/pdf/fuel-sheet-pdf'
 import { registerPdfFonts } from '@/lib/pdf/fonts'
 import { InternalSheetPdf } from '@/lib/pdf/internal-sheet-pdf'
-import { TransferSheetPdf } from '@/lib/pdf/transfer-sheet-pdf'
+import { CustomerTransferPdf, TransferSheetPdf } from '@/lib/pdf/transfer-sheet-pdf'
 import { loadTransfersPage } from '@/lib/transfers'
+import { groupTransfersByCustomer, type TransferCustomerGroup } from '@/lib/transfer-types'
+
+export { groupTransfersByCustomer }
+export type { TransferCustomerGroup }
 
 export async function renderCustomerSheetPdf(yard: string, date: string, customerId: string) {
   const [header, sheet] = await Promise.all([loadYardHeader(yard), loadCustomerSheet(yard, date, customerId)])
@@ -62,7 +66,9 @@ export async function renderFuelSheetPdf(yard: string, date: string) {
       operatorName={data.sheet.operator_name}
     />,
   )
-  const displayName = `${pdfFileName([yard, date, '油表'])}.pdf`
+  // Match legacy sample: 油表 DD-MM-YYYY.pdf
+  const [y, m, d] = date.split('-')
+  const displayName = y && m && d ? `油表 ${d}-${m}-${y}.pdf` : `${pdfFileName([yard, date, '油表'])}.pdf`
   return { buffer, displayName, yardHeader: header }
 }
 
@@ -76,6 +82,44 @@ export async function renderTransferSheetPdf(yard: string, date: string) {
   const buffer = await renderToBuffer(<TransferSheetPdf yard={header} date={date} transfers={transfers} />)
   const displayName = `${pdfFileName([yard, date, '過貨表'])}.pdf`
   return { buffer, displayName, yardHeader: header }
+}
+
+export async function renderCustomerTransferPdf(
+  yard: string,
+  date: string,
+  group: TransferCustomerGroup,
+) {
+  const header = await loadYardHeader(yard)
+  if (!header || group.pairs.length === 0) return null
+
+  registerPdfFonts()
+  const buffer = await renderToBuffer(
+    <CustomerTransferPdf
+      yard={header}
+      date={date}
+      customerName={group.customerName}
+      pairs={group.pairs}
+    />,
+  )
+  const displayName = `${group.customerName}過貨資料 ${date} ${yard}.pdf`
+  return {
+    buffer,
+    displayName,
+    yardHeader: header,
+    customerId: group.customerId,
+    customerName: group.customerName,
+  }
+}
+
+export async function renderAllCustomerTransferPdfs(yard: string, date: string) {
+  const data = await loadTransfersPage(yard, date)
+  const groups = groupTransfersByCustomer(data.transfers)
+  const out: NonNullable<Awaited<ReturnType<typeof renderCustomerTransferPdf>>>[] = []
+  for (const group of groups) {
+    const rendered = await renderCustomerTransferPdf(yard, date, group)
+    if (rendered) out.push(rendered)
+  }
+  return out
 }
 
 export type RenderedCustomerPdf = {

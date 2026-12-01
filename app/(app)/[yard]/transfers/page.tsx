@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button'
 import { DateBar } from '@/components/fridge/date-bar'
 import { OpenDayPanel } from '@/components/fridge/open-day-panel'
 import { TransferBoard } from '@/components/transfers/transfer-board'
+import { TransferExportButton } from '@/components/transfers/transfer-export-button'
+import { groupTransfersByCustomer } from '@/lib/transfer-types'
 import { canWrite, requireUser } from '@/lib/auth'
 import { addDays, hkToday, ISO_DATE_RE } from '@/lib/dates'
 import { resolveDefaultDate } from '@/lib/fridge'
@@ -29,6 +31,10 @@ export default async function TransfersPage({
   const canOpen =
     !data.sheetStatus &&
     (data.lastDate === null ? date <= addDays(hkToday(), 1) : date === addDays(data.lastDate, 1))
+  const transferCustomers = groupTransfersByCustomer(data.transfers).map((g) => ({
+    customerId: g.customerId,
+    customerName: g.customerName,
+  }))
 
   return (
     <div className="flex flex-col gap-6">
@@ -48,8 +54,11 @@ export default async function TransfersPage({
               nativeButton={false}
               render={<Link href={`/${yard.code}/documents/transfers/${date}`} target="_blank" />}
             >
-              PDF
+              內部總覽 PDF
             </Button>
+          )}
+          {transferCustomers.length > 0 && (
+            <TransferExportButton yard={yard.code} date={date} customers={transferCustomers} />
           )}
         </div>
       </header>

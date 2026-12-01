@@ -1,41 +1,151 @@
 import 'server-only'
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
-import { fmtDate, fmtWeekday } from '@/lib/dates'
-import {
-  CONTAINER_TYPE_LABELS,
-  DATE_MODE_LABELS,
-  FREEZE_LABELS,
-  STATUS_LABELS,
-  type CargoTransfer,
-} from '@/lib/transfer-types'
+import type { CargoTransfer } from '@/lib/transfer-types'
 import { PDF_FONT } from '@/lib/pdf/fonts'
 import type { YardHeader } from '@/lib/pdf/data'
 
 const INK = '#1f2328'
 const MUTED = '#5b6470'
-const RULE = '#9aa3ad'
-const HEAD_BG = '#e8edf2'
-
+const RULE = '#1f2328'
 const s = StyleSheet.create({
-  page: { fontFamily: PDF_FONT, fontSize: 9, color: INK, paddingTop: 28, paddingBottom: 36, paddingHorizontal: 28 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 10 },
-  title: { fontSize: 15, fontWeight: 700 },
-  sub: { fontSize: 9, color: MUTED, marginTop: 2 },
-  block: { marginBottom: 14, borderWidth: 0.75, borderColor: RULE },
-  blockHead: { backgroundColor: HEAD_BG, paddingVertical: 5, paddingHorizontal: 6, borderBottomWidth: 0.75, borderColor: RULE },
-  blockTitle: { fontSize: 10, fontWeight: 700 },
-  blockMeta: { fontSize: 8, color: MUTED, marginTop: 2 },
-  table: { borderTopWidth: 0, borderLeftWidth: 0, borderColor: RULE },
+  page: {
+    fontFamily: PDF_FONT,
+    fontSize: 10,
+    color: INK,
+    paddingTop: 36,
+    paddingBottom: 40,
+    paddingHorizontal: 40,
+  },
+  company: { fontSize: 14, fontWeight: 700 },
+  en: { fontSize: 10, fontWeight: 700, marginTop: 2 },
+  address: { fontSize: 9, color: MUTED, marginTop: 4, lineHeight: 1.4 },
+  contactRow: { flexDirection: 'row', marginTop: 8, gap: 16 },
+  contactMuted: { fontSize: 9, color: MUTED },
+  toFrom: { marginTop: 16 },
+  toFromLine: { flexDirection: 'row', marginBottom: 4 },
+  label: { width: 48, color: MUTED },
+  value: { fontWeight: 700 },
+  title: { marginTop: 10, fontSize: 13, fontWeight: 700 },
+  yardLine: { marginTop: 8, flexDirection: 'row' },
+  table: { marginTop: 12, borderTopWidth: 0.75, borderLeftWidth: 0.75, borderColor: RULE },
   tr: { flexDirection: 'row' },
-  th: { backgroundColor: '#f3f6f9', fontWeight: 700 },
-  cell: { borderRightWidth: 0.75, borderBottomWidth: 0.75, borderColor: RULE, paddingVertical: 3, paddingHorizontal: 3, justifyContent: 'center' },
+  th: { backgroundColor: '#f3f3f3', fontWeight: 700 },
+  cell: {
+    borderRightWidth: 0.75,
+    borderBottomWidth: 0.75,
+    borderColor: RULE,
+    paddingVertical: 5,
+    paddingHorizontal: 4,
+    justifyContent: 'center',
+  },
   center: { textAlign: 'center' },
-  empty: { marginTop: 24, color: MUTED, textAlign: 'center' },
-  footer: { position: 'absolute', bottom: 16, left: 28, right: 28, flexDirection: 'row', justifyContent: 'space-between', fontSize: 7, color: MUTED },
 })
 
-const W = { no: 24, laden: 90, empty: 90, freeze: 48, set: 40 }
+const W = { date: 90, no: 28, laden: 130, arrow: 28, empty: 130 }
 
+function formatTransferDate(iso: string) {
+  const [y, m, d] = iso.split('-').map(Number)
+  if (!y || !m || !d) return iso
+  return `${m}月${d}日`
+}
+
+export type CustomerTransferPdfProps = {
+  yard: YardHeader
+  date: string
+  customerName: string
+  pairs: { laden: string; empty: string }[]
+}
+
+/** Client letterhead — 1 客戶 × 1 場 × 1 日 */
+export function CustomerTransferPdf({ yard, date, customerName, pairs }: CustomerTransferPdfProps) {
+  const contact = [
+    yard.tel ? `電話: ${yard.tel}` : '電話:',
+    yard.fax ? `FAX: ${yard.fax}` : null,
+  ].filter(Boolean)
+
+  // Pad a few empty rows like the Excel template
+  const rows = [...pairs]
+  while (rows.length < Math.max(12, pairs.length)) {
+    rows.push({ laden: '', empty: '' })
+  }
+
+  return (
+    <Document title={`${customerName}過貨資料 ${date} ${yard.code}`} author="港龍貨櫃">
+      <Page size="A4" style={s.page}>
+        <Text style={s.company}>港龍貨櫃服務有限公司</Text>
+        <Text style={s.en}>DRAGON CONTAINER SERVICES LTD.</Text>
+        {yard.address ? <Text style={s.address}>{yard.address}</Text> : null}
+        <Text style={s.address}>
+          http :// www.dragoncontainer.com     E-mail : {yard.email || `${yard.code.toLowerCase()}@dragoncontainer.com.hk`}
+        </Text>
+        <View style={s.contactRow}>
+          {contact.map((line) => (
+            <Text key={line} style={s.contactMuted}>
+              {line}
+            </Text>
+          ))}
+        </View>
+
+        <View style={s.toFrom}>
+          <View style={s.toFromLine}>
+            <Text style={s.label}>TO:</Text>
+            <Text style={s.value}>{customerName}</Text>
+          </View>
+          <View style={s.toFromLine}>
+            <Text style={s.label}>FROM:</Text>
+            <Text style={s.value}>{yard.name}</Text>
+          </View>
+          <Text style={s.title}>過貨資料</Text>
+          <View style={s.yardLine}>
+            <Text style={s.label}>場地 :</Text>
+            <Text style={s.value}>{yard.name}</Text>
+          </View>
+        </View>
+
+        <View style={s.table}>
+          <View style={[s.tr, s.th]}>
+            <View style={[s.cell, { width: W.date }]}>
+              <Text style={s.center}>日期</Text>
+            </View>
+            <View style={[s.cell, { width: W.no }]}>
+              <Text style={s.center}>#</Text>
+            </View>
+            <View style={[s.cell, { width: W.laden }]}>
+              <Text style={s.center}>原櫃</Text>
+            </View>
+            <View style={[s.cell, { width: W.arrow }]}>
+              <Text style={s.center}> </Text>
+            </View>
+            <View style={[s.cell, { flexGrow: 1 }]}>
+              <Text style={s.center}>轉櫃櫃號</Text>
+            </View>
+          </View>
+          {rows.map((pair, i) => (
+            <View key={`${pair.laden}-${pair.empty}-${i}`} style={s.tr} wrap={false}>
+              <View style={[s.cell, { width: W.date }]}>
+                <Text style={s.center}>{i === 0 && pairs.length > 0 ? formatTransferDate(date) : ''}</Text>
+              </View>
+              <View style={[s.cell, { width: W.no }]}>
+                <Text style={s.center}>{String(i + 1)}</Text>
+              </View>
+              <View style={[s.cell, { width: W.laden }]}>
+                <Text style={s.center}>{pair.laden}</Text>
+              </View>
+              <View style={[s.cell, { width: W.arrow }]}>
+                <Text style={s.center}>{pair.laden || pair.empty ? '→' : ''}</Text>
+              </View>
+              <View style={[s.cell, { flexGrow: 1 }]}>
+                <Text style={s.center}>{pair.empty}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      </Page>
+    </Document>
+  )
+}
+
+/** Internal day overview (all customers) — kept for ops preview. */
 export function TransferSheetPdf({
   yard,
   date,
@@ -48,87 +158,23 @@ export function TransferSheetPdf({
   return (
     <Document title={`過貨表 ${yard.code} ${date}`} author="港龍貨櫃">
       <Page size="A4" style={s.page}>
-        <View style={s.header} fixed>
-          <View>
-            <Text style={s.title}>港龍貨櫃 · {yard.name} 過貨表</Text>
-            <Text style={s.sub}>
-              {fmtDate(date)}（{fmtWeekday(date)}）· {transfers.length} 張
+        <Text style={s.company}>港龍貨櫃 · {yard.name} 過貨表（內部）</Text>
+        <Text style={s.address}>
+          {date} · {transfers.length} 張
+        </Text>
+        {transfers.map((t) => (
+          <View key={t.transfer_id} style={{ marginTop: 10 }}>
+            <Text style={{ fontWeight: 700 }}>
+              #{t.transfer_no} · {t.customer_name}
             </Text>
+            {t.pairs.map((p) => (
+              <Text key={p.id} style={{ marginTop: 2, fontSize: 9 }}>
+                {p.pair_no}. {p.laden_container_no ?? '—'} → {p.empty_container_no ?? '—'}
+              </Text>
+            ))}
           </View>
-        </View>
-
-        {transfers.length === 0 ? (
-          <Text style={s.empty}>呢日未有過貨紀錄。</Text>
-        ) : (
-          transfers.map((t) => (
-            <View key={t.transfer_id} style={s.block} wrap={false}>
-              <View style={s.blockHead}>
-                <Text style={s.blockTitle}>
-                  #{t.transfer_no} · {t.customer_name}
-                </Text>
-                <Text style={s.blockMeta}>
-                  {STATUS_LABELS[t.status]} · {CONTAINER_TYPE_LABELS[t.container_type]} · {DATE_MODE_LABELS[t.date_mode]} ·{' '}
-                  {t.quantity} 對
-                </Text>
-              </View>
-              <View style={s.table}>
-                <View style={[s.tr, s.th]}>
-                  <Cell width={W.no} text="#" head center />
-                  <Cell width={W.laden} text="原重櫃號" head />
-                  <Cell width={W.empty} text="過吉櫃號" head />
-                  <Cell width={W.freeze} text="打凍" head center />
-                  <Cell width={W.set} text="Set" head center grow />
-                </View>
-                {t.pairs.map((p) => (
-                  <View key={p.id} style={s.tr}>
-                    <Cell width={W.no} text={String(p.pair_no)} center />
-                    <Cell width={W.laden} text={p.laden_container_no ?? ''} />
-                    <Cell width={W.empty} text={p.empty_container_no ?? ''} />
-                    <Cell
-                      width={W.freeze}
-                      text={p.freeze_choice ? FREEZE_LABELS[p.freeze_choice] : ''}
-                      center
-                    />
-                    <Cell
-                      width={W.set}
-                      text={p.set_point === null || p.set_point === undefined ? '' : Number(p.set_point).toFixed(1)}
-                      center
-                      grow
-                    />
-                  </View>
-                ))}
-              </View>
-            </View>
-          ))
-        )}
-
-        <View style={s.footer} fixed>
-          <Text>
-            {yard.name} · {yard.code}
-          </Text>
-          <Text render={({ pageNumber, totalPages }) => `第 ${pageNumber} / ${totalPages} 頁`} />
-        </View>
+        ))}
       </Page>
     </Document>
-  )
-}
-
-function Cell({
-  width,
-  text,
-  head,
-  center,
-  grow,
-}: {
-  width: number
-  text: string
-  head?: boolean
-  center?: boolean
-  grow?: boolean
-}) {
-  return (
-    <View style={[s.cell, head ? s.th : {}, grow ? { flex: 1 } : { width }]}>
-      <Text style={center ? s.center : undefined}>{text}</Text>
-    </View>
   )
 }
