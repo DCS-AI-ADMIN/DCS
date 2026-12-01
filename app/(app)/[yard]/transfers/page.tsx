@@ -7,7 +7,7 @@ import { canWrite, requireUser } from '@/lib/auth'
 import { ISO_DATE_RE } from '@/lib/dates'
 import { resolveDefaultDate } from '@/lib/fridge'
 import { loadTransfersPage } from '@/lib/transfers'
-import { getYardOrNotFound } from '@/lib/yard'
+import { requireYardModule } from '@/lib/yard'
 
 export const metadata = { title: '過貨表｜港龍貨櫃' }
 
@@ -19,7 +19,7 @@ export default async function TransfersPage({
   searchParams: Promise<{ date?: string }>
 }) {
   const { role } = await requireUser()
-  const yard = await getYardOrNotFound(params)
+  const yard = await requireYardModule(params, 'transfer')
   const { date: rawDate } = await searchParams
   const date = rawDate && ISO_DATE_RE.test(rawDate) ? rawDate : await resolveDefaultDate(yard.code)
   const data = await loadTransfersPage(yard.code, date)

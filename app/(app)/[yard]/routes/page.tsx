@@ -13,7 +13,7 @@ import { canWrite, requireUser } from '@/lib/auth'
 import { ISO_DATE_RE, fmtDate } from '@/lib/dates'
 import { resolveDefaultDate } from '@/lib/fridge'
 import { loadRoute } from '@/lib/routes'
-import { getYardOrNotFound } from '@/lib/yard'
+import { requireYardModule } from '@/lib/yard'
 import { cn } from '@/lib/utils'
 
 export const metadata = { title: '路線圖｜港龍貨櫃' }
@@ -34,7 +34,7 @@ export default async function RoutesPage({
   searchParams: Promise<{ date?: string; tab?: string; slot?: string }>
 }) {
   const { role } = await requireUser()
-  const yard = await getYardOrNotFound(params)
+  const yard = await requireYardModule(params, 'route_map')
   const { date: rawDate, tab: rawTab, slot } = await searchParams
   const date = rawDate && ISO_DATE_RE.test(rawDate) ? rawDate : await resolveDefaultDate(yard.code)
   const tab: Tab = TABS.some((t) => t.key === rawTab) ? (rawTab as Tab) : 'list'
