@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireUser } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { CONTAINER_NO_HINT, isValidContainerNo, normalizeContainerNo } from '@/lib/container-no'
 import { ISO_DATE_RE } from '@/lib/dates'
 import { NEW_CUSTOMER, type ActionResult } from '@/lib/fridge-types'
 import type { FreezeOption, TransferContainerType, TransferDateMode } from '@/lib/transfer-types'
@@ -14,6 +15,7 @@ function dbError(error: { code?: string; message: string }): ActionResult {
   console.error('[transfers] failed', error.code, error.message)
   if (error.code === 'P0001' || error.code === '42501') return { error: error.message }
   if (error.code === '23505') return { error: '呢隻原重櫃已經配過對。' }
+  if (error.code === '23514') return { error: '櫃號格式或者校驗碼唔啱。' }
   return { error: '操作失敗，請再試。' }
 }
 
@@ -145,8 +147,14 @@ export async function saveTransferPair(input: {
     return { error: 'Set Point 要喺 -40 至 40 之間。' }
   }
 
-  const empty = input.emptyContainerNo.trim().toUpperCase().replace(/\s/g, '')
-  const ladenNo = input.ladenContainerNo?.trim().toUpperCase().replace(/\s/g, '') || null
+  const empty = normalizeContainerNo(input.emptyContainerNo)
+  const ladenNo = input.ladenContainerNo ? normalizeContainerNo(input.ladenContainerNo) || null : null
+  if (ladenNo && !isValidContainerNo(ladenNo)) {
+    return { error: `原重櫃號格式或者校驗碼唔啱。${CONTAINER_NO_HINT}` }
+  }
+  if (empty && !isValidContainerNo(empty)) {
+    return { error: `過吉櫃號格式或者校驗碼唔啱。${CONTAINER_NO_HINT}` }
+  }
   const supabase = await createClient()
 
   const { data: pair } = await supabase
