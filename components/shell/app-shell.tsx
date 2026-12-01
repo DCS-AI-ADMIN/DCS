@@ -19,6 +19,7 @@ import {
   Users,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { NAV_MODULE, yardHasModule } from '@/lib/yard-modules'
 import { UserMenu } from '@/components/shell/user-menu'
 import { YardSwitcher } from '@/components/shell/yard-switcher'
 
@@ -32,6 +33,14 @@ const YARD_NAV = [
   { segment: 'documents', label: '文件', icon: FileText },
 ] as const
 
+const MOBILE_COLS: Record<number, string> = {
+  1: 'grid-cols-1',
+  2: 'grid-cols-2',
+  3: 'grid-cols-3',
+  4: 'grid-cols-4',
+  5: 'grid-cols-5',
+}
+
 export function AppShell({
   user,
   yards,
@@ -40,7 +49,7 @@ export function AppShell({
   children,
 }: {
   user: { displayName: string; username: string | null; role: Role }
-  yards: { code: string; name: string }[]
+  yards: { code: string; name: string; modules: string[] }[]
   defaultYard: string | null
   defaultCollapsed?: boolean
   children: React.ReactNode
@@ -53,9 +62,15 @@ export function AppShell({
     document.cookie = `sidebar_collapsed=${next ? '1' : '0'}; path=/; max-age=31536000; samesite=lax`
   }
   const firstSegment = pathname.split('/')[1] ?? ''
-  const activeYard = yards.find((y) => y.code === firstSegment)?.code ?? null
-  const navYard = activeYard ?? defaultYard
+  const activeYard = yards.find((y) => y.code === firstSegment) ?? null
+  const navYardCode = activeYard?.code ?? defaultYard
+  const navYard = yards.find((y) => y.code === navYardCode) ?? null
   const activeSegment = activeYard ? pathname.split('/')[2] : null
+  const yardNav = YARD_NAV.filter((item) => {
+    const mod = NAV_MODULE[item.segment]
+    return !mod || yardHasModule(navYard ?? { modules: [] }, mod)
+  })
+  const mobileCols = MOBILE_COLS[Math.min(5, Math.max(1, yardNav.length))] ?? 'grid-cols-5'
 
   const globalNav = [
     { href: '/overview', label: '總覽', icon: LayoutGrid },
@@ -104,16 +119,16 @@ export function AppShell({
         {navYard && (
           <div className={cn('flex flex-col gap-2', !collapsed && 'px-2')}>
             <span className={cn('text-xs text-sidebar-foreground/60', collapsed && 'sr-only')}>場地</span>
-            <YardSwitcher yards={yards} activeYard={navYard} variant="sidebar" compact={collapsed} />
+            <YardSwitcher yards={yards} activeYard={navYard.code} variant="sidebar" compact={collapsed} />
           </div>
         )}
 
         {navYard && (
           <nav aria-label="場地功能" className="flex flex-col gap-1">
-            {YARD_NAV.map((item) => (
+            {yardNav.map((item) => (
               <SidebarLink
                 key={item.segment}
-                href={`/${navYard}/${item.segment}`}
+                href={`/${navYard.code}/${item.segment}`}
                 label={item.label}
                 icon={item.icon}
                 active={activeSegment === item.segment}
@@ -143,28 +158,30 @@ export function AppShell({
             <span className="flex size-8 items-center justify-center rounded-md bg-sidebar font-mono text-xs font-semibold text-sidebar-primary">
               DC
             </span>
-            {navYard && <YardSwitcher yards={yards} activeYard={navYard} variant="header" />}
+            {navYard && <YardSwitcher yards={yards} activeYard={navYard.code} variant="header" />}
           </div>
           <span className="hidden text-sm text-muted-foreground lg:block">
-            {activeYard ? yards.find((y) => y.code === activeYard)?.name : '港龍貨櫃管理系統'}
+            {activeYard?.name ?? '港龍貨櫃管理系統'}
           </span>
           <UserMenu user={user} />
         </header>
 
-        <main className="flex-1 px-4 py-6 pb-24 lg:px-8 lg:pb-8">{children}</main>
+        <main className={cn('flex-1 px-4 py-6 lg:px-8 lg:pb-8', yardNav.length > 0 && 'pb-24')}>
+          {children}
+        </main>
 
-        {navYard && (
+        {navYard && yardNav.length > 0 && (
           <nav
             aria-label="場地功能"
-            className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t bg-card lg:hidden"
+            className={cn('fixed inset-x-0 bottom-0 z-20 grid border-t bg-card lg:hidden', mobileCols)}
           >
-            {YARD_NAV.map((item) => {
+            {yardNav.map((item) => {
               const active = activeSegment === item.segment
               const Icon = item.icon
               return (
                 <Link
                   key={item.segment}
-                  href={`/${navYard}/${item.segment}`}
+                  href={`/${navYard.code}/${item.segment}`}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
                     'flex flex-col items-center gap-1 py-2.5 text-xs',

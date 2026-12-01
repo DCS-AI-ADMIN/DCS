@@ -8,7 +8,7 @@ import { canWrite, requireUser } from '@/lib/auth'
 import { addDays, hkToday, ISO_DATE_RE } from '@/lib/dates'
 import { resolveDefaultDate } from '@/lib/fridge'
 import { loadFuelPage } from '@/lib/fuel'
-import { getYardOrNotFound } from '@/lib/yard'
+import { requireYardModule } from '@/lib/yard'
 
 export const metadata = { title: '油表｜港龍貨櫃' }
 
@@ -20,7 +20,7 @@ export default async function FuelPage({
   searchParams: Promise<{ date?: string }>
 }) {
   const { role } = await requireUser()
-  const yard = await getYardOrNotFound(params)
+  const yard = await requireYardModule(params, 'fuel')
   const { date: rawDate } = await searchParams
   const date = rawDate && ISO_DATE_RE.test(rawDate) ? rawDate : await resolveDefaultDate(yard.code)
   const data = await loadFuelPage(yard.code, date)
