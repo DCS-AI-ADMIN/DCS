@@ -1,7 +1,7 @@
 import 'server-only'
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
 import { fmtDate, fmtWeekday } from '@/lib/dates'
-import { FUEL_ENTRY_LABELS, type FuelBalance, type FuelLog } from '@/lib/fuel-types'
+import { FUEL_ENTRY_LABELS, formatFuelQty, type FuelBalance, type FuelLog } from '@/lib/fuel-types'
 import { PDF_FONT } from '@/lib/pdf/fonts'
 import type { YardHeader } from '@/lib/pdf/data'
 
@@ -31,8 +31,7 @@ const s = StyleSheet.create({
 const W = { no: 28, type: 40, company: 70, equip: 48, meter: 48, tank: 48, time: 40, hour: 44, note: 90 }
 
 function n(v: number | null | undefined) {
-  if (v === null || v === undefined) return '—'
-  return Number(v).toFixed(2)
+  return formatFuelQty(v)
 }
 
 export function FuelSheetPdf({
@@ -121,7 +120,7 @@ export function FuelSheetPdf({
                 <Cell width={W.meter} text={n(log.meter_delta)} right />
                 <Cell width={W.tank} text={n(log.tank_delta)} right />
                 <Cell width={W.time} text={log.event_time?.slice(0, 5) ?? ''} center />
-                <Cell width={W.hour} text={log.hour_meter == null ? '' : Number(log.hour_meter).toFixed(1)} right />
+                <Cell width={W.hour} text={log.hour_meter == null ? '' : formatFuelQty(log.hour_meter, '')} right />
                 <Cell width={W.note} text={log.note ?? ''} grow />
               </View>
             ))}

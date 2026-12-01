@@ -37,3 +37,16 @@ export type FuelBalance = {
   closing_meter: number | null
   closing_tank: number | null
 }
+
+/** Display fuel quantities without decimals (油錶／油缸／機鐘／順差). */
+export function formatFuelQty(value: number | null | undefined, empty = '—') {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return empty
+  return Math.round(Number(value)).toLocaleString('en-HK')
+}
+
+export function formatFuelDelta(value: number | null | undefined, empty = '—') {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return empty
+  const n = Math.round(Number(value))
+  if (n > 0) return `+${n.toLocaleString('en-HK')}`
+  return n.toLocaleString('en-HK')
+}
