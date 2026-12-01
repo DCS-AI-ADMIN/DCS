@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireUser } from '@/lib/auth'
 import { ISO_DATE_RE } from '@/lib/dates'
 import type { ActionResult } from '@/lib/fridge-types'
+import { persistClosingPdfs } from '@/lib/pdf/persist'
 import { createClient } from '@/lib/supabase/server'
 
 function dbError(error: { code?: string; message: string }): ActionResult {
@@ -15,15 +16,21 @@ function dbError(error: { code?: string; message: string }): ActionResult {
 function refresh(yard: string) {
   revalidatePath(`/${yard}/closing`)
   revalidatePath(`/${yard}/fridge`)
+  revalidatePath(`/${yard}/documents`)
   revalidatePath(`/${yard}/readings`, 'layout')
 }
 
 export async function finalizeClosing(yard: string, date: string): Promise<ActionResult & { next?: string }> {
-  await requireUser()
+  const session = await requireUser()
   if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('finalize_closing', { p_yard: yard, p_date: date })
   if (error) return dbError(error)
+
+  // Await so serverless doesn't freeze mid-upload; failures are logged only.
+  const persist = await persistClosingPdfs(yard, date, session.user.id)
+  if (persist.errors.length) console.error('[closing] pdf persist partial', yard, date, persist)
+
   refresh(yard)
   return { ok: '已埋數', next: String(data) }
 }
