@@ -1,17 +1,52 @@
-import { ModulePlaceholder } from '@/components/shell/module-placeholder'
-import { requireUser } from '@/lib/auth'
+import { Badge } from '@/components/ui/badge'
+import { DateBar } from '@/components/fridge/date-bar'
+import { TransferBoard } from '@/components/transfers/transfer-board'
+import { canWrite, requireUser } from '@/lib/auth'
+import { ISO_DATE_RE } from '@/lib/dates'
+import { resolveDefaultDate } from '@/lib/fridge'
+import { loadTransfersPage } from '@/lib/transfers'
 import { getYardOrNotFound } from '@/lib/yard'
 
-export default async function TransfersPage({ params }: { params: Promise<{ yard: string }> }) {
+export const metadata = { title: '過貨表｜港龍貨櫃' }
+
+export default async function TransfersPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ yard: string }>
+  searchParams: Promise<{ date?: string }>
+}) {
   const { role } = await requireUser()
   const yard = await getYardOrNotFound(params)
+  const { date: rawDate } = await searchParams
+  const date = rawDate && ISO_DATE_RE.test(rawDate) ? rawDate : await resolveDefaultDate(yard.code)
+  const data = await loadTransfersPage(yard.code, date)
+  const writer = canWrite(role)
+
   return (
-    <ModulePlaceholder
-      title="過貨表"
-      phase="Phase 5"
-      yard={yard}
-      role={role}
-      description="4 步問答建立過貨、重櫃對吉櫃配對、打凍設定同後補 Set Point。每張過貨表只包含 1 日。"
-    />
+    <div className="flex flex-col gap-6">
+      <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div className="flex flex-col gap-1">
+          <p className="text-sm text-muted-foreground">{yard.name}</p>
+          <h1 className="flex items-center gap-3 text-2xl font-bold">
+            過貨表
+            <Badge variant="outline">每張表 1 日</Badge>
+          </h1>
+          <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">
+            建立草稿 → 原重對過吉 → 打凍／Set Point → 確認。雪櫃連動會喺確認時一次過完成。
+          </p>
+        </div>
+        <DateBar yard={yard.code} date={date} basePath="transfers" />
+      </header>
+
+      <TransferBoard
+        yard={yard.code}
+        date={date}
+        canEdit={writer}
+        transfers={data.transfers}
+        customers={data.customers}
+        ladenCandidates={data.ladenCandidates}
+      />
+    </div>
   )
 }
