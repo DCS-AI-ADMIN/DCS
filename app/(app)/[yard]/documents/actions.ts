@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { canWrite, requireUser } from '@/lib/auth'
 import { ISO_DATE_RE } from '@/lib/dates'
 import type { ActionResult } from '@/lib/fridge-types'
+import { buildEmailDispatchQueue } from '@/lib/mail/dispatch'
 import { persistClosingPdfs } from '@/lib/pdf/persist'
 import { createClient } from '@/lib/supabase/server'
 
@@ -37,4 +38,23 @@ export async function rearchiveDayPdfs(yard: string, date: string): Promise<Acti
     return { ok: `已部分封存（內部 ${result.internal ? 'OK' : '失敗'}，客戶 ${result.customers}），請睇 log。` }
   }
   return { ok: `已重新封存（內部 ${result.internal ? '1' : '0'}，客戶 ${result.customers}）。` }
+}
+
+export async function buildDayEmailQueue(yard: string, date: string): Promise<ActionResult> {
+  const session = await requireUser()
+  if (!canWrite(session.role)) return { error: '冇權限建立寄件清單。' }
+  if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
+
+  try {
+    const result = await buildEmailDispatchQueue(yard, date)
+    revalidatePath(`/${yard}/documents`)
+    if (result.planned === 0) return { error: '冇可用收件人（場電郵／客戶 emails 或 print 設定）。' }
+    return {
+      ok: `寄件清單：新增 ${result.created}，更新 ${result.refreshed}，已寄略過 ${result.skippedSent}（共計劃 ${result.planned}）。`,
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : '建立寄件清單失敗。'
+    console.error('[documents] email queue failed', yard, date, message)
+    return { error: message }
+  }
 }
