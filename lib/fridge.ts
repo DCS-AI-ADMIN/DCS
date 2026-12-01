@@ -155,7 +155,9 @@ export async function loadFridgeSheet(yard: string, date: string) {
         .in('fridge_log_id', ids)
     : { data: [] as never[], error: null }
 
-  if (readingsRes.error) throw readingsRes.error
+  if (readingsRes.error) {
+    console.error('[fridge] readings load failed', readingsRes.error.message)
+  }
 
   const { data: notes } = ids.length
     ? await supabase

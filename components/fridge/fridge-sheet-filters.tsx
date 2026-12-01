@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { ListOrdered, Search } from 'lucide-react'
 import { FridgeSheet } from '@/components/fridge/fridge-sheet'
@@ -43,8 +43,13 @@ export function FridgeSheetWithFilters({
   editable: boolean
 }) {
   const searchParams = useSearchParams()
-  const [query, setQuery] = useState(searchParams.get('q') ?? '')
+  // Start empty so SSR/hydration match; apply ?q= after mount.
+  const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<FilterKey>('all')
+
+  useEffect(() => {
+    setQuery(searchParams.get('q') ?? '')
+  }, [searchParams])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
