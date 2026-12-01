@@ -7,6 +7,7 @@ import { yardHasModule } from '@/lib/yard-modules'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60
 
 export async function GET(request: Request, { params }: { params: Promise<{ yard: string; date: string }> }) {
   const { yard, date } = await params

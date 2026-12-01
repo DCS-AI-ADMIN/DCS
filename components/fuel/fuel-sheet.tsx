@@ -1,9 +1,18 @@
 'use client'
 
-import { useMemo, useRef, useState, useTransition } from 'react'
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { addFuelLog, deleteFuelLog, ensureFuelBalance } from '@/app/(app)/[yard]/fuel/actions'
@@ -46,8 +55,25 @@ export function FuelSheet({
   recentEquipment?: string[]
 }) {
   const [pending, start] = useTransition()
+  const [deleteTarget, setDeleteTarget] = useState<FuelLog | null>(null)
+  const [ensureError, setEnsureError] = useState<string | null>(null)
+  const ensured = useRef(false)
   const defaultSupplier = parties.find((p) => p.kind === 'supplier' && p.is_default)?.name ?? '金財'
   const defaultCompany = parties.find((p) => p.kind === 'equipment_company' && p.is_default)?.name ?? '港龍'
+
+  useEffect(() => {
+    if (!canEdit || balance || ensured.current) return
+    ensured.current = true
+    start(async () => {
+      const result = await ensureFuelBalance(yard, date)
+      if (result.error) {
+        setEnsureError(result.error)
+        toast.error(result.error)
+      } else {
+        setEnsureError(null)
+      }
+    })
+  }, [canEdit, balance, yard, date])
 
   const totals = useMemo(() => {
     const openingMeter = balance?.opening_meter ?? 0
@@ -73,20 +99,33 @@ export function FuelSheet({
 
       {canEdit && !balance && (
         <div className="rounded-lg border border-dashed bg-card p-4">
-          <p className="mb-3 text-sm text-muted-foreground">呢日未開油缸結餘，會由上日結餘帶入（無就由 0 開始）。</p>
-          <Button
-            type="button"
-            disabled={pending}
-            onClick={() =>
-              start(async () => {
-                const result = await ensureFuelBalance(yard, date)
-                if (result.error) toast.error(result.error)
-                else toast.success(result.ok)
-              })
-            }
-          >
-            準備今日油缸
-          </Button>
+          <p className="mb-3 text-sm text-muted-foreground">
+            {ensureError
+              ? `自動準備油缸失敗：${ensureError}`
+              : pending
+                ? '正在準備今日油缸…'
+                : '呢日未開油缸結餘，會由上日結餘帶入（無就由 0 開始）。'}
+          </p>
+          {(ensureError || !pending) && (
+            <Button
+              type="button"
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  const result = await ensureFuelBalance(yard, date)
+                  if (result.error) {
+                    setEnsureError(result.error)
+                    toast.error(result.error)
+                  } else {
+                    setEnsureError(null)
+                    toast.success(result.ok)
+                  }
+                })
+              }
+            >
+              準備今日油缸
+            </Button>
+          )}
         </div>
       )}
 
@@ -141,13 +180,7 @@ export function FuelSheet({
                     variant="ghost"
                     className="self-start"
                     disabled={pending}
-                    onClick={() =>
-                      start(async () => {
-                        const result = await deleteFuelLog(yard, log.fuel_log_id)
-                        if (result.error) toast.error(result.error)
-                        else toast.success(result.ok)
-                      })
-                    }
+                    onClick={() => setDeleteTarget(log)}
                   >
                     刪除
                   </Button>
@@ -197,13 +230,7 @@ export function FuelSheet({
                           size="sm"
                           variant="ghost"
                           disabled={pending}
-                          onClick={() =>
-                            start(async () => {
-                              const result = await deleteFuelLog(yard, log.fuel_log_id)
-                              if (result.error) toast.error(result.error)
-                              else toast.success(result.ok)
-                            })
-                          }
+                          onClick={() => setDeleteTarget(log)}
                         >
                           刪除
                         </Button>
@@ -216,6 +243,40 @@ export function FuelSheet({
           </div>
         </>
       )}
+
+      <Dialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>刪除油表紀錄？</DialogTitle>
+            <DialogDescription>
+              {deleteTarget
+                ? `會刪除 #${deleteTarget.fuel_log_no}（${FUEL_ENTRY_LABELS[deleteTarget.entry_type]} · ${deleteTarget.company_name}）。`
+                : ''}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>取消</DialogClose>
+            <Button
+              variant="destructive"
+              disabled={pending || !deleteTarget}
+              onClick={() => {
+                if (!deleteTarget) return
+                const id = deleteTarget.fuel_log_id
+                start(async () => {
+                  const result = await deleteFuelLog(yard, id)
+                  if (result.error) toast.error(result.error)
+                  else {
+                    toast.success(result.ok)
+                    setDeleteTarget(null)
+                  }
+                })
+              }}
+            >
+              {pending ? '刪除中…' : '確認刪除'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

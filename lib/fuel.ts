@@ -10,10 +10,10 @@ export async function loadFuelPage(yard: string, date: string) {
     await Promise.all([
       supabase
         .from('daily_sheets')
-        .select('status')
+        .select('status, operator_name')
         .eq('yard_code', yard)
         .eq('business_date', date)
-        .maybeSingle<{ status: 'open' | 'closed' }>(),
+        .maybeSingle<{ status: 'open' | 'closed'; operator_name: string | null }>(),
       supabase
         .from('fuel_logs')
         .select(

@@ -390,6 +390,34 @@ export async function generateFloatingData(
   if (!items.length) return { ok: '沒有需要填入的空白欄位。' }
 
   const supabase = await createClient()
+  const blocked = await requireWritableOpenSheet(supabase, yard, date)
+  if (blocked) return blocked
+
+  // Prefer RPC when available (assert + estimated upsert); fall back to guarded client upsert.
+  const rpc = await supabase.rpc('generate_floating_readings', {
+    p_yard: yard,
+    p_date: date,
+    p_items: items.map((item) => ({
+      log_id: item.logId,
+      slot: item.slot,
+      value: item.value,
+    })),
+  })
+  if (!rpc.error) {
+    refresh(yard)
+    revalidatePath(`/${yard}/fridge`)
+    revalidatePath(`/${yard}/readings`)
+    const count = Number(rpc.data ?? 0)
+    return {
+      ok:
+        count > 0
+          ? `已成功根據 Set Point 為空白欄位填入 ${count} 個估算溫度。`
+          : '現時所有欄位皆有人手輸入數據，未有覆蓋任何資料。',
+    }
+  }
+  if (rpc.error.code !== 'PGRST202' && rpc.error.code !== '42883') {
+    return dbError(rpc.error)
+  }
 
   // 1. Double-check live database to fetch ALL existing readings for these logs
   const logIds = Array.from(new Set(items.map((i) => i.logId)))

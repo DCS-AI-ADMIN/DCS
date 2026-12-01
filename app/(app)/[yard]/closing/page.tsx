@@ -12,6 +12,7 @@ import { resolveDefaultDate } from '@/lib/fridge'
 import { getYardOrNotFound } from '@/lib/yard'
 
 export const metadata = { title: '埋數｜港龍貨櫃' }
+export const maxDuration = 300
 
 export default async function ClosingPage({
   params,

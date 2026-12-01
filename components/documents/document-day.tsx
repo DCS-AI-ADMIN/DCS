@@ -37,6 +37,8 @@ export function DocumentDay({ yard, day }: { yard: string; day: Day }) {
   const printable = day.customers.filter((c) => c.print_customer_sheet)
   const others = day.customers.filter((c) => !c.print_customer_sheet)
   const showArchiveHints = day.status === 'closed'
+  const liveDocs = day.needs_pdf_regen
+  const liveHint = liveDocs ? '即時資料（非封存版本；請重新封存）' : undefined
 
   return (
     <section className="flex flex-col gap-4 rounded-lg border bg-card p-4" aria-label={fmtDate(date)}>
@@ -48,6 +50,7 @@ export function DocumentDay({ yard, day }: { yard: string; day: Day }) {
           </h2>
           {day.status === 'closed' ? <Badge variant="secondary">已埋數</Badge> : <Badge variant="outline">未埋數</Badge>}
           {day.needs_pdf_regen && <Badge variant="destructive">要重新封存</Badge>}
+          {liveDocs && <Badge variant="outline">下載為即時資料</Badge>}
           {showArchiveHints && day.archiveCount > 0 && !day.needs_pdf_regen && (
             <Badge variant="outline">已封存 {day.archiveCount}</Badge>
           )}
@@ -72,12 +75,20 @@ export function DocumentDay({ yard, day }: { yard: string; day: Day }) {
         <DocLink
           href={`${base}/internal/${date}`}
           excelHref={`${base}/internal/${date}/excel`}
-          label={day.internalRevision ? `雪櫃表（r${day.internalRevision}）` : '雪櫃表'}
+          label={
+            liveDocs
+              ? '雪櫃表（即時）'
+              : day.internalRevision
+                ? `雪櫃表（r${day.internalRevision}）`
+                : '雪櫃表'
+          }
+          title={liveHint}
+          excelLive={liveDocs}
           primary
         />
-        {day.showFuel && <DocLink href={`${base}/fuel/${date}`} label="油表" />}
+        {day.showFuel && <DocLink href={`${base}/fuel/${date}`} label="油表" title={liveHint} />}
         {day.transferCount > 0 && (
-          <DocLink href={`${base}/transfers/${date}`} label={`過貨表（${day.transferCount}）`} />
+          <DocLink href={`${base}/transfers/${date}`} label={`過貨表（${day.transferCount}）`} title={liveHint} />
         )}
       </div>
 
@@ -93,8 +104,14 @@ export function DocumentDay({ yard, day }: { yard: string; day: Day }) {
                   key={c.id}
                   href={`${base}/customer/${date}/${c.id}`}
                   excelHref={`${base}/customer/${date}/${c.id}/excel`}
-                  label={`${c.short_code || c.name}（${c.count}${c.archivedRevision ? ` · r${c.archivedRevision}` : ''}）`}
-                  title={c.print_customer_sheet ? c.name : `${c.name}（預設唔印客戶表）`}
+                  label={`${c.short_code || c.name}（${c.count}${
+                    liveDocs ? ' · 即時' : c.archivedRevision ? ` · r${c.archivedRevision}` : ''
+                  }）`}
+                  title={
+                    liveHint ??
+                    (c.print_customer_sheet ? c.name : `${c.name}（預設唔印客戶表）`)
+                  }
+                  excelLive={liveDocs}
                   muted={!c.print_customer_sheet}
                 />
               ))}
@@ -115,6 +132,7 @@ function DocLink({
   title,
   primary,
   muted,
+  excelLive,
 }: {
   href: string
   excelHref?: string
@@ -122,7 +140,11 @@ function DocLink({
   title?: string
   primary?: boolean
   muted?: boolean
+  excelLive?: boolean
 }) {
+  const excelTitle = excelLive
+    ? `下載 Excel（即時資料，非封存版本）：${label}`
+    : `下載 Excel：${label}`
   return (
     <span
       className={`inline-flex items-stretch overflow-hidden rounded-md border text-sm ${
@@ -142,7 +164,7 @@ function DocLink({
       <a
         href={`${href}?download`}
         className="inline-flex items-center border-l px-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        title={`下載 PDF：${label}`}
+        title={title ?? `下載 PDF：${label}`}
       >
         <Download className="size-4" aria-hidden="true" />
         <span className="sr-only">下載 PDF {label}</span>
@@ -151,10 +173,10 @@ function DocLink({
         <a
           href={excelHref}
           className="inline-flex items-center border-l px-2 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          title={`下載 Excel：${label}`}
+          title={excelTitle}
         >
           <ExcelIcon className="size-4" />
-          <span className="sr-only">下載 Excel {label}</span>
+          <span className="sr-only">{excelTitle}</span>
         </a>
       ) : null}
     </span>
