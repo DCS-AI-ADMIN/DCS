@@ -1,8 +1,9 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { Bell, BellRing, CheckCheck } from 'lucide-react'
+import { Bell, BellRing, CheckCheck, ListOrdered } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -164,9 +165,20 @@ export function SlotReminder({
 
       <div className="flex flex-wrap items-center gap-2">
         {isToday && <NotifyButton on={notifyOn} onEnable={enableNotify} />}
+        {due && (
+          <Button
+            size="sm"
+            variant={dueMissing > 0 ? 'default' : 'outline'}
+            nativeButton={false}
+            render={<Link href={`/${yard}/readings/${date}/${due}`} />}
+          >
+            <ListOrdered className="size-4" aria-hidden="true" />
+            {due} 巡抄
+          </Button>
+        )}
         {editable &&
           outstanding.map((s) => (
-            <Button key={s} size="sm" variant={s === due ? 'default' : 'outline'} onClick={() => setTarget(s)}>
+            <Button key={s} size="sm" variant="outline" onClick={() => setTarget(s)}>
               <CheckCheck className="size-4" aria-hidden="true" />
               {s} 全部正常
             </Button>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState, useTransition } from 'react'
+import { useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -89,6 +89,7 @@ export function FuelSheet({
         <AddFuelForm
           yard={yard}
           date={date}
+          parties={parties}
           defaultCompany={defaultCompany}
           defaultSupplier={defaultSupplier}
           varianceDefault={varianceDefault}
@@ -231,17 +232,20 @@ function fmtDelta(n: number) {
 function AddFuelForm({
   yard,
   date,
+  parties,
   defaultCompany,
   defaultSupplier,
   varianceDefault = null,
 }: {
   yard: string
   date: string
+  parties: FuelParty[]
   defaultCompany: string
   defaultSupplier: string
   varianceDefault?: number | null
 }) {
   const [pending, start] = useTransition()
+  const amountRef = useRef<HTMLInputElement>(null)
   const [entryType, setEntryType] = useState<FuelEntryType>('consumption')
   const [amount, setAmount] = useState('')
   const [companyName, setCompanyName] = useState(defaultCompany)
@@ -256,6 +260,16 @@ function AddFuelForm({
   const [varianceTarget, setVarianceTarget] = useState(
     varianceDefault === null || varianceDefault === undefined ? '' : String(varianceDefault),
   )
+
+  const suppliers = parties.filter((p) => p.kind === 'supplier')
+  const companies = parties.filter((p) => p.kind === 'equipment_company')
+  const amountNum = num(amount)
+  const derivedHint =
+    entryType === 'consumption' && amountNum != null
+      ? `會記 油錶 +${amountNum}／油缸 −${amountNum}`
+      : entryType === 'refill' && amountNum != null
+        ? `會記 油缸 +${amountNum}`
+        : null
 
   return (
     <form
@@ -289,7 +303,8 @@ function AddFuelForm({
             setNote('')
             setMeterDelta('')
             setTankDelta('')
-            setVarianceTarget('')
+            setVarianceTarget(varianceDefault != null ? String(varianceDefault) : '')
+            queueMicrotask(() => amountRef.current?.focus())
           }
         })
       }}
@@ -325,7 +340,16 @@ function AddFuelForm({
       <div className="grid gap-4 md:grid-cols-3">
         {(entryType === 'consumption' || entryType === 'refill') && (
           <Field label="數量" htmlFor="fuel-amount">
-            <Input id="fuel-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className="h-10" required />
+            <Input
+              id="fuel-amount"
+              ref={amountRef}
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              className="h-10"
+              required
+            />
+            {derivedHint && <p className="text-xs text-muted-foreground">{derivedHint}</p>}
           </Field>
         )}
         {entryType === 'adjustment' && (
@@ -343,17 +367,37 @@ function AddFuelForm({
             <Input id="fuel-target" inputMode="decimal" value={varianceTarget} onChange={(e) => setVarianceTarget(e.target.value)} className="h-10" required />
           </Field>
         )}
-        <Field label="公司" htmlFor="fuel-company">
+        <Field label={entryType === 'refill' ? '油公司' : '公司'} htmlFor="fuel-company">
           <Input
             id="fuel-company"
+            list={entryType === 'refill' ? 'fuel-suppliers' : 'fuel-companies'}
             value={entryType === 'refill' ? supplierName : companyName}
             onChange={(e) => (entryType === 'refill' ? setSupplierName(e.target.value) : setCompanyName(e.target.value))}
             className="h-10"
             required
           />
+          <datalist id="fuel-suppliers">
+            {suppliers.map((p) => (
+              <option key={p.id} value={p.name} />
+            ))}
+          </datalist>
+          <datalist id="fuel-companies">
+            {companies.map((p) => (
+              <option key={p.id} value={p.name} />
+            ))}
+          </datalist>
         </Field>
         {entryType === 'consumption' && (
           <>
+            <Field label="設備公司" htmlFor="fuel-equip-company">
+              <Input
+                id="fuel-equip-company"
+                list="fuel-companies"
+                value={equipmentCompany}
+                onChange={(e) => setEquipmentCompany(e.target.value)}
+                className="h-10"
+              />
+            </Field>
             <Field label="設備" htmlFor="fuel-equip">
               <Input id="fuel-equip" value={equipmentLabel} onChange={(e) => setEquipmentLabel(e.target.value)} placeholder="例如 K10" className="h-10" />
             </Field>
