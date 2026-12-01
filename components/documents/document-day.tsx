@@ -1,4 +1,7 @@
-import { Download, FileText } from 'lucide-react'
+'use client'
+
+import { useState } from 'react'
+import { ChevronDown, Download, FileText } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { DispatchList } from '@/components/documents/dispatch-list'
 import { DispatchQueueButton } from '@/components/documents/dispatch-queue-button'
@@ -7,6 +10,7 @@ import { ExcelIcon } from '@/components/documents/excel-icon'
 import { RearchiveButton } from '@/components/documents/rearchive-button'
 import { fmtDate, fmtWeekday } from '@/lib/dates'
 import type { EmailDispatch } from '@/lib/mail/dispatch'
+import { cn } from '@/lib/utils'
 
 type Day = {
   business_date: string
@@ -31,7 +35,19 @@ type Day = {
   internalRevision: number | null
 }
 
-export function DocumentDay({ yard, day }: { yard: string; day: Day }) {
+export function DocumentDay({
+  yard,
+  day,
+  defaultOpen = false,
+}: {
+  yard: string
+  day: Day
+  defaultOpen?: boolean
+}) {
+  const forceOpen = day.needs_pdf_regen
+  const [open, setOpen] = useState(defaultOpen || forceOpen)
+  const expanded = open || forceOpen
+
   const base = `/${yard}/documents`
   const date = day.business_date
   const printable = day.customers.filter((c) => c.print_customer_sheet)
@@ -41,8 +57,13 @@ export function DocumentDay({ yard, day }: { yard: string; day: Day }) {
   const liveHint = liveDocs ? '即時資料（非封存版本；請重新封存）' : undefined
 
   return (
-    <section className="flex flex-col gap-4 rounded-lg border bg-card p-4" aria-label={fmtDate(date)}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section className="flex flex-col rounded-lg border bg-card" aria-label={fmtDate(date)}>
+      <button
+        type="button"
+        className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3 text-left"
+        aria-expanded={expanded}
+        onClick={() => setOpen((v) => !v)}
+      >
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="font-mono text-base font-semibold">
             {fmtDate(date)}
@@ -50,77 +71,86 @@ export function DocumentDay({ yard, day }: { yard: string; day: Day }) {
           </h2>
           {day.status === 'closed' ? <Badge variant="secondary">已埋數</Badge> : <Badge variant="outline">未埋數</Badge>}
           {day.needs_pdf_regen && <Badge variant="destructive">要重新封存</Badge>}
-          {liveDocs && <Badge variant="outline">下載為即時資料</Badge>}
+          {liveDocs && expanded && <Badge variant="outline">下載為即時資料</Badge>}
           {showArchiveHints && day.archiveCount > 0 && !day.needs_pdf_regen && (
             <Badge variant="outline">已封存 {day.archiveCount}</Badge>
           )}
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
           <span className="text-sm text-muted-foreground">使用者：{day.operator_name || '未揀'}</span>
-          {day.canRearchive && day.status === 'closed' && (day.needs_pdf_regen || day.archiveCount === 0) && (
-            <RearchiveButton yard={yard} date={date} />
-          )}
-          {day.canQueueEmail && day.status === 'closed' && day.archiveCount > 0 && !day.needs_pdf_regen && (
-            <DispatchQueueButton yard={yard} date={date} />
-          )}
-          {day.canSendEmail &&
-            day.status === 'closed' &&
-            day.dispatches.some((d) => d.status === 'pending' || d.status === 'failed') && (
-              <DispatchSendButton yard={yard} date={date} />
-            )}
         </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <DocLink
-          href={`${base}/internal/${date}`}
-          excelHref={`${base}/internal/${date}/excel`}
-          label={
-            liveDocs
-              ? '雪櫃表（即時）'
-              : day.internalRevision
-                ? `雪櫃表（r${day.internalRevision}）`
-                : '雪櫃表'
-          }
-          title={liveHint}
-          excelLive={liveDocs}
-          primary
+        <ChevronDown
+          className={cn('size-4 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-180')}
+          aria-hidden="true"
         />
-        {day.showFuel && <DocLink href={`${base}/fuel/${date}`} label="油表" title={liveHint} />}
-        {day.transferCount > 0 && (
-          <DocLink href={`${base}/transfers/${date}`} label={`過貨表（${day.transferCount}）`} title={liveHint} />
-        )}
-      </div>
+      </button>
 
-      {day.status === 'closed' && (
-        <div className="flex flex-col gap-2">
-          <h3 className="text-xs font-medium text-muted-foreground">客戶雪櫃表</h3>
-          {day.customers.length === 0 ? (
-            <p className="text-sm text-muted-foreground">當日冇客戶雪櫃記錄。</p>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {[...printable, ...others].map((c) => (
-                <DocLink
-                  key={c.id}
-                  href={`${base}/customer/${date}/${c.id}`}
-                  excelHref={`${base}/customer/${date}/${c.id}/excel`}
-                  label={`${c.short_code || c.name}（${c.count}${
-                    liveDocs ? ' · 即時' : c.archivedRevision ? ` · r${c.archivedRevision}` : ''
-                  }）`}
-                  title={
-                    liveHint ??
-                    (c.print_customer_sheet ? c.name : `${c.name}（預設唔印客戶表）`)
-                  }
-                  excelLive={liveDocs}
-                  muted={!c.print_customer_sheet}
-                />
-              ))}
+      {expanded && (
+        <div className="flex flex-col gap-4 border-t px-4 py-4">
+          <div className="flex flex-wrap items-center gap-3">
+            {day.canRearchive && day.status === 'closed' && (day.needs_pdf_regen || day.archiveCount === 0) && (
+              <RearchiveButton yard={yard} date={date} />
+            )}
+            {day.canQueueEmail && day.status === 'closed' && day.archiveCount > 0 && !day.needs_pdf_regen && (
+              <DispatchQueueButton yard={yard} date={date} />
+            )}
+            {day.canSendEmail &&
+              day.status === 'closed' &&
+              day.dispatches.some((d) => d.status === 'pending' || d.status === 'failed') && (
+                <DispatchSendButton yard={yard} date={date} />
+              )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <DocLink
+              href={`${base}/internal/${date}`}
+              excelHref={`${base}/internal/${date}/excel`}
+              label={
+                liveDocs
+                  ? '雪櫃表（即時）'
+                  : day.internalRevision
+                    ? `雪櫃表（r${day.internalRevision}）`
+                    : '雪櫃表'
+              }
+              title={liveHint}
+              excelLive={liveDocs}
+              primary
+            />
+            {day.showFuel && <DocLink href={`${base}/fuel/${date}`} label="油表" title={liveHint} />}
+            {day.transferCount > 0 && (
+              <DocLink href={`${base}/transfers/${date}`} label={`過貨表（${day.transferCount}）`} title={liveHint} />
+            )}
+          </div>
+
+          {day.status === 'closed' && (
+            <div className="flex flex-col gap-2">
+              <h3 className="text-xs font-medium text-muted-foreground">客戶雪櫃表</h3>
+              {day.customers.length === 0 ? (
+                <p className="text-sm text-muted-foreground">當日冇客戶雪櫃記錄。</p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {[...printable, ...others].map((c) => (
+                    <DocLink
+                      key={c.id}
+                      href={`${base}/customer/${date}/${c.id}`}
+                      excelHref={`${base}/customer/${date}/${c.id}/excel`}
+                      label={`${c.short_code || c.name}（${c.count}${
+                        liveDocs ? ' · 即時' : c.archivedRevision ? ` · r${c.archivedRevision}` : ''
+                      }）`}
+                      title={
+                        liveHint ??
+                        (c.print_customer_sheet ? c.name : `${c.name}（預設唔印客戶表）`)
+                      }
+                      excelLive={liveDocs}
+                      muted={!c.print_customer_sheet}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           )}
+
+          {day.status === 'closed' && <DispatchList rows={day.dispatches} />}
         </div>
       )}
-
-      {day.status === 'closed' && <DispatchList rows={day.dispatches} />}
     </section>
   )
 }
@@ -150,6 +180,7 @@ function DocLink({
       className={`inline-flex items-stretch overflow-hidden rounded-md border text-sm ${
         primary ? 'border-primary' : ''
       } ${muted ? 'opacity-60' : ''}`}
+      onClick={(e) => e.stopPropagation()}
     >
       <a
         href={href}

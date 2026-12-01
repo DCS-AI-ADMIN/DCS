@@ -39,9 +39,6 @@ export default async function FuelPage({
             油表
             {data.sheet?.status === 'closed' && <Badge variant="secondary">已埋數</Badge>}
           </h1>
-          <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">
-            入油、用油、調整同順差；油缸結餘按日累計。要先開日先可以入數。
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <DateBar yard={yard.code} date={date} basePath="fuel" />

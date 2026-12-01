@@ -120,10 +120,10 @@ export function SlotReminder({
   if (passed.length === 0) {
     if (!isToday || !next) return null
     return (
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3 text-sm">
-        <p className="text-muted-foreground">
-          下一次抄溫：<span className="font-mono font-semibold text-foreground">{next}</span>
-        </p>
+      <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+        <span>
+          下一次抄溫 <span className="font-mono font-semibold text-foreground">{next}</span>
+        </span>
         <NotifyButton on={notifyOn} onEnable={enableNotify} />
       </div>
     )
@@ -131,6 +131,41 @@ export function SlotReminder({
 
   const outstanding = passed.filter((s) => missingOf(s).length > 0)
   const targetList = target ? missingOf(target) : []
+  const calm = outstanding.length === 0
+
+  if (calm) {
+    return (
+      <div className="flex flex-wrap items-center gap-3 text-sm" aria-label="抄溫提示">
+        <span className="text-muted-foreground">
+          {due ? (
+            <>
+              <span className="font-mono font-semibold text-foreground">{due}</span> 已抄齊
+            </>
+          ) : (
+            '所有時段已過'
+          )}
+          {next ? (
+            <>
+              {' '}
+              · 下一次 <span className="font-mono font-semibold text-foreground">{next}</span>
+            </>
+          ) : null}
+        </span>
+        {isToday && <NotifyButton on={notifyOn} onEnable={enableNotify} />}
+        {due && (
+          <Button
+            size="sm"
+            variant="outline"
+            nativeButton={false}
+            render={<Link href={`/${yard}/readings/${date}/${slotToParam(due)}`} />}
+          >
+            <ListOrdered className="size-4" aria-hidden="true" />
+            巡抄
+          </Button>
+        )}
+      </div>
+    )
+  }
 
   return (
     <section

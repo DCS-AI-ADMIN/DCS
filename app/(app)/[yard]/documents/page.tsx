@@ -127,9 +127,9 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
           {yard.code} 場 · {yard.name}
         </span>
         <h1 className="text-2xl font-bold text-balance">PDF 文件庫</h1>
-        <p className="text-sm leading-relaxed text-muted-foreground text-pretty">
-          埋數後會封存內部／客戶雪櫃表；有封存就讀 Storage。可建立寄件清單
-          {mailReady ? '，並用 Resend 寄出待寄郵件。' : '（寄信需設定 RESEND_API_KEY）。'}
+        <p className="text-sm text-muted-foreground">
+          埋數後封存 PDF；可下載同寄件。
+          {!mailReady && role === 'admin' ? ' 寄信需設定 RESEND_API_KEY。' : ''}
         </p>
       </header>
 
@@ -137,9 +137,13 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
         <p className="rounded-lg border border-dashed bg-card p-8 text-sm text-muted-foreground">未有雪櫃表。</p>
       ) : (
         <ul className="flex flex-col gap-3">
-          {days.map((day) => (
+          {days.map((day, index) => (
             <li key={day.business_date}>
-              <DocumentDay yard={yard.code} day={day} />
+              <DocumentDay
+                yard={yard.code}
+                day={day}
+                defaultOpen={index < 2 || day.needs_pdf_regen}
+              />
             </li>
           ))}
         </ul>

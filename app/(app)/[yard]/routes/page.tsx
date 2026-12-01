@@ -6,7 +6,7 @@ import { RouteBoard } from '@/components/routes/route-board'
 import { RouteList } from '@/components/routes/route-list'
 import { RouteReading } from '@/components/routes/route-reading'
 import { QuickEntry } from '@/components/routes/quick-entry'
-import { PublishButton } from '@/components/routes/publish-button'
+import { RouteListHint } from '@/components/routes/route-list-hint'
 import { ClearRouteButton } from '@/components/routes/clear-route-button'
 import { TempLayoutButton } from '@/components/routes/temp-layout-button'
 import { canWrite, requireUser } from '@/lib/auth'
@@ -102,14 +102,12 @@ export default async function RoutesPage({
           {tab === 'list' && (
             <>
               {writer && data.positions.length > 0 && (
-                <div className="flex flex-col gap-2 rounded-lg border bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-sm leading-relaxed text-muted-foreground">
-                    {listLocked
-                      ? '列表已鎖定。經視覺圖或抄溫度移位會照樣同步到列表。'
-                      : '列表可以修改。改好之後按「鎖定路線圖」。'}
-                  </p>
-                  <PublishButton yard={yard.code} date={date} status={data.status ?? 'draft'} />
-                </div>
+                <RouteListHint
+                  yard={yard.code}
+                  date={date}
+                  status={data.status ?? 'draft'}
+                  locked={listLocked}
+                />
               )}
               {writer && !listLocked && (
                 <QuickEntry

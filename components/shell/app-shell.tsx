@@ -6,13 +6,16 @@ import { usePathname } from 'next/navigation'
 import {
   Building2,
   CalendarClock,
+  ChevronDown,
   FileText,
   Fuel,
   LayoutGrid,
+  MapPinned,
   PanelLeftClose,
   PanelLeftOpen,
   Route,
   Rows3,
+  Settings2,
   Snowflake,
   Truck,
   UserRound,
@@ -31,6 +34,16 @@ const YARD_NAV = [
   { segment: 'transfers', label: '過貨', icon: Truck },
   { segment: 'fuel', label: '油表', icon: Fuel },
   { segment: 'documents', label: '文件', icon: FileText },
+] as const
+
+const SETTINGS_NAV = [
+  { href: '/settings/yards', label: '場地資料', icon: MapPinned },
+  { href: '/settings/customers', label: '客戶管理', icon: Building2 },
+  { href: '/settings/schedule', label: '假期時段', icon: CalendarClock },
+  { href: '/settings/bays', label: '場地底位', icon: Rows3 },
+  { href: '/settings/fuel', label: '油表設定', icon: Fuel },
+  { href: '/settings/operators', label: '使用者名單', icon: UserRound },
+  { href: '/settings/users', label: '用戶管理', icon: Users },
 ] as const
 
 const MOBILE_COLS: Record<number, string> = {
@@ -56,6 +69,8 @@ export function AppShell({
 }) {
   const pathname = usePathname()
   const [collapsed, setCollapsed] = useState(defaultCollapsed)
+  const settingsActive = pathname.startsWith('/settings')
+  const [settingsOpen, setSettingsOpen] = useState(settingsActive)
   const toggleCollapsed = () => {
     const next = !collapsed
     setCollapsed(next)
@@ -71,19 +86,7 @@ export function AppShell({
     return !mod || yardHasModule(navYard ?? { modules: [] }, mod)
   })
   const mobileCols = MOBILE_COLS[Math.min(5, Math.max(1, yardNav.length))] ?? 'grid-cols-5'
-
-  const globalNav = [
-    { href: '/overview', label: '總覽', icon: LayoutGrid },
-    ...(user.role === 'admin'
-      ? [
-          { href: '/settings/customers', label: '客戶管理', icon: Building2 },
-          { href: '/settings/schedule', label: '假期時段', icon: CalendarClock },
-          { href: '/settings/bays', label: '場地底位', icon: Rows3 },
-          { href: '/settings/operators', label: '使用者名單', icon: UserRound },
-          { href: '/settings/users', label: '用戶管理', icon: Users },
-        ]
-      : []),
-  ]
+  const showSettings = settingsOpen || settingsActive
 
   return (
     <div className="flex min-h-svh flex-col lg:flex-row">
@@ -139,16 +142,62 @@ export function AppShell({
         )}
 
         <nav aria-label="系統" className="flex flex-col gap-1 border-t border-sidebar-border pt-4">
-          {globalNav.map((item) => (
-            <SidebarLink
-              key={item.href}
-              href={item.href}
-              label={item.label}
-              icon={item.icon}
-              active={pathname.startsWith(item.href)}
-              collapsed={collapsed}
-            />
-          ))}
+          <SidebarLink
+            href="/overview"
+            label="總覽"
+            icon={LayoutGrid}
+            active={pathname.startsWith('/overview')}
+            collapsed={collapsed}
+          />
+
+          {user.role === 'admin' && (
+            <div className="flex flex-col gap-1">
+              {collapsed ? (
+                <SidebarLink
+                  href="/settings/yards"
+                  label="設定"
+                  icon={Settings2}
+                  active={settingsActive}
+                  collapsed
+                />
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setSettingsOpen((o) => !o)}
+                    aria-expanded={showSettings}
+                    className={cn(
+                      'flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors',
+                      settingsActive
+                        ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
+                        : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground',
+                    )}
+                  >
+                    <Settings2 className="size-4" aria-hidden="true" />
+                    <span className="flex-1 text-left">設定</span>
+                    <ChevronDown
+                      className={cn('size-4 transition-transform', showSettings && 'rotate-180')}
+                      aria-hidden="true"
+                    />
+                  </button>
+                  {showSettings && (
+                    <div className="ml-2 flex flex-col gap-0.5 border-l border-sidebar-border pl-2">
+                      {SETTINGS_NAV.map((item) => (
+                        <SidebarLink
+                          key={item.href}
+                          href={item.href}
+                          label={item.label}
+                          icon={item.icon}
+                          active={pathname.startsWith(item.href)}
+                          collapsed={false}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
         </nav>
       </aside>
 

@@ -5,25 +5,34 @@ import { cn } from '@/lib/utils'
 export function CustomerSheetTable({
   customer,
   slots,
+  compact = false,
 }: {
   customer: CustomerSheet
   slots: { key: string; label: string | null }[]
+  compact?: boolean
 }) {
   const headingId = `cust-${customer.id}`
   return (
-    <div className="flex flex-col gap-2 rounded-md border bg-card">
-      <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
-        <h3 id={headingId} className="flex items-center gap-2 font-semibold">
-          {customer.name}
-          {customer.shortCode && <span className="font-mono text-xs text-muted-foreground">{customer.shortCode}</span>}
-        </h3>
-        <div className="flex items-center gap-2">
-          {!customer.printSheet && <Badge variant="outline">唔使印</Badge>}
-          <span className="text-sm text-muted-foreground">{customer.rows.length} 隻</span>
+    <div className={cn('flex flex-col gap-2', !compact && 'rounded-md border bg-card')}>
+      {!compact && (
+        <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+          <h3 id={headingId} className="flex items-center gap-2 font-semibold">
+            {customer.name}
+            {customer.shortCode && <span className="font-mono text-xs text-muted-foreground">{customer.shortCode}</span>}
+          </h3>
+          <div className="flex items-center gap-2">
+            {!customer.printSheet && <Badge variant="outline">唔使印</Badge>}
+            <span className="text-sm text-muted-foreground">{customer.rows.length} 隻</span>
+          </div>
         </div>
-      </div>
+      )}
+      {compact && !customer.printSheet && (
+        <p className="px-2 text-xs text-muted-foreground">
+          <Badge variant="outline">唔使印</Badge>
+        </p>
+      )}
       <div className="overflow-x-auto">
-        <table aria-labelledby={headingId} className="w-full border-collapse text-sm">
+        <table aria-label={customer.name} className="w-full border-collapse text-sm">
           <thead>
             <tr className="text-muted-foreground">
               <th scope="col" className="sticky left-0 bg-card px-4 py-2 text-left font-medium">

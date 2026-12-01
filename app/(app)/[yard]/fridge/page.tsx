@@ -7,11 +7,9 @@ import { ClosedBadge } from '@/components/closing/closing-buttons'
 import { BkReminder } from '@/components/fridge/bk'
 import { CheckInDialog } from '@/components/fridge/check-in-dialog'
 import { DateBar } from '@/components/fridge/date-bar'
-import { FloatingDataButton } from '@/components/fridge/floating-data-button'
+import { FridgeMoreMenu, FridgeStatsSummary } from '@/components/fridge/fridge-day-chrome'
 import { FridgeSheet } from '@/components/fridge/fridge-sheet'
 import { FridgeSheetWithFilters } from '@/components/fridge/fridge-sheet-filters'
-import { HolidayToggle } from '@/components/fridge/holiday-toggle'
-import { EarlyCloseDialog } from '@/components/fridge/early-close-dialog'
 import { OpenDayPanel } from '@/components/fridge/open-day-panel'
 import { OperatorSelect } from '@/components/fridge/operator-select'
 import { getOperators } from '@/lib/operators'
@@ -64,37 +62,31 @@ export default async function FridgePage({
               </Badge>
             )}
             {data.sheet?.is_custom_schedule && <Badge variant="outline">自訂時段</Badge>}
+            {data.sheet?.is_holiday && <Badge variant="secondary">假期</Badge>}
+            {data.sheet?.early_close_at && (
+              <Badge variant="destructive" className="font-mono">
+                {data.sheet.early_close_reason ?? '打風'} {data.sheet.early_close_at.slice(0, 5)} 收工
+              </Badge>
+            )}
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <DateBar yard={yard.code} date={date} basePath="fridge" />
-          {data.sheet &&
-            (editable ? (
-              <>
-                <FloatingDataButton yard={yard.code} date={date} rows={data.rows} slots={data.slots} />
-                <HolidayToggle yard={yard.code} date={date} holiday={data.sheet.is_holiday} />
-                {data.sheet.business_status !== 'CLOSED' && (
-                  <EarlyCloseDialog
-                    yard={yard.code}
-                    date={date}
-                    closeAt={data.sheet.early_close_at}
-                    reason={data.sheet.early_close_reason}
-                  />
-                )}
-              </>
-            ) : (
-              <>
-                {data.sheet.is_holiday && <Badge variant="secondary">假期</Badge>}
-                {data.sheet.early_close_at && (
-                  <Badge variant="destructive" className="font-mono">
-                    {data.sheet.early_close_reason ?? '打風'} {data.sheet.early_close_at.slice(0, 5)} 收工
-                  </Badge>
-                )}
-              </>
-            ))}
+          {editable && (
+            <FridgeMoreMenu
+              yard={yard.code}
+              date={date}
+              rows={data.rows}
+              slots={data.slots}
+              isHoliday={Boolean(data.sheet?.is_holiday)}
+              businessClosed={data.sheet?.business_status === 'CLOSED'}
+              earlyCloseAt={data.sheet?.early_close_at ?? null}
+              earlyCloseReason={data.sheet?.early_close_reason ?? null}
+            />
+          )}
           {data.sheet && (
             <Button variant="outline" nativeButton={false} render={<Link href={`/${yard.code}/closing?date=${date}`} />}>
-                <Lock className="size-4 text-lock" strokeWidth={2.5} aria-hidden="true" />
+              <Lock className="size-4 text-lock" strokeWidth={2.5} aria-hidden="true" />
               {data.sheet.status === 'closed' ? '客戶雪櫃表' : '埋數'}
             </Button>
           )}
@@ -107,13 +99,13 @@ export default async function FridgePage({
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
-            <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
-              <Stat label="上日在場" value={data.sheet.opening_fridge_count} />
-              <Stat label="今日入場" value={newToday} />
-              <Stat label="今日離場" value={exitedToday} />
-              <Stat label="今日 BK" value={bkToday} />
-              <Stat label="現時在場" value={onSite} strong />
-            </dl>
+            <FridgeStatsSummary
+              opening={data.sheet.opening_fridge_count}
+              newToday={newToday}
+              exitedToday={exitedToday}
+              bkToday={bkToday}
+              onSite={onSite}
+            />
             <OperatorSelect
               yard={yard.code}
               date={date}
@@ -149,15 +141,6 @@ export default async function FridgePage({
           {!writer && <p className="text-sm text-muted-foreground">你嘅帳戶只可以睇。</p>}
         </>
       )}
-    </div>
-  )
-}
-
-function Stat({ label, value, strong }: { label: string; value: number; strong?: boolean }) {
-  return (
-    <div className="flex items-baseline gap-2">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className={strong ? 'font-mono text-lg font-bold tabular-nums' : 'font-mono font-semibold tabular-nums'}>{value}</dd>
     </div>
   )
 }
