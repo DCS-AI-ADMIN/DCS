@@ -9,12 +9,14 @@ import { cn } from '@/lib/utils'
 
 export function LongRunButton({
   yard,
+  date,
   logId,
   containerNo,
   on,
   size = 'md',
 }: {
   yard: string
+  date?: string
   logId: string
   containerNo: string
   on: boolean
@@ -32,7 +34,7 @@ export function LongRunButton({
       onClick={() =>
         start(async () => {
           setOptimistic(!optimistic)
-          const res = await setLongRun({ yard, logId, on: !optimistic })
+          const res = await setLongRun({ yard, date, logId, on: !optimistic })
           if (res.error) toast.error(res.error)
           else toast.success(`${containerNo} ${!optimistic ? '已設為長打' : '已取消長打'}`)
         })

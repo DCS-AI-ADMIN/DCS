@@ -236,7 +236,7 @@ function BkForm({
 
   const cancel = () =>
     start(async () => {
-      const res = await cancelBk(logId)
+      const res = await cancelBk(logId, day || undefined)
       if (res.error) return setError(res.error)
       toast.success(res.ok)
       onCancelBk?.()
@@ -389,7 +389,7 @@ export function BkReminder({ yard, date, rows }: { yard: string; date: string; r
 
   const snooze = (row: FridgeRow) =>
     start(async () => {
-      const res = await snoozeBk(row.id)
+      const res = await snoozeBk(row.id, date)
       if (res.error) return void toast.error(res.error)
       markHandled(row)
       toast.info(`${row.container_no} ${res.ok}`)
