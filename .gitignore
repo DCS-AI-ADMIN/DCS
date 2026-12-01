@@ -7,6 +7,7 @@ __v0_jsx-dev-runtime.ts
 .v0-trash/
 .vercel/
 supabase/.temp/
+.cursor/hooks/*.log
 
 # Environment variables
 .env*.local
