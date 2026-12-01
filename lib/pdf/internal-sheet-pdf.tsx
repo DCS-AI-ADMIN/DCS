@@ -10,12 +10,13 @@ const MUTED = '#5b6470'
 const RULE = '#9aa3ad'
 const HEAD_BG = '#e8edf2'
 const ALERT = '#b42318'
+const ROWS_PER_PAGE = 25
 
 const s = StyleSheet.create({
-  page: { fontFamily: PDF_FONT, fontSize: 8, color: INK, paddingTop: 24, paddingBottom: 32, paddingHorizontal: 24 },
+  page: { fontFamily: PDF_FONT, fontSize: 9, color: INK, paddingTop: 22, paddingBottom: 30, paddingHorizontal: 20 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 8 },
-  title: { fontSize: 15, fontWeight: 700 },
-  sub: { fontSize: 9, color: MUTED, marginTop: 2 },
+  title: { fontSize: 16, fontWeight: 700 },
+  sub: { fontSize: 10, color: MUTED, marginTop: 2 },
   metaRow: { flexDirection: 'row', gap: 14, marginBottom: 8, paddingVertical: 5, paddingHorizontal: 6, borderWidth: 0.75, borderColor: RULE },
   metaItem: { flexDirection: 'row', gap: 4 },
   metaLabel: { color: MUTED },
@@ -23,13 +24,21 @@ const s = StyleSheet.create({
   table: { borderTopWidth: 0.75, borderLeftWidth: 0.75, borderColor: RULE },
   tr: { flexDirection: 'row' },
   th: { backgroundColor: HEAD_BG, fontWeight: 700, textAlign: 'center' },
-  cell: { borderRightWidth: 0.75, borderBottomWidth: 0.75, borderColor: RULE, paddingVertical: 3, paddingHorizontal: 2, justifyContent: 'center' },
+  cell: { borderRightWidth: 0.75, borderBottomWidth: 0.75, borderColor: RULE, paddingVertical: 2.5, paddingHorizontal: 1.5, justifyContent: 'center' },
   center: { textAlign: 'center' },
   alert: { color: ALERT, fontWeight: 700 },
-  footer: { position: 'absolute', bottom: 14, left: 24, right: 24, flexDirection: 'row', justifyContent: 'space-between', fontSize: 7, color: MUTED },
+  footer: { position: 'absolute', bottom: 12, left: 20, right: 20, flexDirection: 'row', justifyContent: 'space-between', fontSize: 8, color: MUTED },
 })
 
-const W = { idx: 18, container: 66, customer: 58, setPoint: 30, entry: 46, exit: 46, remark: 80 }
+/** Landscape A4 content ~802pt; keep entry/exit wide for date+time on one line; temp cols share the rest. */
+const W = { idx: 20, container: 70, customer: 72, setPoint: 32, entry: 78, exit: 78, remark: 72 }
+
+function chunkRows<T>(rows: T[], size: number) {
+  if (rows.length === 0) return [[]] as T[][]
+  const pages: T[][] = []
+  for (let i = 0; i < rows.length; i += size) pages.push(rows.slice(i, i + size))
+  return pages
+}
 
 function readingText(reading: Reading | undefined, forced: string | null) {
   if (forced) return { text: forced, alert: false }
@@ -63,81 +72,93 @@ export function InternalSheetPdf({
   const onSite = rows.filter((r) => r.exit_date !== date).length
   const exited = rows.length - onSite
   const newToday = rows.filter((r) => r.isNewToday).length
+  const pages = chunkRows(rows, ROWS_PER_PAGE)
 
   return (
-    <Document title={`內部雪櫃表 ${yard.code} ${date}`} author="港龍貨櫃">
-      <Page size="A4" orientation="landscape" style={s.page}>
-        <View style={s.header} fixed>
-          <View>
-            <Text style={s.title}>港龍貨櫃 · {yard.name} 內部雪櫃表</Text>
-            <Text style={s.sub}>
-              {fmtDate(date)}（{fmtWeekday(date)}）
+    <Document title={`雪櫃表 ${yard.code} ${date}`} author="港龍貨櫃">
+      {pages.map((pageRows, pageIndex) => (
+        <Page key={pageIndex} size="A4" orientation="landscape" style={s.page}>
+          <View style={s.header} fixed>
+            <View>
+              <Text style={s.title}>港龍貨櫃 · {yard.name} 雪櫃表</Text>
+              <Text style={s.sub}>
+                {fmtDate(date)}（{fmtWeekday(date)}）
+              </Text>
+            </View>
+            <Text style={s.sub}>{sheet.status === 'closed' ? '已埋數' : '未埋數（草稿）'}</Text>
+          </View>
+
+          <View style={s.metaRow}>
+            <Meta label="使用者" value={sheet.operator_name || '未揀'} />
+            <Meta label="承上" value={String(sheet.opening_fridge_count)} />
+            <Meta label="今日新入" value={String(newToday)} />
+            <Meta label="今日離場" value={String(exited)} />
+            <Meta label="現時在場" value={String(onSite)} />
+            {sheet.early_close_at && (
+              <Meta label="提早收工" value={`${sheet.early_close_at.slice(0, 5)} ${sheet.early_close_reason ?? ''}`} />
+            )}
+          </View>
+
+          <View style={s.table}>
+            <View style={[s.tr, s.th]} fixed>
+              <HeadCell width={W.idx} text="#" />
+              <HeadCell width={W.container} text="櫃號" />
+              <HeadCell width={W.customer} text="客戶" />
+              <HeadCell width={W.setPoint} text="設定" />
+              <HeadCell width={W.entry} text="入場" />
+              {slots.map((slot) => (
+                <View key={slot.slot_time} style={[s.cell, { flex: 1, minWidth: 28 }]}>
+                  <Text style={[s.center, { fontSize: 8 }]}>{slot.label || slotKey(slot.slot_time)}</Text>
+                </View>
+              ))}
+              <HeadCell width={W.exit} text="離場" />
+              <HeadCell width={W.remark} text="備註" />
+            </View>
+
+            {pageRows.map((row, i) => {
+              const rowNo = pageIndex * ROWS_PER_PAGE + i + 1
+              return (
+                <View key={row.id} style={s.tr} wrap={false}>
+                  <BodyCell width={W.idx} text={String(rowNo)} center />
+                  <BodyCell width={W.container} text={row.container_no} bold />
+                  <BodyCell width={W.customer} text={row.customer_name} center />
+                  <BodyCell width={W.setPoint} text={row.set_point === null ? '' : row.set_point.toFixed(1)} center />
+                  <BodyCell width={W.entry} text={moment(row.entry_date, row.entry_at, row.entry_label, date)} center />
+                  {slots.map((slot) => {
+                    const r = readingText(row.readings[slotKey(slot.slot_time)], slot.forced_label)
+                    return (
+                      <View key={slot.slot_time} style={[s.cell, { flex: 1, minWidth: 28 }]}>
+                        <Text style={[s.center, { fontSize: 8 }, r.alert ? s.alert : {}]}>{r.text}</Text>
+                      </View>
+                    )
+                  })}
+                  <BodyCell width={W.exit} text={moment(row.exit_date ?? date, row.exit_at, row.exit_label, date)} center />
+                  <BodyCell
+                    width={W.remark}
+                    text={[row.long_run ? '長打' : '', row.remark].filter(Boolean).join(' ')}
+                    center
+                  />
+                </View>
+              )
+            })}
+
+            {pageRows.length === 0 && (
+              <View style={s.tr}>
+                <View style={[s.cell, { flex: 1 }]}>
+                  <Text style={s.center}>當日冇雪櫃</Text>
+                </View>
+              </View>
+            )}
+          </View>
+
+          <View style={s.footer} fixed>
+            <Text>
+              {yard.name}　使用者：{sheet.operator_name || '未揀'}　* = 估計讀數
             </Text>
+            <Text render={({ pageNumber, totalPages }) => `第 ${pageNumber} / ${totalPages} 頁`} />
           </View>
-          <Text style={s.sub}>{sheet.status === 'closed' ? '已埋數' : '未埋數（草稿）'}</Text>
-        </View>
-
-        <View style={s.metaRow}>
-          <Meta label="使用者" value={sheet.operator_name || '未揀'} />
-          <Meta label="承上" value={String(sheet.opening_fridge_count)} />
-          <Meta label="今日新入" value={String(newToday)} />
-          <Meta label="今日出場" value={String(exited)} />
-          <Meta label="現時在場" value={String(onSite)} />
-          {sheet.early_close_at && <Meta label="提早收工" value={`${sheet.early_close_at.slice(0, 5)} ${sheet.early_close_reason ?? ''}`} />}
-        </View>
-
-        <View style={s.table}>
-          <View style={[s.tr, s.th]} fixed>
-            <HeadCell width={W.idx} text="#" />
-            <HeadCell width={W.container} text="櫃號" />
-            <HeadCell width={W.customer} text="客戶" />
-            <HeadCell width={W.setPoint} text="設定" />
-            <HeadCell width={W.entry} text="入場" />
-            {slots.map((slot) => (
-              <View key={slot.slot_time} style={[s.cell, { flex: 1 }]}>
-                <Text style={s.center}>{slot.label || slotKey(slot.slot_time)}</Text>
-              </View>
-            ))}
-            <HeadCell width={W.exit} text="出場" />
-            <HeadCell width={W.remark} text="備註" />
-          </View>
-
-          {rows.map((row, i) => (
-            <View key={row.id} style={s.tr} wrap={false}>
-              <BodyCell width={W.idx} text={String(i + 1)} center />
-              <BodyCell width={W.container} text={row.container_no} bold />
-              <BodyCell width={W.customer} text={row.customer_name} />
-              <BodyCell width={W.setPoint} text={row.set_point === null ? '' : row.set_point.toFixed(1)} center />
-              <BodyCell width={W.entry} text={moment(row.entry_date, row.entry_at, row.entry_label, date)} center />
-              {slots.map((slot) => {
-                const r = readingText(row.readings[slotKey(slot.slot_time)], slot.forced_label)
-                return (
-                  <View key={slot.slot_time} style={[s.cell, { flex: 1 }]}>
-                    <Text style={[s.center, r.alert ? s.alert : {}]}>{r.text}</Text>
-                  </View>
-                )
-              })}
-              <BodyCell width={W.exit} text={moment(row.exit_date ?? date, row.exit_at, row.exit_label, date)} center />
-              <BodyCell width={W.remark} text={[row.long_run ? '長途' : '', row.remark].filter(Boolean).join(' ')} />
-            </View>
-          ))}
-
-          {rows.length === 0 && (
-            <View style={s.tr}>
-              <View style={[s.cell, { flex: 1 }]}>
-                <Text style={s.center}>當日冇雪櫃</Text>
-              </View>
-            </View>
-          )}
-        </View>
-
-        <View style={s.footer} fixed>
-          <Text>
-            {yard.name}　使用者：{sheet.operator_name || '未揀'}　* = 估計讀數
-          </Text>
-          <Text render={({ pageNumber, totalPages }) => `第 ${pageNumber} / ${totalPages} 頁`} />
-        </View>
-      </Page>
+        </Page>
+      ))}
     </Document>
   )
 }
@@ -159,10 +180,22 @@ function HeadCell({ width, text }: { width: number; text: string }) {
   )
 }
 
-function BodyCell({ width, text, center, bold }: { width: number; text: string; center?: boolean; bold?: boolean }) {
+function BodyCell({
+  width,
+  text,
+  center,
+  bold,
+}: {
+  width: number
+  text: string
+  center?: boolean
+  bold?: boolean
+}) {
   return (
     <View style={[s.cell, { width }]}>
-      <Text style={[center ? s.center : {}, bold ? { fontWeight: 700 } : {}]}>{text}</Text>
+      <Text style={[center ? s.center : {}, bold ? { fontWeight: 700 } : {}]} wrap={false}>
+        {text}
+      </Text>
     </View>
   )
 }

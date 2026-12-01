@@ -20,7 +20,7 @@ const plexMono = IBM_Plex_Mono({
 
 export const metadata: Metadata = {
   title: '港龍貨櫃｜雪櫃及油表管理',
-  description: '葵涌及青衣港龍場內部雪櫃表、客戶雪櫃表、過貨表及油表管理系統',
+  description: '葵涌及青衣港龍場雪櫃表、客戶雪櫃表、過貨表及油表管理系統',
   generator: 'v0.app',
   robots: { index: false, follow: false },
   icons: {

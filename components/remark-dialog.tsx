@@ -39,7 +39,7 @@ export function RemarkDialog({
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle className="font-mono">{containerNo}</DialogTitle>
-          <DialogDescription>備註會同步到內部雪櫃表。</DialogDescription>
+          <DialogDescription>備註會同步到雪櫃表。</DialogDescription>
         </DialogHeader>
         {open && (
           <RemarkForm
