@@ -1,0 +1,319 @@
+'use client'
+
+import { useMemo, useState, useTransition } from 'react'
+import { toast } from 'sonner'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { addFuelLog, deleteFuelLog, ensureFuelBalance } from '@/app/(app)/[yard]/fuel/actions'
+import {
+  FUEL_ENTRY_LABELS,
+  type FuelBalance,
+  type FuelEntryType,
+  type FuelLog,
+  type FuelParty,
+} from '@/lib/fuel-types'
+import { cn } from '@/lib/utils'
+
+function num(v: string) {
+  if (!v.trim()) return null
+  const n = Number(v)
+  return Number.isFinite(n) ? n : null
+}
+
+export function FuelSheet({
+  yard,
+  date,
+  canEdit,
+  logs,
+  balance,
+  parties,
+}: {
+  yard: string
+  date: string
+  canEdit: boolean
+  logs: FuelLog[]
+  balance: FuelBalance | null
+  parties: FuelParty[]
+}) {
+  const [pending, start] = useTransition()
+  const defaultSupplier = parties.find((p) => p.kind === 'supplier' && p.is_default)?.name ?? '金財'
+  const defaultCompany = parties.find((p) => p.kind === 'equipment_company' && p.is_default)?.name ?? '港龍'
+
+  const totals = useMemo(() => {
+    const openingMeter = balance?.opening_meter ?? 0
+    const openingTank = balance?.opening_tank ?? 0
+    const meterDelta = logs.reduce((s, l) => s + Number(l.meter_delta), 0)
+    const tankDelta = logs.reduce((s, l) => s + Number(l.tank_delta), 0)
+    return {
+      openingMeter,
+      openingTank,
+      closingMeter: balance?.closing_meter ?? openingMeter + meterDelta,
+      closingTank: balance?.closing_tank ?? openingTank + tankDelta,
+    }
+  }, [balance, logs])
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="開市油錶" value={totals.openingMeter} />
+        <Stat label="開市油缸" value={totals.openingTank} />
+        <Stat label="結餘油錶" value={totals.closingMeter} />
+        <Stat label="結餘油缸" value={totals.closingTank} />
+      </div>
+
+      {canEdit && !balance && (
+        <div className="rounded-lg border border-dashed bg-card p-4">
+          <p className="mb-3 text-sm text-muted-foreground">呢日未開油缸結餘，會由上日結餘帶入（無就由 0 開始）。</p>
+          <Button
+            type="button"
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                const result = await ensureFuelBalance(yard, date)
+                if (result.error) toast.error(result.error)
+                else toast.success(result.ok)
+              })
+            }
+          >
+            準備今日油缸
+          </Button>
+        </div>
+      )}
+
+      {canEdit && <AddFuelForm yard={yard} date={date} defaultCompany={defaultCompany} defaultSupplier={defaultSupplier} />}
+
+      {logs.length === 0 ? (
+        <p className="rounded-lg border border-dashed bg-card p-8 text-sm text-muted-foreground">未有油表紀錄。</p>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border bg-card">
+          <table className="w-full min-w-[720px] border-collapse text-sm">
+            <thead>
+              <tr className="border-b text-muted-foreground">
+                <th className="px-3 py-2 text-left font-medium">#</th>
+                <th className="px-3 py-2 text-left font-medium">類型</th>
+                <th className="px-3 py-2 text-left font-medium">公司</th>
+                <th className="px-3 py-2 text-left font-medium">設備</th>
+                <th className="px-3 py-2 text-right font-medium">油錶Δ</th>
+                <th className="px-3 py-2 text-right font-medium">油缸Δ</th>
+                <th className="px-3 py-2 text-left font-medium">備註</th>
+                {canEdit && <th className="px-3 py-2 text-left font-medium" />}
+              </tr>
+            </thead>
+            <tbody>
+              {logs.map((log) => (
+                <tr key={log.fuel_log_id} className="border-b last:border-0">
+                  <td className="px-3 py-2 font-mono">{log.fuel_log_no}</td>
+                  <td className="px-3 py-2">
+                    <Badge variant="outline">{FUEL_ENTRY_LABELS[log.entry_type]}</Badge>
+                  </td>
+                  <td className="px-3 py-2">{log.company_name}</td>
+                  <td className="px-3 py-2 font-mono text-xs">
+                    {[log.equipment_label, log.event_time?.slice(0, 5), log.hour_meter != null ? `機鐘 ${log.hour_meter}` : null]
+                      .filter(Boolean)
+                      .join(' · ') || '—'}
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono tabular-nums">{fmtDelta(log.meter_delta)}</td>
+                  <td className="px-3 py-2 text-right font-mono tabular-nums">{fmtDelta(log.tank_delta)}</td>
+                  <td className="px-3 py-2 text-muted-foreground">
+                    {log.entry_type === 'variance'
+                      ? `目標 ${log.variance_target}（前 ${log.variance_base}）`
+                      : log.note || '—'}
+                  </td>
+                  {canEdit && (
+                    <td className="px-3 py-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={pending}
+                        onClick={() =>
+                          start(async () => {
+                            const result = await deleteFuelLog(yard, log.fuel_log_id)
+                            if (result.error) toast.error(result.error)
+                            else toast.success(result.ok)
+                          })
+                        }
+                      >
+                        刪除
+                      </Button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-lg border bg-card px-4 py-3">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="font-mono text-xl font-semibold tabular-nums">{value.toLocaleString('en-HK', { maximumFractionDigits: 2 })}</div>
+    </div>
+  )
+}
+
+function fmtDelta(n: number) {
+  const v = Number(n)
+  if (v > 0) return `+${v}`
+  return String(v)
+}
+
+function AddFuelForm({
+  yard,
+  date,
+  defaultCompany,
+  defaultSupplier,
+}: {
+  yard: string
+  date: string
+  defaultCompany: string
+  defaultSupplier: string
+}) {
+  const [pending, start] = useTransition()
+  const [entryType, setEntryType] = useState<FuelEntryType>('consumption')
+  const [amount, setAmount] = useState('')
+  const [companyName, setCompanyName] = useState(defaultCompany)
+  const [equipmentLabel, setEquipmentLabel] = useState('')
+  const [hourMeter, setHourMeter] = useState('')
+  const [eventTime, setEventTime] = useState('')
+  const [supplierName, setSupplierName] = useState(defaultSupplier)
+  const [equipmentCompany, setEquipmentCompany] = useState(defaultCompany)
+  const [note, setNote] = useState('')
+  const [meterDelta, setMeterDelta] = useState('')
+  const [tankDelta, setTankDelta] = useState('')
+  const [varianceTarget, setVarianceTarget] = useState('')
+
+  return (
+    <form
+      className="flex flex-col gap-4 rounded-lg border bg-card p-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        start(async () => {
+          const result = await addFuelLog({
+            yard,
+            date,
+            entryType,
+            amount: num(amount),
+            companyName: entryType === 'refill' ? supplierName || companyName : companyName,
+            equipmentLabel: equipmentLabel || null,
+            hourMeter: num(hourMeter),
+            eventTime: eventTime || null,
+            supplierName: entryType === 'refill' ? supplierName || null : null,
+            equipmentCompany: entryType === 'consumption' ? equipmentCompany || null : null,
+            note: note || null,
+            meterDelta: num(meterDelta),
+            tankDelta: num(tankDelta),
+            varianceTarget: num(varianceTarget),
+          })
+          if (result.error) toast.error(result.error)
+          else {
+            toast.success(result.ok)
+            setAmount('')
+            setEquipmentLabel('')
+            setHourMeter('')
+            setEventTime('')
+            setNote('')
+            setMeterDelta('')
+            setTankDelta('')
+            setVarianceTarget('')
+          }
+        })
+      }}
+    >
+      <div className="flex flex-col gap-1">
+        <h2 className="font-semibold">新增紀錄</h2>
+        <p className="text-sm text-muted-foreground">用油會加油錶減油缸；入油只加油缸；順差一日一筆。</p>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {(Object.keys(FUEL_ENTRY_LABELS) as FuelEntryType[]).map((type) => (
+          <button
+            key={type}
+            type="button"
+            onClick={() => {
+              setEntryType(type)
+              if (type === 'refill') setCompanyName(supplierName || defaultSupplier)
+              if (type === 'consumption') setCompanyName(defaultCompany)
+            }}
+            className={cn(
+              'rounded-md border px-3 py-2 text-sm',
+              entryType === type ? 'bg-primary text-primary-foreground' : 'bg-background',
+            )}
+          >
+            {FUEL_ENTRY_LABELS[type]}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-3">
+        {(entryType === 'consumption' || entryType === 'refill') && (
+          <Field label="數量" htmlFor="fuel-amount">
+            <Input id="fuel-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className="h-10" required />
+          </Field>
+        )}
+        {entryType === 'adjustment' && (
+          <>
+            <Field label="油錶Δ" htmlFor="fuel-meter">
+              <Input id="fuel-meter" inputMode="decimal" value={meterDelta} onChange={(e) => setMeterDelta(e.target.value)} className="h-10" />
+            </Field>
+            <Field label="油缸Δ" htmlFor="fuel-tank">
+              <Input id="fuel-tank" inputMode="decimal" value={tankDelta} onChange={(e) => setTankDelta(e.target.value)} className="h-10" />
+            </Field>
+          </>
+        )}
+        {entryType === 'variance' && (
+          <Field label="目標油缸" htmlFor="fuel-target">
+            <Input id="fuel-target" inputMode="decimal" value={varianceTarget} onChange={(e) => setVarianceTarget(e.target.value)} className="h-10" required />
+          </Field>
+        )}
+        <Field label="公司" htmlFor="fuel-company">
+          <Input
+            id="fuel-company"
+            value={entryType === 'refill' ? supplierName : companyName}
+            onChange={(e) => (entryType === 'refill' ? setSupplierName(e.target.value) : setCompanyName(e.target.value))}
+            className="h-10"
+            required
+          />
+        </Field>
+        {entryType === 'consumption' && (
+          <>
+            <Field label="設備" htmlFor="fuel-equip">
+              <Input id="fuel-equip" value={equipmentLabel} onChange={(e) => setEquipmentLabel(e.target.value)} placeholder="例如 K10" className="h-10" />
+            </Field>
+            <Field label="時間" htmlFor="fuel-time">
+              <Input id="fuel-time" type="time" step={300} value={eventTime} onChange={(e) => setEventTime(e.target.value)} className="h-10" />
+            </Field>
+            <Field label="機鐘" htmlFor="fuel-hour">
+              <Input id="fuel-hour" inputMode="decimal" value={hourMeter} onChange={(e) => setHourMeter(e.target.value)} className="h-10" />
+            </Field>
+          </>
+        )}
+        <Field label="備註" htmlFor="fuel-note">
+          <Input id="fuel-note" value={note} onChange={(e) => setNote(e.target.value)} className="h-10" />
+        </Field>
+      </div>
+
+      <div>
+        <Button type="submit" disabled={pending}>
+          {pending ? '儲存中…' : '加入'}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+function Field({ label, htmlFor, children }: { label: string; htmlFor: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor={htmlFor}>{label}</Label>
+      {children}
+    </div>
+  )
+}
