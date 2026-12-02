@@ -46,10 +46,13 @@ export function DocumentDay({
   yard,
   day,
   defaultOpen = false,
+  transferExportRoot = '',
 }: {
   yard: string
   day: Day
   defaultOpen?: boolean
+  /** Settings → 本機 PDF 路徑 → 過貨表 */
+  transferExportRoot?: string
 }) {
   const forceOpen = day.needs_pdf_regen
   const [open, setOpen] = useState(defaultOpen || forceOpen)
@@ -135,6 +138,7 @@ export function DocumentDay({
               <TransferExportButton
                 yard={yard}
                 date={date}
+                configuredRoot={transferExportRoot}
                 customers={day.transferCustomers.map((c) => ({
                   customerId: c.customerId,
                   customerName: c.customerName,
