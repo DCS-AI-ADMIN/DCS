@@ -9,78 +9,71 @@ import { fmtDdMmYyyy, fmtTimeLoose, plainInt } from '@/lib/pdf/legacy-format'
 import { PDF_FONT } from '@/lib/pdf/fonts'
 import type { YardHeader } from '@/lib/pdf/data'
 
-/** Match olddata/油表 letterhead layout, sized so a full day stays on one A4 page. */
+/** Match olddata/油表：Microsoft JhengHei Bold ~20–36pt, right-side meta/summary with underlines. */
 const INK = '#000000'
-const MIN_ROWS = 12
 
 const s = StyleSheet.create({
   page: {
     fontFamily: PDF_FONT,
-    fontSize: 11,
+    fontSize: 18,
     fontWeight: 700,
     color: INK,
-    paddingTop: 18,
-    paddingBottom: 20,
-    paddingHorizontal: 28,
+    paddingTop: 28,
+    paddingBottom: 36,
+    paddingHorizontal: 40,
   },
-  title: { fontSize: 20, fontWeight: 700, textAlign: 'center', marginBottom: 10 },
-  metaBlock: { alignItems: 'flex-end', marginBottom: 8, paddingRight: 4 },
-  metaLine: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: 4, minWidth: 220 },
-  metaLabel: { fontSize: 11, fontWeight: 700, marginRight: 8 },
+  title: { fontSize: 36, fontWeight: 700, textAlign: 'center', marginBottom: 28 },
+  metaBlock: { alignItems: 'flex-end', marginBottom: 18, paddingRight: 8 },
+  metaLine: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: 10, minWidth: 280 },
+  metaLabel: { fontSize: 20, fontWeight: 700, marginRight: 12 },
   metaValue: {
-    fontSize: 12,
+    fontSize: 24,
     fontWeight: 700,
-    minWidth: 110,
+    minWidth: 140,
     textAlign: 'right',
-    borderBottomWidth: 1,
+    borderBottomWidth: 1.5,
     borderBottomColor: INK,
     paddingBottom: 1,
   },
-  table: { borderTopWidth: 1, borderLeftWidth: 1, borderColor: INK, marginTop: 2 },
+  table: { borderTopWidth: 1.5, borderLeftWidth: 1.5, borderColor: INK, marginTop: 4 },
   tr: { flexDirection: 'row' },
   cell: {
-    borderRightWidth: 1,
-    borderBottomWidth: 1,
+    borderRightWidth: 1.5,
+    borderBottomWidth: 1.5,
     borderColor: INK,
-    paddingVertical: 2,
-    paddingHorizontal: 2,
+    paddingVertical: 5,
+    paddingHorizontal: 3,
     justifyContent: 'center',
-    minHeight: 16,
+    minHeight: 28,
   },
-  headText: { fontSize: 10, fontWeight: 700, textAlign: 'center' },
-  bodyText: { fontSize: 10, fontWeight: 700, textAlign: 'center' },
-  summary: { marginTop: 10, alignItems: 'flex-end', paddingRight: 4 },
-  summaryLine: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: 4, minWidth: 220 },
-  summaryLabel: { fontSize: 11, fontWeight: 700, marginRight: 8 },
+  headText: { fontSize: 20, fontWeight: 700, textAlign: 'center' },
+  bodyText: { fontSize: 18, fontWeight: 700, textAlign: 'center' },
+  summary: { marginTop: 22, alignItems: 'flex-end', paddingRight: 8 },
+  summaryLine: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: 10, minWidth: 280 },
+  summaryLabel: { fontSize: 20, fontWeight: 700, marginRight: 12 },
   summaryValue: {
-    fontSize: 12,
+    fontSize: 24,
     fontWeight: 700,
-    minWidth: 110,
+    minWidth: 140,
     textAlign: 'right',
-    borderBottomWidth: 1,
+    borderBottomWidth: 1.5,
     borderBottomColor: INK,
     paddingBottom: 1,
   },
-  signRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    marginTop: 12,
-    justifyContent: 'flex-end',
-    paddingRight: 4,
-  },
-  signLabel: { fontSize: 11, fontWeight: 700, marginRight: 8 },
+  signRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 28, justifyContent: 'flex-end', paddingRight: 8 },
+  signLabel: { fontSize: 20, fontWeight: 700, marginRight: 12 },
   signValue: {
-    fontSize: 14,
+    fontSize: 26,
     fontWeight: 700,
-    minWidth: 80,
+    minWidth: 100,
     textAlign: 'center',
-    borderBottomWidth: 1,
+    borderBottomWidth: 1.5,
     borderBottomColor: INK,
     paddingBottom: 1,
   },
 })
 
-const W = { company: 72, plate: 128, time: 58, use: 70, in: 70, var: 70 }
+const W = { company: 78, plate: 130, time: 70, use: 78, in: 78, var: 78 }
 
 function displayCompany(log: FuelLog) {
   if (log.entry_type === 'refill') return log.supplier_name || log.company_name
@@ -119,8 +112,9 @@ export function FuelSheetPdf({
   const totalOut = logs.filter((l) => l.entry_type === 'consumption').reduce((s, l) => s + Number(l.meter_delta), 0)
   const totalVar = logs.filter((l) => l.entry_type === 'variance').reduce((s, l) => s + Number(l.tank_delta), 0)
 
+  // Keep previous large typography; pad 8 rows (2 fewer than before) so one A4 page fits.
   const rowSlots: (FuelLog | null)[] = [...logs]
-  while (rowSlots.length < MIN_ROWS) rowSlots.push(null)
+  while (rowSlots.length < 8) rowSlots.push(null)
 
   return (
     <Document title={`油表 ${yard.code} ${date}`} author="港龍貨櫃">
