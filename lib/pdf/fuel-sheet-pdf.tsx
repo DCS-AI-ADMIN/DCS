@@ -9,7 +9,7 @@ import { fmtDdMmYyyy, fmtTimeLoose, plainInt } from '@/lib/pdf/legacy-format'
 import { PDF_FONT } from '@/lib/pdf/fonts'
 import type { YardHeader } from '@/lib/pdf/data'
 
-/** Match olddata/油表：Microsoft JhengHei Bold ~20–36pt, right-side meta/summary with underlines. */
+/** Match olddata/油表：large title/table; compact right-aligned opening meta to keep one A4 page. */
 const INK = '#000000'
 
 const s = StyleSheet.create({
@@ -22,16 +22,17 @@ const s = StyleSheet.create({
     paddingBottom: 36,
     paddingHorizontal: 40,
   },
-  title: { fontSize: 36, fontWeight: 700, textAlign: 'center', marginBottom: 28 },
-  metaBlock: { alignItems: 'flex-end', marginBottom: 18, paddingRight: 8 },
-  metaLine: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: 10, minWidth: 280 },
-  metaLabel: { fontSize: 20, fontWeight: 700, marginRight: 12 },
+  title: { fontSize: 36, fontWeight: 700, textAlign: 'center', marginBottom: 16 },
+  // Full width so flex-end actually parks the block on the right edge.
+  metaBlock: { width: '100%', alignItems: 'flex-end', marginBottom: 10, paddingRight: 4 },
+  metaLine: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: 4, minWidth: 220 },
+  metaLabel: { fontSize: 14, fontWeight: 700, marginRight: 8 },
   metaValue: {
-    fontSize: 24,
+    fontSize: 16,
     fontWeight: 700,
-    minWidth: 140,
+    minWidth: 110,
     textAlign: 'right',
-    borderBottomWidth: 1.5,
+    borderBottomWidth: 1,
     borderBottomColor: INK,
     paddingBottom: 1,
   },
@@ -48,7 +49,7 @@ const s = StyleSheet.create({
   },
   headText: { fontSize: 20, fontWeight: 700, textAlign: 'center' },
   bodyText: { fontSize: 18, fontWeight: 700, textAlign: 'center' },
-  summary: { marginTop: 22, alignItems: 'flex-end', paddingRight: 8 },
+  summary: { width: '100%', marginTop: 18, alignItems: 'flex-end', paddingRight: 4 },
   summaryLine: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: 10, minWidth: 280 },
   summaryLabel: { fontSize: 20, fontWeight: 700, marginRight: 12 },
   summaryValue: {
@@ -60,7 +61,14 @@ const s = StyleSheet.create({
     borderBottomColor: INK,
     paddingBottom: 1,
   },
-  signRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 28, justifyContent: 'flex-end', paddingRight: 8 },
+  signRow: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    marginTop: 24,
+    justifyContent: 'flex-end',
+    paddingRight: 4,
+  },
   signLabel: { fontSize: 20, fontWeight: 700, marginRight: 12 },
   signValue: {
     fontSize: 26,
