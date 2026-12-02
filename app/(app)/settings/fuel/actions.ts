@@ -7,7 +7,8 @@ import { createClient } from '@/lib/supabase/server'
 export type FuelSettingsState = { error?: string; ok?: string; savedAt?: number }
 
 const UUID_RE = /^[0-9a-f-]{36}$/i
-const KINDS = new Set(['supplier', 'equipment_company', 'equipment'])
+const KINDS = new Set(['supplier', 'equipment_company', 'equipment', 'refill_target'])
+const YARD_SCOPED_KINDS = new Set(['equipment', 'refill_target'])
 
 function text(formData: FormData, key: string, max = 80) {
   const v = String(formData.get(key) ?? '').trim()
@@ -44,7 +45,7 @@ export async function saveFuelParty(_prev: FuelSettingsState, formData: FormData
   const allYardCodes = [...validYardCodes]
 
   let resolvedYards = allYardCodes
-  if (kind === 'equipment') {
+  if (YARD_SCOPED_KINDS.has(kind)) {
     if (yardCodes.length === 0) return { error: '請至少揀一個場地（葵涌／青衣）。' }
     if (yardCodes.some((c) => !validYardCodes.has(c))) return { error: '場地選擇無效。' }
     resolvedYards = yardCodes

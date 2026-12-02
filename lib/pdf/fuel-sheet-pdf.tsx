@@ -2,6 +2,7 @@ import 'server-only'
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
 import {
   formatFuelPlateOrHour,
+  tankDeltaForBalance,
   type FuelBalance,
   type FuelLog,
 } from '@/lib/fuel-types'
@@ -148,9 +149,10 @@ export function FuelSheetPdf({
   const openingMeter = balance?.opening_meter ?? 0
   const openingTank = balance?.opening_tank ?? 0
   const meterDelta = logs.reduce((sum, l) => sum + Number(l.meter_delta), 0)
-  const tankDelta = logs.reduce((sum, l) => sum + Number(l.tank_delta), 0)
+  const tankDelta = logs.reduce((sum, l) => sum + tankDeltaForBalance(l), 0)
   const closingMeter = balance?.closing_meter ?? openingMeter + meterDelta
   const closingTank = balance?.closing_tank ?? openingTank + tankDelta
+  // 總來油數 includes generator refills; 油缸結餘 only counts affects_tank rows.
   const totalIn = logs.filter((l) => l.entry_type === 'refill').reduce((s, l) => s + Number(l.tank_delta), 0)
   const totalOut = logs.filter((l) => l.entry_type === 'consumption').reduce((s, l) => s + Number(l.meter_delta), 0)
   const totalVar = logs.filter((l) => l.entry_type === 'variance').reduce((s, l) => s + Number(l.tank_delta), 0)

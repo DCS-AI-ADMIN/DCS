@@ -32,7 +32,7 @@ export async function loadFuelPage(yard: string, date: string) {
       supabase
         .from('fuel_logs')
         .select(
-          'fuel_log_id, fuel_log_no, day_seq, entry_type, meter_delta, tank_delta, company_name, equipment_label, hour_meter, event_time, vehicle_plate, supplier_name, equipment_company, variance_target, variance_base, note',
+          'fuel_log_id, fuel_log_no, day_seq, entry_type, meter_delta, tank_delta, company_name, equipment_label, hour_meter, event_time, vehicle_plate, supplier_name, equipment_company, variance_target, variance_base, note, refill_target, affects_tank',
         )
         .eq('yard_code', yard)
         .eq('business_date', date)
@@ -93,6 +93,7 @@ export async function loadFuelPage(yard: string, date: string) {
   const partyCompanies = activeParties.filter((p) => p.kind === 'equipment_company').map((p) => p.name)
   const partySuppliers = activeParties.filter((p) => p.kind === 'supplier').map((p) => p.name)
   const partyEquipment = activeParties.filter((p) => p.kind === 'equipment').map((p) => p.name)
+  const partyRefillTargets = activeParties.filter((p) => p.kind === 'refill_target').map((p) => p.name)
 
   const recentCompanies = uniqueNames([
     ...todayLogs.filter((l) => l.entry_type === 'consumption').map((l) => l.company_name).reverse(),
@@ -116,6 +117,14 @@ export async function loadFuelPage(yard: string, date: string) {
     40,
   )
 
+  const recentRefillTargets = uniqueNames(
+    [
+      ...partyRefillTargets,
+      ...todayLogs.filter((l) => l.entry_type === 'refill').map((l) => l.refill_target).reverse(),
+    ],
+    20,
+  )
+
   const defaultCompany =
     lastConsumption?.company_name?.trim() ||
     activeParties.find((p) => p.kind === 'equipment_company' && p.is_default)?.name ||
@@ -124,18 +133,32 @@ export async function loadFuelPage(yard: string, date: string) {
     (lastRefill?.supplier_name || lastRefill?.company_name)?.trim() ||
     activeParties.find((p) => p.kind === 'supplier' && p.is_default)?.name ||
     '金財'
+  const defaultRefillTarget =
+    activeParties.find((p) => p.kind === 'refill_target' && p.is_default)?.name ||
+    partyRefillTargets.find((n) => n === '大油缸') ||
+    partyRefillTargets[0] ||
+    '大油缸'
+
+  // Older rows may lack new columns before migration; treat as tank-affecting.
+  const logsNormalized = todayLogs.map((l) => ({
+    ...l,
+    refill_target: l.refill_target ?? null,
+    affects_tank: l.affects_tank !== false,
+  }))
 
   return {
     sheet,
     lastDate: lastSheet?.business_date ?? null,
-    logs: todayLogs,
+    logs: logsNormalized,
     balance,
     parties: activeParties,
     varianceDefault,
     recentEquipment,
     recentCompanies,
     recentSuppliers,
+    recentRefillTargets,
     defaultCompany,
     defaultSupplier,
+    defaultRefillTarget,
   }
 }
