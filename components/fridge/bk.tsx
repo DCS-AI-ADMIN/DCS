@@ -147,7 +147,7 @@ export function BkFields({
       </fieldset>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm font-medium">提示時間</legend>
+        <legend className="mb-2 text-sm font-medium">提示時間（可留空）</legend>
         <div className="grid grid-cols-4 gap-2">
           {TIME_PRESETS.map((p) => {
             const active = !customTime && time === p.time
@@ -225,7 +225,6 @@ function BkForm({
     setError(null)
     if (!day) return setError('請揀日期')
     if (day < today) return setError('日期唔可以早過今日')
-    if (!time) return setError('請揀提示時間')
     start(async () => {
       const res = await setBk({ logId, date: day, time, transfer })
       if (res.error) return setError(res.error)

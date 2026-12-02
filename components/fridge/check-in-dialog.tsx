@@ -292,7 +292,7 @@ export function CheckInDialog({
   <span aria-hidden="true">{bkOn ? '收起 ↑' : '打開 ↓'}</span>
                 </Button>
               </div>
-              {(bkDay || bkTime) && (
+              {bkDay && (
                 <>
                   <input type="hidden" name="bk_on" value="1" />
                   <input type="hidden" name="bk_date" value={bkDay} />
@@ -300,9 +300,9 @@ export function CheckInDialog({
                   <input type="hidden" name="bk_transfer" value={bkTransfer ? '1' : '0'} />
                 </>
               )}
-              {!bkOn && bkDay && bkTime && (
+              {!bkOn && bkDay && (
                 <p className="text-xs text-muted-foreground">
-                  {`已設定：${bkDay === hkToday() ? '今日' : bkDay === addDays(hkToday(), 1) ? '明日' : fmtDate(bkDay).slice(0, 5)} ${bkTransfer ? '過貨' : bkTime}`}
+                  {`已設定：${bkDay === hkToday() ? '今日' : bkDay === addDays(hkToday(), 1) ? '明日' : fmtDate(bkDay).slice(0, 5)}${bkTransfer ? ' 過貨' : bkTime ? ` ${bkTime}` : ''}`}
                 </p>
               )}
               <div hidden={!bkOn} className="flex flex-col gap-4">
