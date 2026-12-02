@@ -9,7 +9,7 @@ import { createClient } from '@/lib/supabase/server'
 
 const MAX_BYTES = 6 * 1024 * 1024
 const DATA_URL_RE = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/
-/** Prefer Flash models; last is a thinkingBudget=0 fallback for structured OCR. */
+/** Flash models via Gateway; Vertex-hosted ones need providerOptions.vertex. */
 const MODELS = ['google/gemini-3-flash', 'google/gemini-3.5-flash', 'google/gemini-2.5-flash'] as const
 const CONTAINER_RE = /^[A-Z]{4}\d{7}$/
 
@@ -87,20 +87,96 @@ function parseDataUrl(image: string) {
   return { mediaType: `image/${match[1]}` as const, base64: match[2] }
 }
 
-function googleThinkingOptions(model: (typeof MODELS)[number]) {
-  // Gemini 3.x: minimal thinking, never emit thoughts into the text channel.
-  // Gemini 2.5: thinkingBudget 0 disables reasoning tokens that break Output.object.
-  if (model.includes('2.5')) {
-    return {
-      google: {
-        thinkingConfig: { thinkingBudget: 0, includeThoughts: false },
-      },
-    }
-  }
+/** Apply thinking disable for both Google AI and Vertex (Gateway may route either). */
+function thinkingProviderOptions(model: (typeof MODELS)[number]) {
+  const thinkingConfig = model.includes('2.5')
+    ? { thinkingBudget: 0, includeThoughts: false }
+    : { thinkingLevel: 'minimal' as const, includeThoughts: false }
   return {
-    google: {
-      thinkingConfig: { thinkingLevel: 'minimal' as const, includeThoughts: false },
-    },
+    google: { thinkingConfig, structuredOutputs: true },
+    vertex: { thinkingConfig, structuredOutputs: true },
+  }
+}
+
+function buildPrompt(bayCodes: string[]) {
+  return [
+    '呢張係貨櫃場公司系統嘅截圖，顯示每隻櫃喺邊個底、邊行、邊樓。',
+    '只讀取淺藍色格（雪櫃），其他顏色嘅櫃一律忽略。',
+    '每隻淺藍色雪櫃，讀出佢嘅櫃號同埋所在嘅底、行、樓（行同樓用阿拉伯數字）。',
+    bayCodes.length > 0 ? `呢個場有效嘅底代號：${bayCodes.join('、')}。` : '',
+    '睇唔清楚嘅櫃號唔好估，直接略過。搵唔到任何雪櫃就回傳空嘅 items。',
+    '只回傳 JSON，格式：{"items":[{"containerNo":"MSKU1234567","bay":"A1","row":1,"tier":1}]}，唔好加解釋。',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+function imageMessage(prompt: string, mediaType: string, base64: string) {
+  return {
+    role: 'user' as const,
+    content: [
+      { type: 'text' as const, text: prompt },
+      // Prefer image part with bytes; Gateway/Gemini accept this reliably.
+      { type: 'image' as const, image: Buffer.from(base64, 'base64'), mediaType },
+    ],
+  }
+}
+
+function shortError(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error ?? '')
+  return message.replace(/\s+/g, ' ').slice(0, 120)
+}
+
+async function extractWithModel(
+  model: (typeof MODELS)[number],
+  prompt: string,
+  mediaType: string,
+  base64: string,
+): Promise<ExtractedSlot[]> {
+  const providerOptions = thinkingProviderOptions(model)
+  const messages = [imageMessage(prompt, mediaType, base64)]
+
+  try {
+    const { output } = await generateText({
+      model,
+      maxRetries: 1,
+      abortSignal: AbortSignal.timeout(90_000),
+      // Top-level reasoning maps across Gateway providers; 'none' when supported.
+      reasoning: 'none',
+      output: Output.object({ schema: extractionSchema }),
+      providerOptions,
+      messages,
+    })
+    return normaliseItems(output)
+  } catch (error) {
+    if (NoObjectGeneratedError.isInstance(error)) {
+      const salvaged = salvageJson(error.text)
+      if (salvaged !== null) return salvaged
+    }
+
+    // Fallback: plain text JSON (no Output.object) — avoids thinking/schema parse traps.
+    const { text } = await generateText({
+      model,
+      maxRetries: 1,
+      abortSignal: AbortSignal.timeout(90_000),
+      reasoning: 'none',
+      providerOptions,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'text',
+              text: `${prompt}\n\nIMPORTANT: Reply with ONLY a JSON object. No markdown fences.`,
+            },
+            { type: 'image', image: Buffer.from(base64, 'base64'), mediaType },
+          ],
+        },
+      ],
+    })
+    const fromText = salvageJson(text)
+    if (fromText !== null) return fromText
+    throw error
   }
 }
 
@@ -114,45 +190,15 @@ export async function extractFridgePositions(input: {
   if (!payload) return { error: '只支援 PNG、JPG 或 WebP 圖片。' }
   if (input.image.length * 0.75 > MAX_BYTES) return { error: '圖片太大（上限 6MB）。' }
   const bayCodes = input.bayCodes.filter((c) => /^[\w-]{1,10}$/.test(c)).slice(0, 60)
-
-  const prompt = [
-    '呢張係貨櫃場公司系統嘅截圖，顯示每隻櫃喺邊個底、邊行、邊樓。',
-    '只讀取淺藍色格（雪櫃），其他顏色嘅櫃一律忽略。',
-    '每隻淺藍色雪櫃，讀出佢嘅櫃號同埋所在嘅底、行、樓（行同樓用阿拉伯數字）。',
-    bayCodes.length > 0 ? `呢個場有效嘅底代號：${bayCodes.join('、')}。` : '',
-    '睇唔清楚嘅櫃號唔好估，直接略過。搵唔到任何雪櫃就回傳空嘅 items。',
-    '只回傳符合 schema 嘅 JSON，唔好加解釋。',
-  ]
-    .filter(Boolean)
-    .join('\n')
+  const prompt = buildPrompt(bayCodes)
 
   let lastError: unknown
   for (const model of MODELS) {
     try {
-      const { output } = await generateText({
-        model,
-        maxRetries: 2,
-        abortSignal: AbortSignal.timeout(90_000),
-        output: Output.object({ schema: extractionSchema }),
-        providerOptions: googleThinkingOptions(model),
-        messages: [
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: prompt },
-              // Pure base64 + mediaType — avoid sending a full data: URL as file data.
-              { type: 'file', mediaType: payload.mediaType, data: payload.base64 },
-            ],
-          },
-        ],
-      })
-      return { items: normaliseItems(output) }
+      const items = await extractWithModel(model, prompt, payload.mediaType, payload.base64)
+      return { items }
     } catch (error) {
       lastError = error
-      if (NoObjectGeneratedError.isInstance(error)) {
-        const salvaged = salvageJson(error.text)
-        if (salvaged !== null) return { items: salvaged }
-      }
       console.error(
         `[routes] AI extraction failed with ${model}`,
         error instanceof Error ? error.message : error,
@@ -163,7 +209,12 @@ export async function extractFridgePositions(input: {
   const message = lastError instanceof Error ? lastError.message : ''
   if (/timeout|aborted/i.test(message)) return { error: 'AI 辨識超時，請再試一次。' }
   if (/api key|unauthorized|401|403/i.test(message)) return { error: 'AI 服務未設定或無權限，請聯絡管理員。' }
-  return { error: 'AI 辨識失敗，請再試或者換張清楚啲嘅截圖。' }
+  const detail = shortError(lastError)
+  return {
+    error: detail
+      ? `AI 辨識失敗（${detail}）。請再試或者換張清楚啲嘅截圖。`
+      : 'AI 辨識失敗，請再試或者換張清楚啲嘅截圖。',
+  }
 }
 
 /** Persist screenshot + candidates for audit; returns ocr_uploads.id. */
