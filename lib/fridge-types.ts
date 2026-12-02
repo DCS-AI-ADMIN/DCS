@@ -20,7 +20,13 @@ export type Reading = {
   recordedAt?: string | null
 }
 
-export type SheetSlot = { slot_time: string; label: string; forced_label: string | null }
+export type SheetSlot = {
+  slot_time: string
+  label: string
+  forced_label: string | null
+  /** 過貨打凍櫃喺呢個時段顯示 <NIL>（通常 07:30、10:30） */
+  nil_on_transfer?: boolean
+}
 
 export type FridgeRow = {
   id: string
@@ -49,6 +55,17 @@ export type FridgeRow = {
   bk_at: string | null
   bk_remind_at: string | null
   bk_transfer: boolean
+}
+
+/** 入場時間欄顯示：過貨打凍匯入一律「過貨」，唔顯示 08:00。 */
+export function entryTimeLabel(row: {
+  entry_label: string | null
+  source?: 'check_in' | 'transfer_freeze' | string | null
+  freeze_start_label?: string | null
+}) {
+  if (row.entry_label) return row.entry_label
+  if (row.source === 'transfer_freeze' || row.freeze_start_label === '過貨') return '過貨'
+  return null
 }
 
 export function isLongRun(customFields: unknown) {

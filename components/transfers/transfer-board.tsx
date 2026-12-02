@@ -34,6 +34,7 @@ import { addDays } from '@/lib/dates'
 import { NEW_CUSTOMER, type CustomerOption } from '@/lib/fridge-types'
 import { sanitizeTemp } from '@/lib/temp-input'
 import { SheetEmpty } from '@/components/sheet/sheet-empty'
+import { TransferPreviewButton } from '@/components/transfers/transfer-preview-button'
 import {
   CONTAINER_TYPE_LABELS,
   DATE_MODE_LABELS,
@@ -195,6 +196,7 @@ export function TransferBoard({
   const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'confirmed'>('all')
   const [typeFilter, setTypeFilter] = useState<'all' | TransferContainerType>('all')
   const [customerFilter, setCustomerFilter] = useState('all')
+  const [filterOpen, setFilterOpen] = useState(false)
   const [confirmedOpen, setConfirmedOpen] = useState(false)
 
   const customerNames = useMemo(() => {
@@ -236,6 +238,7 @@ export function TransferBoard({
     return (
       <TransferCard
         yard={yard}
+        date={date}
         transfer={t}
         canEdit={canEdit && t.status === 'draft'}
         canManageConfirmed={canEdit && t.status === 'confirmed'}
@@ -286,66 +289,82 @@ export function TransferBoard({
       )}
 
       {transfers.length > 0 && (
-        <div className="flex flex-col gap-3 rounded-lg border bg-card px-3 py-3">
-          <div className="flex flex-col gap-0.5">
-            <h2 className="font-semibold">已建立過貨表</h2>
-            <p className="text-xs text-muted-foreground">
-              草稿可隨時改／再儲存；齊料先正式確認。已確認若要改，用「撤回修改」變返草稿。
-            </p>
-          </div>
-          <div className="flex flex-wrap items-end gap-3">
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="tf-filter-status" className="text-xs text-muted-foreground">
-              狀態
-            </Label>
-            <select
-              id="tf-filter-status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-              className="h-9 rounded-md border bg-background px-2 text-sm"
-            >
-              <option value="all">全部</option>
-              <option value="draft">草稿</option>
-              <option value="confirmed">已確認</option>
-            </select>
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="tf-filter-type" className="text-xs text-muted-foreground">
-              櫃型
-            </Label>
-            <select
-              id="tf-filter-type"
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)}
-              className="h-9 rounded-md border bg-background px-2 text-sm"
-            >
-              <option value="all">全部</option>
-              <option value="reefer">雪櫃</option>
-              <option value="steel">鐵櫃</option>
-            </select>
-          </div>
-          <div className="flex min-w-[10rem] flex-1 flex-col gap-1">
-            <Label htmlFor="tf-filter-customer" className="text-xs text-muted-foreground">
-              客戶
-            </Label>
-            <select
-              id="tf-filter-customer"
-              value={customerFilter}
-              onChange={(e) => setCustomerFilter(e.target.value)}
-              className="h-9 rounded-md border bg-background px-2 text-sm"
-            >
-              <option value="all">全部客戶</option>
-              {customerNames.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <p className="pb-2 text-xs text-muted-foreground">
-            顯示 {orderedTransfers.length}／{transfers.length}
-          </p>
-          </div>
+        <div className="rounded-lg border bg-card">
+          <button
+            type="button"
+            className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
+            aria-expanded={filterOpen}
+            onClick={() => setFilterOpen((v) => !v)}
+          >
+            <span className="font-semibold">篩選</span>
+            <span className="flex items-center gap-2 text-xs text-muted-foreground">
+              {!filterOpen &&
+                (statusFilter !== 'all' || typeFilter !== 'all' || customerFilter !== 'all') && (
+                  <span>
+                    顯示 {orderedTransfers.length}／{transfers.length}
+                  </span>
+                )}
+              <ChevronDown
+                className={cn('size-4 transition-transform', filterOpen && 'rotate-180')}
+                aria-hidden="true"
+              />
+            </span>
+          </button>
+          {filterOpen && (
+            <div className="flex flex-wrap items-end gap-3 border-t px-3 py-3">
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="tf-filter-status" className="text-xs text-muted-foreground">
+                  狀態
+                </Label>
+                <select
+                  id="tf-filter-status"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+                  className="h-9 rounded-md border bg-background px-2 text-sm"
+                >
+                  <option value="all">全部</option>
+                  <option value="draft">草稿</option>
+                  <option value="confirmed">已確認</option>
+                </select>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="tf-filter-type" className="text-xs text-muted-foreground">
+                  櫃型
+                </Label>
+                <select
+                  id="tf-filter-type"
+                  value={typeFilter}
+                  onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)}
+                  className="h-9 rounded-md border bg-background px-2 text-sm"
+                >
+                  <option value="all">全部</option>
+                  <option value="reefer">雪櫃</option>
+                  <option value="steel">鐵櫃</option>
+                </select>
+              </div>
+              <div className="flex min-w-[10rem] flex-1 flex-col gap-1">
+                <Label htmlFor="tf-filter-customer" className="text-xs text-muted-foreground">
+                  客戶
+                </Label>
+                <select
+                  id="tf-filter-customer"
+                  value={customerFilter}
+                  onChange={(e) => setCustomerFilter(e.target.value)}
+                  className="h-9 rounded-md border bg-background px-2 text-sm"
+                >
+                  <option value="all">全部客戶</option>
+                  {customerNames.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <p className="pb-2 text-xs text-muted-foreground">
+                顯示 {orderedTransfers.length}／{transfers.length}
+              </p>
+            </div>
+          )}
         </div>
       )}
 
@@ -355,6 +374,9 @@ export function TransferBoard({
         <SheetEmpty>冇符合篩選嘅過貨表。</SheetEmpty>
       ) : (
         <div className="flex flex-col gap-4">
+          <p className="text-xs text-muted-foreground">
+            草稿可隨時改／再儲存；齊料先正式確認。已確認若要改，用「撤回修改」變返草稿。
+          </p>
           {draftTransfers.length > 0 && (
             <div className="flex flex-col gap-3">
               {canEdit && readyDraftIds.length > 0 && (
@@ -587,6 +609,7 @@ function CreateTransferForm({
 
 function TransferCard({
   yard,
+  date,
   transfer,
   canEdit,
   canManageConfirmed = false,
@@ -597,6 +620,7 @@ function TransferCard({
   sheetOpen,
 }: {
   yard: string
+  date: string
   transfer: CargoTransfer
   canEdit: boolean
   canManageConfirmed?: boolean
@@ -727,56 +751,65 @@ function TransferCard({
             )}
           </div>
         </div>
-        {canEdit && (
-          <div className="flex shrink-0 flex-wrap gap-2">
-            <Button type="button" variant="secondary" disabled={pending} onClick={flushAndSaveDraft}>
-              儲存草稿
-            </Button>
-            <Button
-              type="button"
-              disabled={pending || !canConfirm}
-              title={
-                !canConfirm
-                  ? `未齊料，唔可以正式確認：${blockers.join('；')}`
-                  : '資料已齊，正式確認過貨'
-              }
-              onClick={() => {
-                if (!canConfirm) {
-                  toast.error(blockers[0] ?? '資料未齊，請先填完或儲存草稿稍後再改')
-                  return
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <TransferPreviewButton
+            yard={yard}
+            date={date}
+            transferId={transfer.transfer_id}
+            label={`#${transfer.transfer_no} · ${transfer.customer_name}`}
+            disabled={pending}
+          />
+          {canEdit && (
+            <>
+              <Button type="button" variant="secondary" disabled={pending} onClick={flushAndSaveDraft}>
+                儲存草稿
+              </Button>
+              <Button
+                type="button"
+                disabled={pending || !canConfirm}
+                title={
+                  !canConfirm
+                    ? `未齊料，唔可以正式確認：${blockers.join('；')}`
+                    : '資料已齊，正式確認過貨'
                 }
-                setConfirmOpen(true)
-              }}
-            >
-              正式確認
-            </Button>
-            <Button type="button" variant="outline" disabled={pending} onClick={() => setCancelOpen(true)}>
-              刪除草稿
-            </Button>
-          </div>
-        )}
-        {canManageConfirmed && (
-          <div className="flex shrink-0 flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={pending}
-              title="變返草稿後可再改櫃號／對數"
-              onClick={() =>
-                start(async () => {
-                  const result = await revertTransfer(yard, transfer.transfer_id)
-                  if (result.error) toast.error(result.error)
-                  else toast.success(result.ok ?? '已撤回，可繼續修改')
-                })
-              }
-            >
-              撤回修改
-            </Button>
-            <Button type="button" variant="destructive" disabled={pending} onClick={() => setVoidOpen(true)}>
-              作廢
-            </Button>
-          </div>
-        )}
+                onClick={() => {
+                  if (!canConfirm) {
+                    toast.error(blockers[0] ?? '資料未齊，請先填完或儲存草稿稍後再改')
+                    return
+                  }
+                  setConfirmOpen(true)
+                }}
+              >
+                正式確認
+              </Button>
+              <Button type="button" variant="outline" disabled={pending} onClick={() => setCancelOpen(true)}>
+                刪除草稿
+              </Button>
+            </>
+          )}
+          {canManageConfirmed && (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pending}
+                title="變返草稿後可再改櫃號／對數"
+                onClick={() =>
+                  start(async () => {
+                    const result = await revertTransfer(yard, transfer.transfer_id)
+                    if (result.error) toast.error(result.error)
+                    else toast.success(result.ok ?? '已撤回，可繼續修改')
+                  })
+                }
+              >
+                撤回修改
+              </Button>
+              <Button type="button" variant="destructive" disabled={pending} onClick={() => setVoidOpen(true)}>
+                作廢
+              </Button>
+            </>
+          )}
+        </div>
       </header>
 
       <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>

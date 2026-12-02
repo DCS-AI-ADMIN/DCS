@@ -17,6 +17,15 @@ export function inFreezeWindow(key: string, start: string | null, end: string | 
 
 export type SlotCellKind = 'editable' | 'out' | 'nil' | 'forced'
 
+function isTransferFreezeEntry(row: FridgeRow, date: string) {
+  if (row.entry_date !== date) return false
+  return (
+    row.source === 'transfer_freeze' ||
+    row.freeze_start_label === '過貨' ||
+    row.entry_label === '過貨'
+  )
+}
+
 /** Mirror sheet-row display rules: OUT / NIL / forced slots are not「未抄」. */
 export function slotCellKind(row: FridgeRow, slot: SheetSlot, date: string): SlotCellKind {
   if (slot.forced_label) return 'forced'
@@ -31,9 +40,13 @@ export function slotCellKind(row: FridgeRow, slot: SheetSlot, date: string): Slo
     (exitTime != null && key > exitTime) || (freezeStopTime != null && key > freezeStopTime && !hasReading)
   if (isOut) return 'out'
 
+  // 過貨打凍：07:30／10:30（nil_on_transfer）一律 <NIL>，即使入場係 08:00
+  const transferNil = isTransferFreezeEntry(row, date) && Boolean(slot.nil_on_transfer)
   const isNil =
     !hasReading &&
-    ((entryTime != null && key < entryTime) || !inFreezeWindow(key, row.freeze_window_start, row.freeze_window_end))
+    (transferNil ||
+      (entryTime != null && key < entryTime) ||
+      !inFreezeWindow(key, row.freeze_window_start, row.freeze_window_end))
   if (isNil) return 'nil'
 
   return 'editable'

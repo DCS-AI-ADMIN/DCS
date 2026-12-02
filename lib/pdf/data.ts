@@ -1,7 +1,7 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { fmtDate, fmtTime, slotKey } from '@/lib/dates'
-import { poFromFields } from '@/lib/fridge-types'
+import { entryTimeLabel, poFromFields } from '@/lib/fridge-types'
 import { fmtMonthDayZh, fmtTimeLoose } from '@/lib/pdf/legacy-format'
 
 export type YardHeader = {
@@ -49,6 +49,8 @@ type InternalJoin = {
   exit_at: string | null
   entry_label: string | null
   exit_label: string | null
+  source: string | null
+  freeze_start_label: string | null
 }
 
 export async function loadYardHeader(yard: string) {
@@ -118,7 +120,7 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
     supabase
       .from('customer_fridge_logs')
       .select(
-        'container_no, readings, custom_fields, internal_fridge_logs(custom_fields, set_point, entry_date, entry_at, exit_date, exit_at, entry_label, exit_label)',
+        'container_no, readings, custom_fields, internal_fridge_logs(custom_fields, set_point, entry_date, entry_at, exit_date, exit_at, entry_label, exit_label, source, freeze_start_label)',
       )
       .eq('yard_code', yard)
       .eq('business_date', date)
@@ -148,11 +150,17 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
         set_point: Number.isFinite(setPoint) ? setPoint : null,
         entry_display: internal_fridge_logs?.entry_date ? fmtMonthDayZh(internal_fridge_logs.entry_date) : '',
         exit_display: internal_fridge_logs?.exit_date ? fmtDate(internal_fridge_logs.exit_date) : '',
-        entry_time_display: internal_fridge_logs?.entry_label
-          ? internal_fridge_logs.entry_label
-          : entryAt
-            ? fmtTimeLoose(fmtTime(entryAt))
-            : '',
+        entry_time_display: (() => {
+          const label = internal_fridge_logs
+            ? entryTimeLabel({
+                entry_label: internal_fridge_logs.entry_label,
+                source: internal_fridge_logs.source,
+                freeze_start_label: internal_fridge_logs.freeze_start_label,
+              })
+            : null
+          if (label) return label
+          return entryAt ? fmtTimeLoose(fmtTime(entryAt)) : ''
+        })(),
         exit_time_display: internal_fridge_logs?.exit_label
           ? internal_fridge_logs.exit_label
           : exitAt

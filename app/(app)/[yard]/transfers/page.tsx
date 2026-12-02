@@ -2,7 +2,6 @@ import { Badge } from '@/components/ui/badge'
 import { DateBar } from '@/components/fridge/date-bar'
 import { OpenDayPanel } from '@/components/fridge/open-day-panel'
 import { TransferBoard } from '@/components/transfers/transfer-board'
-import { TransferPreviewButton } from '@/components/transfers/transfer-preview-button'
 import { canWrite, requireUser } from '@/lib/auth'
 import { addDays, hkToday, ISO_DATE_RE } from '@/lib/dates'
 import { resolveDefaultDate } from '@/lib/fridge'
@@ -28,8 +27,6 @@ export default async function TransfersPage({
   const canOpen =
     !data.sheetStatus &&
     (data.lastDate === null ? date <= addDays(hkToday(), 1) : date === addDays(data.lastDate, 1))
-  const hasTransfers = data.transfers.some((t) => t.status !== 'cancelled')
-
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
@@ -42,7 +39,6 @@ export default async function TransfersPage({
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <DateBar yard={yard.code} date={date} basePath="transfers" />
-          {hasTransfers && <TransferPreviewButton yard={yard.code} date={date} />}
         </div>
       </header>
 

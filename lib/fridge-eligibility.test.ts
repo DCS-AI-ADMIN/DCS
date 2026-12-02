@@ -68,3 +68,49 @@ test('slotCellKind marks pre-entry as nil and post-exit as out', () => {
   }
   assert.equal(slotCellKind(exited, slot, '2026-12-01'), 'out')
 })
+
+test('slotCellKind marks nil_on_transfer slots as nil for 過貨打凍 even after 08:00 entry', () => {
+  const slot1030: SheetSlot = {
+    slot_time: '10:30:00',
+    label: '10:30',
+    forced_label: null,
+    nil_on_transfer: true,
+  }
+  const slot1330: SheetSlot = {
+    slot_time: '13:30:00',
+    label: '13:30',
+    forced_label: null,
+    nil_on_transfer: false,
+  }
+  const transfer = {
+    id: '1',
+    container_no: 'DCSU5111108',
+    customer_id: 'c',
+    customer_name: '亞洲',
+    set_point: 3,
+    entry_date: '2026-12-01',
+    declared_entry_date: null,
+    entry_at: '2026-12-01T08:00:00+08:00',
+    entry_label: '過貨',
+    exit_date: null,
+    exit_at: null,
+    exit_label: null,
+    freeze_start_label: '過貨',
+    freeze_stop_at: null,
+    freeze_window_start: null,
+    freeze_window_end: null,
+    source: 'transfer_freeze' as const,
+    isNewToday: true,
+    readings: {},
+    remark: '',
+    long_run: false,
+    po: null,
+    po_required: false,
+    bk_at: null,
+    bk_remind_at: null,
+    bk_transfer: false,
+  } satisfies FridgeRow
+
+  assert.equal(slotCellKind(transfer, slot1030, '2026-12-01'), 'nil')
+  assert.equal(slotCellKind(transfer, slot1330, '2026-12-01'), 'editable')
+})

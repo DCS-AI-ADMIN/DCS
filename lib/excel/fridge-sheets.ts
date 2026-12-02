@@ -1,7 +1,7 @@
 import 'server-only'
 import { fmtDate, fmtTime, hkDateOf, slotKey } from '@/lib/dates'
 import { loadFridgeSheet, sortFridgeRowsByEntry } from '@/lib/fridge'
-import { STATUS_LABELS, type Reading } from '@/lib/fridge-types'
+import { STATUS_LABELS, entryTimeLabel, type Reading } from '@/lib/fridge-types'
 import { customerReadingText, loadCustomerSheet, pdfFileName } from '@/lib/pdf/data'
 import { spreadsheetXml } from '@/lib/excel/response'
 
@@ -42,7 +42,7 @@ export async function buildInternalFridgeExcel(yard: string, date: string) {
     i + 1,
     row.customer_name,
     row.container_no,
-    row.entry_label || moment(row.entry_date, row.entry_at, null, date),
+    entryTimeLabel(row) || moment(row.entry_date, row.entry_at, null, date),
     row.entry_date,
     row.set_point === null ? '' : row.set_point,
     ...data.slots.map((slot) => readingCell(row.readings[slotKey(slot.slot_time)], slot.forced_label)),
