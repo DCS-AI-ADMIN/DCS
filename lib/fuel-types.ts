@@ -17,6 +17,21 @@ export type FuelParty = {
   kind: FuelPartyKind
   name: string
   is_default: boolean
+  /** Yards where this party is suggested; used for equipment (葵涌/青衣). */
+  yard_codes: string[]
+}
+
+/** Short yard label for badges (葵涌港龍 → 葵涌). */
+export function formatYardShortName(name: string) {
+  return name.replace('港龍', '')
+}
+
+/** True when equipment is available at the given yard (empty = both). */
+export function fuelPartyCoversYard(party: Pick<FuelParty, 'kind' | 'yard_codes'>, yard: string) {
+  if (party.kind !== 'equipment') return true
+  const codes = party.yard_codes ?? []
+  if (codes.length === 0) return true
+  return codes.includes(yard)
 }
 
 export const FUEL_PARTY_KIND_LABELS: Record<FuelPartyKind, string> = {

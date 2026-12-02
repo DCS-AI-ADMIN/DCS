@@ -2,7 +2,7 @@ import 'server-only'
 import { addDays } from '@/lib/dates'
 import { resolveConfigNumber } from '@/lib/config'
 import { createClient } from '@/lib/supabase/server'
-import type { FuelBalance, FuelLog, FuelParty } from '@/lib/fuel-types'
+import { fuelPartyCoversYard, type FuelBalance, type FuelLog, type FuelParty } from '@/lib/fuel-types'
 
 function uniqueNames(values: (string | null | undefined)[], limit = 12) {
   const out: string[] = []
@@ -46,7 +46,7 @@ export async function loadFuelPage(yard: string, date: string) {
         .maybeSingle<FuelBalance>(),
       supabase
         .from('fuel_parties')
-        .select('id, kind, name, is_default')
+        .select('id, kind, name, is_default, yard_codes')
         .eq('is_active', true)
         .order('name')
         .returns<FuelParty[]>(),
@@ -89,9 +89,10 @@ export async function loadFuelPage(yard: string, date: string) {
     [...todayLogs].reverse().find((l) => l.entry_type === 'refill') ??
     historyRows.find((l) => l.entry_type === 'refill')
 
-  const partyCompanies = (parties ?? []).filter((p) => p.kind === 'equipment_company').map((p) => p.name)
-  const partySuppliers = (parties ?? []).filter((p) => p.kind === 'supplier').map((p) => p.name)
-  const partyEquipment = (parties ?? []).filter((p) => p.kind === 'equipment').map((p) => p.name)
+  const activeParties = (parties ?? []).filter((p) => fuelPartyCoversYard(p, yard))
+  const partyCompanies = activeParties.filter((p) => p.kind === 'equipment_company').map((p) => p.name)
+  const partySuppliers = activeParties.filter((p) => p.kind === 'supplier').map((p) => p.name)
+  const partyEquipment = activeParties.filter((p) => p.kind === 'equipment').map((p) => p.name)
 
   const recentCompanies = uniqueNames([
     ...todayLogs.filter((l) => l.entry_type === 'consumption').map((l) => l.company_name).reverse(),
@@ -117,11 +118,11 @@ export async function loadFuelPage(yard: string, date: string) {
 
   const defaultCompany =
     lastConsumption?.company_name?.trim() ||
-    (parties ?? []).find((p) => p.kind === 'equipment_company' && p.is_default)?.name ||
+    activeParties.find((p) => p.kind === 'equipment_company' && p.is_default)?.name ||
     '港龍'
   const defaultSupplier =
     (lastRefill?.supplier_name || lastRefill?.company_name)?.trim() ||
-    (parties ?? []).find((p) => p.kind === 'supplier' && p.is_default)?.name ||
+    activeParties.find((p) => p.kind === 'supplier' && p.is_default)?.name ||
     '金財'
 
   return {
@@ -129,7 +130,7 @@ export async function loadFuelPage(yard: string, date: string) {
     lastDate: lastSheet?.business_date ?? null,
     logs: todayLogs,
     balance,
-    parties: parties ?? [],
+    parties: activeParties,
     varianceDefault,
     recentEquipment,
     recentCompanies,

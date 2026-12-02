@@ -27,12 +27,28 @@ export async function saveFuelParty(_prev: FuelSettingsState, formData: FormData
   const name = text(formData, 'name', 60)
   const isDefault = formData.get('is_default') === 'on'
   const isActive = id ? formData.get('is_active') === 'on' : true
+  const yardCodes = [...new Set(formData.getAll('yard_codes').map(String).map((c) => c.trim()).filter(Boolean))]
 
   if (!kind || !KINDS.has(kind)) return { error: '請選擇類型。' }
   if (!name) return { error: '請輸入名稱。' }
   if (id && !UUID_RE.test(id)) return { error: '搵唔到呢個主檔。' }
 
   const supabase = await createClient()
+
+  const { data: activeYards } = await supabase
+    .from('yards')
+    .select('code')
+    .eq('is_active', true)
+    .returns<{ code: string }[]>()
+  const validYardCodes = new Set((activeYards ?? []).map((y) => y.code))
+  const allYardCodes = [...validYardCodes]
+
+  let resolvedYards = allYardCodes
+  if (kind === 'equipment') {
+    if (yardCodes.length === 0) return { error: '請至少揀一個場地（葵涌／青衣）。' }
+    if (yardCodes.some((c) => !validYardCodes.has(c))) return { error: '場地選擇無效。' }
+    resolvedYards = yardCodes
+  }
 
   if (isDefault) {
     const { error: clearError } = await supabase
@@ -51,6 +67,7 @@ export async function saveFuelParty(_prev: FuelSettingsState, formData: FormData
     name,
     is_default: isDefault,
     is_active: isActive,
+    yard_codes: resolvedYards,
   }
 
   const { error } = id
