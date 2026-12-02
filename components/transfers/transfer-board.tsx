@@ -452,7 +452,7 @@ function CreateTransferForm({
   lastTransferId: string | null
 }) {
   const [pending, start] = useTransition()
-  const [customerId, setCustomerId] = useState(customers[0]?.id ?? NEW_CUSTOMER)
+  const [customerId, setCustomerId] = useState('')
   const [customerName, setCustomerName] = useState('')
   const [dateMode, setDateMode] = useState<TransferDateMode>('today')
   const [containerType, setContainerType] = useState<TransferContainerType>('reefer')
@@ -557,7 +557,11 @@ function CreateTransferForm({
             value={customerId}
             onChange={(e) => setCustomerId(e.target.value)}
             className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+            required
           >
+            <option value="" disabled>
+              請揀客戶
+            </option>
             {customers.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
