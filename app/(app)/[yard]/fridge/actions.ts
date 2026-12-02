@@ -643,17 +643,19 @@ function bkTimestamp(date: string, time: string): { iso: string; timeLabel: stri
   if (!ISO_DATE_RE.test(date)) return { error: '請揀走櫃日期。' }
   const hasTime = TIME_RE.test(time)
   if (time && !hasTime) return { error: '提示時間格式唔啱。' }
-  // Time optional: date-only BK uses 00:00 (start of that day).
-  const useTime = hasTime ? time : '00:00'
+  // No time chosen → default afternoon 18:00 (avoid immediate BK popup at 00:00).
+  const useTime = hasTime ? time : '18:00'
   const at = new Date(`${date}T${useTime}:00+08:00`)
   if (Number.isNaN(at.getTime())) return { error: '日期格式唔啱。' }
-  if (hasTime && at.getTime() < Date.now() - 60_000) return { error: '提示時間已過，請揀遲啲嘅時間。' }
-  if (!hasTime) {
-    const dayStart = new Date(`${date}T00:00:00+08:00`)
-    if (dayStart.getTime() + 86_400_000 <= Date.now()) return { error: '走櫃日期唔可以早過今日。' }
+  if (at.getTime() < Date.now() - 60_000) {
+    return {
+      error: hasTime
+        ? '提示時間已過，請揀遲啲嘅時間。'
+        : '預設提示 18:00 已過，請揀明日或自訂時間。',
+    }
   }
   if (at.getTime() > Date.now() + 60 * 86_400_000) return { error: '走櫃日期唔可以超過 60 日後。' }
-  return { iso: at.toISOString(), timeLabel: hasTime ? useTime : '' }
+  return { iso: at.toISOString(), timeLabel: useTime }
 }
 
 export async function setBk(input: {

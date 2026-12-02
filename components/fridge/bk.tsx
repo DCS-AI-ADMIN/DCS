@@ -147,7 +147,7 @@ export function BkFields({
       </fieldset>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm font-medium">提示時間（可留空）</legend>
+        <legend className="mb-2 text-sm font-medium">提示時間（可留空，預設 18:00）</legend>
         <div className="grid grid-cols-4 gap-2">
           {TIME_PRESETS.map((p) => {
             const active = !customTime && time === p.time
