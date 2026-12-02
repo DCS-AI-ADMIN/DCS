@@ -31,7 +31,7 @@ export default async function ReadingModePage({
       <div className="flex flex-col gap-4">
         <BackLink href={backHref} />
         <p className="rounded-lg border border-dashed bg-card p-8 text-center text-sm text-muted-foreground">
-          {fmtDate(date)} 未開日，請先喺內部雪櫃表開日。
+          {fmtDate(date)} 未開日，請先喺雪櫃表開日。
         </p>
       </div>
     )
@@ -55,6 +55,8 @@ export default async function ReadingModePage({
     customerName: r.customer_name,
     setPoint: r.set_point,
     initial: r.readings[slot],
+    longRun: r.long_run,
+    remark: r.remark || undefined,
   }))
 
   return (

@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef, useState, type ReactNode } from 'react'
+import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Check, NotebookPen, Loader2, Pencil } from 'lucide-react'
 import { LongRunMark } from '@/components/long-run-mark'
@@ -67,17 +68,25 @@ export function ReadingCard({
   const [spEditing, setSpEditing] = useState(false)
   const [spText, setSpText] = useState('')
   const [spSaving, setSpSaving] = useState(false)
+  const router = useRouter()
   const saved = useRef({ text, status })
   const latest = useRef(text)
+  const recordedAtRef = useRef<string | null>(item.initial?.recordedAt ?? null)
+  const mutationIdRef = useRef<string | null>(null)
+
+  function mutationId() {
+    if (!mutationIdRef.current) mutationIdRef.current = crypto.randomUUID()
+    return mutationIdRef.current
+  }
 
   function updateText(next: string) {
     latest.current = next
     setText(next)
   }
 
-  async function commit(nextText: string, nextStatus: ReadingStatus) {
+  async function commit(nextText: string, nextStatus: ReadingStatus, force = false) {
     const trimmed = nextText.trim()
-    if (trimmed === saved.current.text && nextStatus === saved.current.status) return true
+    if (!force && trimmed === saved.current.text && nextStatus === saved.current.status) return true
     let value: number | null = null
     if (trimmed && trimmed !== '-') {
       value = Number(trimmed)
@@ -95,8 +104,27 @@ export function ReadingCard({
       slot,
       value,
       status: nextStatus,
-      mutationId: crypto.randomUUID(),
+      mutationId: mutationId(),
+      expectedRecordedAt: recordedAtRef.current,
+      force,
     })
+    if (res.conflict) {
+      setSave('error')
+      toast.error(`${item.containerNo}：${res.error}`, {
+        duration: 8000,
+        action: {
+          label: '強制覆寫',
+          onClick: () => {
+            void commit(nextText, nextStatus, true)
+          },
+        },
+        cancel: {
+          label: '重載',
+          onClick: () => router.refresh(),
+        },
+      })
+      return false
+    }
     if (res.error) {
       toast.error(`${item.containerNo}：${res.error}`)
       setSave('error')
@@ -104,7 +132,9 @@ export function ReadingCard({
     }
     const display = value === null ? '' : value.toFixed(1)
     saved.current = { text: display, status: nextStatus }
-    if (latest.current.trim() === trimmed) updateText(display)
+    recordedAtRef.current = res.recordedAt ?? null
+    mutationIdRef.current = crypto.randomUUID()
+    if (latest.current.trim() === trimmed || force) updateText(display)
     setSave('idle')
     onDoneChange(item.id, value !== null || nextStatus !== 'normal')
     return true

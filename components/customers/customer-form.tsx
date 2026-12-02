@@ -15,6 +15,7 @@ export type Customer = {
   is_vip: boolean
   vip_order: number | null
   print_customer_sheet: boolean
+  print_transfer_sheet: boolean
   po_required: boolean
   po_requirement: string | null
   doc_title: string | null
@@ -62,7 +63,7 @@ export function CustomerForm({
         <Field id={`${p}-name`} label="客戶名稱" required>
           <Input id={`${p}-name`} name="name" defaultValue={customer?.name} required className="h-10" />
         </Field>
-        <Field id={`${p}-code`} label="英文簡寫（PDF 檔名用）" required>
+        <Field id={`${p}-code`} label="英文簡寫（內部用）" required>
           <Input
             id={`${p}-code`}
             name="short_code"
@@ -125,6 +126,12 @@ export function CustomerForm({
 
       <div className="flex flex-wrap gap-x-8 gap-y-3">
         <Toggle id={`${p}-print`} name="print_customer_sheet" label="需要客戶雪櫃表" defaultChecked={customer?.print_customer_sheet} />
+        <Toggle
+          id={`${p}-print-transfer`}
+          name="print_transfer_sheet"
+          label="過貨可電郵 PDF"
+          defaultChecked={customer?.print_transfer_sheet}
+        />
         <Toggle id={`${p}-vip`} name="is_vip" label="VIP" checked={isVip} onCheckedChange={setIsVip} />
         <Toggle id={`${p}-po`} name="po_required" label="需要 P.O 欄" checked={poRequired} onCheckedChange={setPoRequired} />
         {customer && (

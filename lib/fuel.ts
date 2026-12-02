@@ -1,0 +1,140 @@
+import 'server-only'
+import { addDays } from '@/lib/dates'
+import { resolveConfigNumber } from '@/lib/config'
+import { createClient } from '@/lib/supabase/server'
+import type { FuelBalance, FuelLog, FuelParty } from '@/lib/fuel-types'
+
+function uniqueNames(values: (string | null | undefined)[], limit = 12) {
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const raw of values) {
+    const name = raw?.trim()
+    if (!name || seen.has(name)) continue
+    seen.add(name)
+    out.push(name)
+    if (out.length >= limit) break
+  }
+  return out
+}
+
+export async function loadFuelPage(yard: string, date: string) {
+  const supabase = await createClient()
+  const historyFrom = addDays(date, -30)
+
+  const [{ data: sheet }, { data: logs }, { data: balance }, { data: parties }, varianceDefault, { data: history }] =
+    await Promise.all([
+      supabase
+        .from('daily_sheets')
+        .select('status, operator_name')
+        .eq('yard_code', yard)
+        .eq('business_date', date)
+        .maybeSingle<{ status: 'open' | 'closed'; operator_name: string | null }>(),
+      supabase
+        .from('fuel_logs')
+        .select(
+          'fuel_log_id, fuel_log_no, day_seq, entry_type, meter_delta, tank_delta, company_name, equipment_label, hour_meter, event_time, vehicle_plate, supplier_name, equipment_company, variance_target, variance_base, note',
+        )
+        .eq('yard_code', yard)
+        .eq('business_date', date)
+        .order('day_seq')
+        .returns<FuelLog[]>(),
+      supabase
+        .from('fuel_daily_balances')
+        .select('opening_meter, opening_tank, closing_meter, closing_tank')
+        .eq('yard_code', yard)
+        .eq('business_date', date)
+        .maybeSingle<FuelBalance>(),
+      supabase
+        .from('fuel_parties')
+        .select('id, kind, name, is_default')
+        .eq('is_active', true)
+        .order('name')
+        .returns<FuelParty[]>(),
+      resolveConfigNumber('fuel.variance_target', yard, 150),
+      supabase
+        .from('fuel_logs')
+        .select('entry_type, company_name, supplier_name, equipment_company, equipment_label, fuel_log_no')
+        .eq('yard_code', yard)
+        .gte('business_date', historyFrom)
+        .lte('business_date', date)
+        .order('fuel_log_no', { ascending: false })
+        .limit(200)
+        .returns<
+          {
+            entry_type: FuelLog['entry_type']
+            company_name: string
+            supplier_name: string | null
+            equipment_company: string | null
+            equipment_label: string | null
+            fuel_log_no: number
+          }[]
+        >(),
+    ])
+
+  const { data: lastSheet } = await supabase
+    .from('daily_sheets')
+    .select('business_date')
+    .eq('yard_code', yard)
+    .order('business_date', { ascending: false })
+    .limit(1)
+    .maybeSingle<{ business_date: string }>()
+
+  const historyRows = history ?? []
+  const todayLogs = logs ?? []
+
+  const lastConsumption =
+    [...todayLogs].reverse().find((l) => l.entry_type === 'consumption') ??
+    historyRows.find((l) => l.entry_type === 'consumption')
+  const lastRefill =
+    [...todayLogs].reverse().find((l) => l.entry_type === 'refill') ??
+    historyRows.find((l) => l.entry_type === 'refill')
+
+  const partyCompanies = (parties ?? []).filter((p) => p.kind === 'equipment_company').map((p) => p.name)
+  const partySuppliers = (parties ?? []).filter((p) => p.kind === 'supplier').map((p) => p.name)
+  const partyEquipment = (parties ?? []).filter((p) => p.kind === 'equipment').map((p) => p.name)
+
+  const recentCompanies = uniqueNames([
+    ...todayLogs.filter((l) => l.entry_type === 'consumption').map((l) => l.company_name).reverse(),
+    ...historyRows.filter((l) => l.entry_type === 'consumption').map((l) => l.company_name),
+    ...historyRows.map((l) => l.equipment_company),
+    ...partyCompanies,
+  ])
+
+  const recentSuppliers = uniqueNames([
+    ...todayLogs.filter((l) => l.entry_type === 'refill').map((l) => l.supplier_name || l.company_name).reverse(),
+    ...historyRows.filter((l) => l.entry_type === 'refill').map((l) => l.supplier_name || l.company_name),
+    ...partySuppliers,
+  ])
+
+  const recentEquipment = uniqueNames(
+    [
+      ...partyEquipment,
+      ...todayLogs.map((l) => l.equipment_label).reverse(),
+      ...historyRows.map((l) => l.equipment_label),
+    ],
+    40,
+  )
+
+  const defaultCompany =
+    lastConsumption?.company_name?.trim() ||
+    (parties ?? []).find((p) => p.kind === 'equipment_company' && p.is_default)?.name ||
+    '港龍'
+  const defaultSupplier =
+    (lastRefill?.supplier_name || lastRefill?.company_name)?.trim() ||
+    (parties ?? []).find((p) => p.kind === 'supplier' && p.is_default)?.name ||
+    '金財'
+
+  return {
+    sheet,
+    lastDate: lastSheet?.business_date ?? null,
+    logs: todayLogs,
+    balance,
+    parties: parties ?? [],
+    varianceDefault,
+    recentEquipment,
+    recentCompanies,
+    recentSuppliers,
+    defaultCompany,
+    defaultSupplier,
+  }
+}

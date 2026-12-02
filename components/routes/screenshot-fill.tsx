@@ -5,7 +5,11 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { CheckCircle2, ImageUp, Info, Loader2, MapPin, Sparkles, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { extractFridgePositions, type ExtractedSlot } from '@/app/(app)/[yard]/routes/ai-actions'
+import {
+  extractFridgePositions,
+  recordOcrUpload,
+  type ExtractedSlot,
+} from '@/app/(app)/[yard]/routes/ai-actions'
 import { movePosition, placeContainer } from '@/app/(app)/[yard]/routes/actions'
 import type { Bay, LiveContainer, RoutePosition } from '@/lib/routes'
 import { cn } from '@/lib/utils'
@@ -277,8 +281,9 @@ export function ScreenshotFill({
 
   const extract = () => {
     if (!file) return
+    const image = file.dataUrl
     startExtract(async () => {
-      const res = await extractFridgePositions({ image: file.dataUrl, bayCodes: bays.map((b) => b.code) })
+      const res = await extractFridgePositions({ image, bayCodes: bays.map((b) => b.code) })
       if ('error' in res) {
         toast.error(res.error)
         return
@@ -291,14 +296,38 @@ export function ScreenshotFill({
         (r) => r.proposed && !r.invalid && !sameSlot(r.current, r.proposed),
       )
       if (pending.length === 0) {
+        void recordOcrUpload({
+          yard,
+          date,
+          image,
+          candidates: res.items,
+          applied: false,
+        }).then((ocr) => {
+          if ('error' in ocr) console.error('[routes] ocr archive skipped', ocr.error)
+        })
         toast.info(`辨識到 ${res.items.length} 隻雪櫃，冇位置要更新`)
         return
       }
-      startSave(() => apply(pending))
+      startSave(() => apply(pending, image, res.items))
     })
   }
 
-  const apply = async (pending: Row[]) => {
+  const apply = async (pending: Row[], image: string, candidates: ExtractedSlot[]) => {
+    let ocrUploadId: string | undefined
+    const archived = await recordOcrUpload({
+      yard,
+      date,
+      image,
+      candidates,
+      applied: true,
+    })
+    if ('error' in archived) {
+      console.error('[routes] ocr archive failed', archived.error)
+      toast.error(`位置會寫入，但 OCR 備查失敗：${archived.error}`)
+    } else {
+      ocrUploadId = archived.id
+    }
+
     let queue = pending
     let done = 0
     const lastError = new Map<string, string>()
@@ -307,9 +336,10 @@ export function ScreenshotFill({
       const failed: Row[] = []
       for (const r of queue) {
         const p = r.proposed!
+        const ocr = ocrUploadId ? ({ source: 'ocr' as const, ocrUploadId } as const) : {}
         const res = r.positionId
-          ? await movePosition({ yard, date, id: r.positionId, bay: p.bay, row: p.row, tier: p.tier })
-          : await placeContainer({ yard, date, bay: p.bay, row: p.row, tier: p.tier, logId: r.logId })
+          ? await movePosition({ yard, date, id: r.positionId, bay: p.bay, row: p.row, tier: p.tier, ...ocr })
+          : await placeContainer({ yard, date, bay: p.bay, row: p.row, tier: p.tier, logId: r.logId, ...ocr })
         if ('error' in res) {
           failed.push(r)
           lastError.set(r.logId, res.error ?? '寫入失敗')

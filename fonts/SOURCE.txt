@@ -1,0 +1,11 @@
+Noto Sans TC subset OTFs for fridge-sheet PDFs (@react-pdf/renderer).
+
+Files:
+  NotoSansTC-Regular.otf
+  NotoSansTC-Bold.otf
+
+Upstream:
+  https://github.com/notofonts/noto-cjk
+  Sans/SubsetOTF/TC/
+
+License: SIL Open Font License 1.1 (see OFL.txt)

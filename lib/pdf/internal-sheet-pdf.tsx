@@ -1,35 +1,79 @@
 import 'server-only'
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
-import { fmtDate, fmtTime, fmtWeekday, hkDateOf, slotKey } from '@/lib/dates'
+import { fmtTime, hkDateOf, slotKey } from '@/lib/dates'
+import { sortFridgeRowsByEntry } from '@/lib/fridge'
 import { STATUS_LABELS, type FridgeRow, type Reading, type SheetInfo, type SheetSlot } from '@/lib/fridge-types'
+import { fmtDdMmYyyy, fmtMonthDayZh, fmtTimeLoose } from '@/lib/pdf/legacy-format'
 import { PDF_FONT } from '@/lib/pdf/fonts'
 import type { YardHeader } from '@/lib/pdf/data'
 
-const INK = '#1f2328'
-const MUTED = '#5b6470'
-const RULE = '#9aa3ad'
-const HEAD_BG = '#e8edf2'
+/** Match legacy internal 雪櫃表 (landscape): 港龍雪櫃溫度時間記錄表 + sample column wording. */
+const INK = '#000000'
 const ALERT = '#b42318'
+const ROWS_PER_PAGE = 25
 
 const s = StyleSheet.create({
-  page: { fontFamily: PDF_FONT, fontSize: 8, color: INK, paddingTop: 24, paddingBottom: 32, paddingHorizontal: 24 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 8 },
-  title: { fontSize: 15, fontWeight: 700 },
-  sub: { fontSize: 9, color: MUTED, marginTop: 2 },
-  metaRow: { flexDirection: 'row', gap: 14, marginBottom: 8, paddingVertical: 5, paddingHorizontal: 6, borderWidth: 0.75, borderColor: RULE },
-  metaItem: { flexDirection: 'row', gap: 4 },
-  metaLabel: { color: MUTED },
-  metaValue: { fontWeight: 700 },
-  table: { borderTopWidth: 0.75, borderLeftWidth: 0.75, borderColor: RULE },
+  page: {
+    fontFamily: PDF_FONT,
+    fontSize: 10,
+    fontWeight: 700,
+    color: INK,
+    paddingTop: 10,
+    paddingBottom: 22,
+    paddingHorizontal: 12,
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 3,
+  },
+  title: { fontSize: 12, fontWeight: 700 },
+  format: { fontSize: 9, fontWeight: 700 },
+  dateLabel: { fontSize: 12, fontWeight: 700 },
+  table: { borderTopWidth: 1, borderLeftWidth: 1, borderColor: INK },
   tr: { flexDirection: 'row' },
-  th: { backgroundColor: HEAD_BG, fontWeight: 700, textAlign: 'center' },
-  cell: { borderRightWidth: 0.75, borderBottomWidth: 0.75, borderColor: RULE, paddingVertical: 3, paddingHorizontal: 2, justifyContent: 'center' },
-  center: { textAlign: 'center' },
+  cell: {
+    borderRightWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: INK,
+    paddingVertical: 1,
+    paddingHorizontal: 1,
+    justifyContent: 'center',
+    minHeight: 14,
+  },
+  headText: { fontSize: 8, fontWeight: 700, textAlign: 'center' },
+  bodyText: { fontSize: 8.5, fontWeight: 700, textAlign: 'center' },
   alert: { color: ALERT, fontWeight: 700 },
-  footer: { position: 'absolute', bottom: 14, left: 24, right: 24, flexDirection: 'row', justifyContent: 'space-between', fontSize: 7, color: MUTED },
+  footer: {
+    position: 'absolute',
+    bottom: 8,
+    left: 12,
+    right: 12,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    fontSize: 9,
+    fontWeight: 700,
+  },
 })
 
-const W = { idx: 18, container: 66, customer: 58, setPoint: 30, entry: 46, exit: 46, remark: 80 }
+const W = {
+  no: 22,
+  company: 70,
+  container: 88,
+  time: 42,
+  entryDate: 52,
+  setTemp: 42,
+  exit: 48,
+  po: 48,
+}
+
+function chunkRows<T>(rows: T[], size: number) {
+  if (rows.length === 0) return [[]] as T[][]
+  const pages: T[][] = []
+  for (let i = 0; i < rows.length; i += size) pages.push(rows.slice(i, i + size))
+  return pages
+}
 
 function readingText(reading: Reading | undefined, forced: string | null) {
   if (forced) return { text: forced, alert: false }
@@ -40,11 +84,17 @@ function readingText(reading: Reading | undefined, forced: string | null) {
   return { text: value ? `${value} ${label}` : label, alert: reading.status === 'alarm' || reading.status === 'tripped' }
 }
 
-function moment(date: string, at: string | null, label: string | null, sheetDate: string) {
-  if (label) return label
-  if (!at) return ''
-  const day = hkDateOf(at)
-  return day === sheetDate ? fmtTime(at) : `${fmtDate(day).slice(0, 5)} ${fmtTime(at)}`
+function entryTimeText(row: FridgeRow) {
+  if (row.entry_label) return row.entry_label
+  return fmtTimeLoose(fmtTime(row.entry_at) || row.entry_at)
+}
+
+function exitTimeText(row: FridgeRow, sheetDate: string) {
+  if (row.exit_label) return row.exit_label
+  if (!row.exit_at) return ''
+  const day = hkDateOf(row.exit_at)
+  const t = fmtTimeLoose(fmtTime(row.exit_at))
+  return day === sheetDate ? t : `${fmtMonthDayZh(day)} ${t}`
 }
 
 export function InternalSheetPdf({
@@ -60,109 +110,96 @@ export function InternalSheetPdf({
   slots: SheetSlot[]
   rows: FridgeRow[]
 }) {
-  const onSite = rows.filter((r) => r.exit_date !== date).length
-  const exited = rows.length - onSite
-  const newToday = rows.filter((r) => r.isNewToday).length
+  const sorted = sortFridgeRowsByEntry(rows)
+  const pages = chunkRows(sorted, ROWS_PER_PAGE)
+  const signer = sheet.operator_name || ''
 
   return (
-    <Document title={`內部雪櫃表 ${yard.code} ${date}`} author="港龍貨櫃">
-      <Page size="A4" orientation="landscape" style={s.page}>
-        <View style={s.header} fixed>
-          <View>
-            <Text style={s.title}>港龍貨櫃 · {yard.name} 內部雪櫃表</Text>
-            <Text style={s.sub}>
-              {fmtDate(date)}（{fmtWeekday(date)}）
+    <Document title={`雪櫃表 ${yard.code} ${date}`} author="港龍貨櫃">
+      {pages.map((pageRows, pageIndex) => (
+        <Page key={pageIndex} size="A4" orientation="landscape" style={s.page}>
+          <View style={s.header} fixed>
+            <Text style={s.title}>港龍雪櫃溫度時間記錄表</Text>
+            <Text style={s.format}>格式:DD/MM</Text>
+            <Text style={s.dateLabel}>日期: {fmtDdMmYyyy(date)}</Text>
+          </View>
+
+          <View style={s.table}>
+            <View style={s.tr} fixed>
+              <HeadCell width={W.no} text="NO" />
+              <HeadCell width={W.company} text="公司名稱" />
+              <HeadCell width={W.container} text="柜號" />
+              <HeadCell width={W.time} text="時間" />
+              <HeadCell width={W.entryDate} text="入櫃日期" />
+              <HeadCell width={W.setTemp} text="set temp" />
+              {slots.map((slot) => (
+                <View key={slot.slot_time} style={[s.cell, { flex: 1, minWidth: 34 }]}>
+                  <Text style={s.headText}>{slot.label || slotKey(slot.slot_time)}</Text>
+                </View>
+              ))}
+              <HeadCell width={W.exit} text="走櫃時間" />
+              <HeadCell width={W.po} text="PO." />
+            </View>
+
+            {pageRows.map((row, i) => {
+              const rowNo = pageIndex * ROWS_PER_PAGE + i + 1
+              const entryDate = row.declared_entry_date ?? row.entry_date
+              return (
+                <View key={row.id} style={s.tr} wrap={false}>
+                  <BodyCell width={W.no} text={String(rowNo)} />
+                  <BodyCell width={W.company} text={row.customer_name} />
+                  <BodyCell width={W.container} text={row.container_no} />
+                  <BodyCell width={W.time} text={entryTimeText(row)} />
+                  <BodyCell width={W.entryDate} text={fmtMonthDayZh(entryDate)} />
+                  <BodyCell width={W.setTemp} text={row.set_point === null ? '' : String(row.set_point)} />
+                  {slots.map((slot) => {
+                    const r = readingText(row.readings[slotKey(slot.slot_time)], slot.forced_label)
+                    return (
+                      <View key={slot.slot_time} style={[s.cell, { flex: 1, minWidth: 34 }]}>
+                        <Text style={[s.bodyText, r.alert ? s.alert : {}]}>{r.text}</Text>
+                      </View>
+                    )
+                  })}
+                  <BodyCell width={W.exit} text={exitTimeText(row, date)} />
+                  <BodyCell width={W.po} text={row.po ?? ''} />
+                </View>
+              )
+            })}
+
+            {pageRows.length === 0 && (
+              <View style={s.tr}>
+                <View style={[s.cell, { flex: 1 }]}>
+                  <Text style={s.bodyText}>當日冇雪櫃</Text>
+                </View>
+              </View>
+            )}
+          </View>
+
+          <View style={s.footer} fixed>
+            <Text>早更簽署: {signer}</Text>
+            <Text>夜更簽署: {signer}</Text>
+            <Text>
+              日期: {fmtDdMmYyyy(date)}　　P.{pageIndex + 1}
             </Text>
           </View>
-          <Text style={s.sub}>{sheet.status === 'closed' ? '已埋數' : '未埋數（草稿）'}</Text>
-        </View>
-
-        <View style={s.metaRow}>
-          <Meta label="使用者" value={sheet.operator_name || '未揀'} />
-          <Meta label="承上" value={String(sheet.opening_fridge_count)} />
-          <Meta label="今日新入" value={String(newToday)} />
-          <Meta label="今日出場" value={String(exited)} />
-          <Meta label="現時在場" value={String(onSite)} />
-          {sheet.early_close_at && <Meta label="提早收工" value={`${sheet.early_close_at.slice(0, 5)} ${sheet.early_close_reason ?? ''}`} />}
-        </View>
-
-        <View style={s.table}>
-          <View style={[s.tr, s.th]} fixed>
-            <HeadCell width={W.idx} text="#" />
-            <HeadCell width={W.container} text="櫃號" />
-            <HeadCell width={W.customer} text="客戶" />
-            <HeadCell width={W.setPoint} text="設定" />
-            <HeadCell width={W.entry} text="入場" />
-            {slots.map((slot) => (
-              <View key={slot.slot_time} style={[s.cell, { flex: 1 }]}>
-                <Text style={s.center}>{slot.label || slotKey(slot.slot_time)}</Text>
-              </View>
-            ))}
-            <HeadCell width={W.exit} text="出場" />
-            <HeadCell width={W.remark} text="備註" />
-          </View>
-
-          {rows.map((row, i) => (
-            <View key={row.id} style={s.tr} wrap={false}>
-              <BodyCell width={W.idx} text={String(i + 1)} center />
-              <BodyCell width={W.container} text={row.container_no} bold />
-              <BodyCell width={W.customer} text={row.customer_name} />
-              <BodyCell width={W.setPoint} text={row.set_point === null ? '' : row.set_point.toFixed(1)} center />
-              <BodyCell width={W.entry} text={moment(row.entry_date, row.entry_at, row.entry_label, date)} center />
-              {slots.map((slot) => {
-                const r = readingText(row.readings[slotKey(slot.slot_time)], slot.forced_label)
-                return (
-                  <View key={slot.slot_time} style={[s.cell, { flex: 1 }]}>
-                    <Text style={[s.center, r.alert ? s.alert : {}]}>{r.text}</Text>
-                  </View>
-                )
-              })}
-              <BodyCell width={W.exit} text={moment(row.exit_date ?? date, row.exit_at, row.exit_label, date)} center />
-              <BodyCell width={W.remark} text={[row.long_run ? '長途' : '', row.remark].filter(Boolean).join(' ')} />
-            </View>
-          ))}
-
-          {rows.length === 0 && (
-            <View style={s.tr}>
-              <View style={[s.cell, { flex: 1 }]}>
-                <Text style={s.center}>當日冇雪櫃</Text>
-              </View>
-            </View>
-          )}
-        </View>
-
-        <View style={s.footer} fixed>
-          <Text>
-            {yard.name}　使用者：{sheet.operator_name || '未揀'}　* = 估計讀數
-          </Text>
-          <Text render={({ pageNumber, totalPages }) => `第 ${pageNumber} / ${totalPages} 頁`} />
-        </View>
-      </Page>
+        </Page>
+      ))}
     </Document>
-  )
-}
-
-function Meta({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={s.metaItem}>
-      <Text style={s.metaLabel}>{label}</Text>
-      <Text style={s.metaValue}>{value}</Text>
-    </View>
   )
 }
 
 function HeadCell({ width, text }: { width: number; text: string }) {
   return (
     <View style={[s.cell, { width }]}>
-      <Text style={s.center}>{text}</Text>
+      <Text style={s.headText}>{text}</Text>
     </View>
   )
 }
 
-function BodyCell({ width, text, center, bold }: { width: number; text: string; center?: boolean; bold?: boolean }) {
+function BodyCell({ width, text }: { width: number; text: string }) {
   return (
     <View style={[s.cell, { width }]}>
-      <Text style={[center ? s.center : {}, bold ? { fontWeight: 700 } : {}]}>{text}</Text>
+      <Text style={s.bodyText}>{text}</Text>
     </View>
   )
 }
