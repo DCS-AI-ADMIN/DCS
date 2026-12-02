@@ -102,6 +102,24 @@ function qtyOrBlank(v: number) {
   return v ? qtyWithUnit(v) : ' '
 }
 
+function rowQty(log: FuelLog, kind: 'use' | 'in' | 'var') {
+  if (kind === 'use' && log.entry_type === 'consumption') return qtyWithUnit(log.meter_delta).trim()
+  if (kind === 'in' && log.entry_type === 'refill') return qtyWithUnit(log.tank_delta).trim()
+  if (kind === 'var' && log.entry_type === 'variance') return qtyWithUnit(log.tank_delta).trim()
+  return ''
+}
+
+/** Row counts as having data only if plate/time/qty exists — company alone is not enough. */
+function rowHasData(log: FuelLog) {
+  return Boolean(
+    formatFuelPlateOrHour(log) ||
+      fmtTimeLoose(log.event_time) ||
+      rowQty(log, 'use') ||
+      rowQty(log, 'in') ||
+      rowQty(log, 'var'),
+  )
+}
+
 function FieldRow({ label, value }: { label: string; value: string }) {
   return (
     <View style={s.fieldRow}>
@@ -137,8 +155,9 @@ export function FuelSheetPdf({
   const totalOut = logs.filter((l) => l.entry_type === 'consumption').reduce((s, l) => s + Number(l.meter_delta), 0)
   const totalVar = logs.filter((l) => l.entry_type === 'variance').reduce((s, l) => s + Number(l.tank_delta), 0)
 
-  // Exactly 8 equal rows; empty slots stay fully blank (no company name).
-  const rowSlots: (FuelLog | null)[] = Array.from({ length: ROW_COUNT }, (_, i) => logs[i] ?? null)
+  // Table: only 用油／入油. Auto 順差 stays in summary so empty rows stay fully blank.
+  const tableLogs = logs.filter((l) => l.entry_type === 'consumption' || l.entry_type === 'refill')
+  const rowSlots: (FuelLog | null)[] = Array.from({ length: ROW_COUNT }, (_, i) => tableLogs[i] ?? null)
 
   return (
     <Document title={`油表 ${yard.code} ${date}`} author="港龍貨櫃">
@@ -160,25 +179,19 @@ export function FuelSheetPdf({
             <HeadCell width={COLS.in} text="來油數" />
             <HeadCell width={COLS.var} text="順差" />
           </View>
-          {rowSlots.map((log, i) => (
-            <View key={log?.fuel_log_id ?? `pad-${i}`} style={s.tr} wrap={false}>
-              <BodyCell width={COLS.company} text={log ? displayCompany(log) : ''} />
-              <BodyCell width={COLS.plate} text={log ? formatFuelPlateOrHour(log) : ''} />
-              <BodyCell width={COLS.time} text={log ? fmtTimeLoose(log.event_time) : ''} />
-              <BodyCell
-                width={COLS.use}
-                text={log?.entry_type === 'consumption' ? qtyWithUnit(log.meter_delta) : ''}
-              />
-              <BodyCell
-                width={COLS.in}
-                text={log?.entry_type === 'refill' ? qtyWithUnit(log.tank_delta) : ''}
-              />
-              <BodyCell
-                width={COLS.var}
-                text={log?.entry_type === 'variance' ? qtyWithUnit(log.tank_delta) : ''}
-              />
-            </View>
-          ))}
+          {rowSlots.map((log, i) => {
+            const show = Boolean(log && rowHasData(log))
+            return (
+              <View key={log?.fuel_log_id ?? `pad-${i}`} style={s.tr} wrap={false}>
+                <BodyCell width={COLS.company} text={show && log ? displayCompany(log) : ''} />
+                <BodyCell width={COLS.plate} text={show && log ? formatFuelPlateOrHour(log) : ''} />
+                <BodyCell width={COLS.time} text={show && log ? fmtTimeLoose(log.event_time) : ''} />
+                <BodyCell width={COLS.use} text={show && log ? rowQty(log, 'use') : ''} />
+                <BodyCell width={COLS.in} text={show && log ? rowQty(log, 'in') : ''} />
+                <BodyCell width={COLS.var} text={show && log ? rowQty(log, 'var') : ''} />
+              </View>
+            )
+          })}
         </View>
 
         <View style={s.summary}>
