@@ -8,8 +8,9 @@ import { persistOcrUpload } from '@/lib/routes/ocr'
 import { createClient } from '@/lib/supabase/server'
 
 const MAX_BYTES = 6 * 1024 * 1024
-const DATA_URL_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/
-const MODELS = ['google/gemini-3.5-flash', 'google/gemini-3-flash'] as const
+const DATA_URL_RE = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/
+/** Prefer Flash models; last is a thinkingBudget=0 fallback for structured OCR. */
+const MODELS = ['google/gemini-3-flash', 'google/gemini-3.5-flash', 'google/gemini-2.5-flash'] as const
 const CONTAINER_RE = /^[A-Z]{4}\d{7}$/
 
 // Numbers stay loose here because the model sometimes returns "3" or 3.0; they are normalised below.
@@ -41,7 +42,9 @@ function normaliseItems(raw: unknown): ExtractedSlot[] {
   for (const item of list) {
     if (!item || typeof item !== 'object') continue
     const r = item as Record<string, unknown>
-    const containerNo = String(r.containerNo ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+    const containerNo = String(r.containerNo ?? '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
     const bay = String(r.bay ?? '').trim().toUpperCase()
     const row = toInt(r.row)
     const tier = toInt(r.tier)
@@ -53,15 +56,51 @@ function normaliseItems(raw: unknown): ExtractedSlot[] {
   return out
 }
 
-function salvageJson(text: string | undefined): ExtractedSlot[] {
-  if (!text) return []
-  const start = text.search(/[[{]/)
-  const end = Math.max(text.lastIndexOf('}'), text.lastIndexOf(']'))
-  if (start < 0 || end <= start) return []
+/** Strip thinking / prose so leftover JSON can still be parsed. */
+function stripThinking(text: string) {
+  return text
+    .replace(/<thinking>[\s\S]*?<\/thinking>/gi, '')
+    .replace(/<\/?think>[\s\S]*?<\/think>/gi, '')
+    .trim()
+}
+
+/** null = could not parse JSON; array (maybe empty) = parsed OK. */
+function salvageJson(text: string | undefined): ExtractedSlot[] | null {
+  if (!text) return null
+  const cleaned = stripThinking(text)
+  const start = cleaned.search(/[[{]/)
+  const end = Math.max(cleaned.lastIndexOf('}'), cleaned.lastIndexOf(']'))
+  if (start < 0 || end <= start) return null
   try {
-    return normaliseItems(JSON.parse(text.slice(start, end + 1)))
+    const parsed = JSON.parse(cleaned.slice(start, end + 1))
+    if (Array.isArray(parsed)) return normaliseItems(parsed)
+    if (parsed && typeof parsed === 'object' && 'items' in parsed) return normaliseItems(parsed)
+    return null
   } catch {
-    return []
+    return null
+  }
+}
+
+function parseDataUrl(image: string) {
+  const match = DATA_URL_RE.exec(image)
+  if (!match) return null
+  return { mediaType: `image/${match[1]}` as const, base64: match[2] }
+}
+
+function googleThinkingOptions(model: (typeof MODELS)[number]) {
+  // Gemini 3.x: minimal thinking, never emit thoughts into the text channel.
+  // Gemini 2.5: thinkingBudget 0 disables reasoning tokens that break Output.object.
+  if (model.includes('2.5')) {
+    return {
+      google: {
+        thinkingConfig: { thinkingBudget: 0, includeThoughts: false },
+      },
+    }
+  }
+  return {
+    google: {
+      thinkingConfig: { thinkingLevel: 'minimal' as const, includeThoughts: false },
+    },
   }
 }
 
@@ -71,9 +110,9 @@ export async function extractFridgePositions(input: {
 }): Promise<{ items: ExtractedSlot[] } | { error: string }> {
   const session = await requireUser()
   if (!canWrite(session.role)) return { error: '冇權限使用 AI 辨識。' }
-  const { image } = input
-  if (!DATA_URL_RE.test(image)) return { error: '只支援 PNG、JPG 或 WebP 圖片。' }
-  if (image.length * 0.75 > MAX_BYTES) return { error: '圖片太大（上限 6MB）。' }
+  const payload = parseDataUrl(input.image)
+  if (!payload) return { error: '只支援 PNG、JPG 或 WebP 圖片。' }
+  if (input.image.length * 0.75 > MAX_BYTES) return { error: '圖片太大（上限 6MB）。' }
   const bayCodes = input.bayCodes.filter((c) => /^[\w-]{1,10}$/.test(c)).slice(0, 60)
 
   const prompt = [
@@ -82,6 +121,7 @@ export async function extractFridgePositions(input: {
     '每隻淺藍色雪櫃，讀出佢嘅櫃號同埋所在嘅底、行、樓（行同樓用阿拉伯數字）。',
     bayCodes.length > 0 ? `呢個場有效嘅底代號：${bayCodes.join('、')}。` : '',
     '睇唔清楚嘅櫃號唔好估，直接略過。搵唔到任何雪櫃就回傳空嘅 items。',
+    '只回傳符合 schema 嘅 JSON，唔好加解釋。',
   ]
     .filter(Boolean)
     .join('\n')
@@ -94,12 +134,14 @@ export async function extractFridgePositions(input: {
         maxRetries: 2,
         abortSignal: AbortSignal.timeout(90_000),
         output: Output.object({ schema: extractionSchema }),
+        providerOptions: googleThinkingOptions(model),
         messages: [
           {
             role: 'user',
             content: [
               { type: 'text', text: prompt },
-              { type: 'file', mediaType: 'image/jpeg', data: image },
+              // Pure base64 + mediaType — avoid sending a full data: URL as file data.
+              { type: 'file', mediaType: payload.mediaType, data: payload.base64 },
             ],
           },
         ],
@@ -109,14 +151,18 @@ export async function extractFridgePositions(input: {
       lastError = error
       if (NoObjectGeneratedError.isInstance(error)) {
         const salvaged = salvageJson(error.text)
-        if (salvaged.length > 0) return { items: salvaged }
+        if (salvaged !== null) return { items: salvaged }
       }
-      console.error(`[routes] AI extraction failed with ${model}`, error instanceof Error ? error.message : error)
+      console.error(
+        `[routes] AI extraction failed with ${model}`,
+        error instanceof Error ? error.message : error,
+      )
     }
   }
 
   const message = lastError instanceof Error ? lastError.message : ''
   if (/timeout|aborted/i.test(message)) return { error: 'AI 辨識超時，請再試一次。' }
+  if (/api key|unauthorized|401|403/i.test(message)) return { error: 'AI 服務未設定或無權限，請聯絡管理員。' }
   return { error: 'AI 辨識失敗，請再試或者換張清楚啲嘅截圖。' }
 }
 
