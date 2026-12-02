@@ -13,7 +13,7 @@ const UUID_RE = /^[0-9a-f-]{36}$/i
 
 function dbError(error: { code?: string; message: string }): ActionResult {
   console.error('[fridge] rpc failed', error.code, error.message)
-  if (error.code === 'P0002' || error.message.startsWith('CONFLICT')) {
+  if (error.code === 'P0002' || error.message.startsWith('CONFLICT') || /CONFLICT/i.test(error.message)) {
     return {
       error: error.message.replace(/^CONFLICT:\s*/i, '') || '呢格已被其他人改過。',
       conflict: true,
@@ -21,6 +21,10 @@ function dbError(error: { code?: string; message: string }): ActionResult {
   }
   if (error.code === 'P0001' || error.code === '42501') return { error: error.message }
   if (error.code === '23505') return { error: '呢隻櫃已經在場。' }
+  // Missing / mismatched RPC (often migration 046 not applied yet).
+  if (error.code === 'PGRST202' || error.code === '42883') {
+    return { error: '抄溫功能未更新，請管理員套用資料庫 migration（046_save_reading_conflict）。' }
+  }
   return { error: '操作失敗，請再試。' }
 }
 
@@ -366,7 +370,7 @@ export async function saveReading(input: {
   }
 
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('save_reading', {
+  const args = {
     p_log_id: logId,
     p_date: date,
     p_slot: slot,
@@ -375,7 +379,24 @@ export async function saveReading(input: {
     p_client_mutation_id: mutationId,
     p_expected_recorded_at: expectedRecordedAt,
     p_force: force,
-  })
+  }
+  let { data, error } = await supabase.rpc('save_reading', args)
+
+  // Pre-046 DB only has the 6-arg signature; retry without concurrency args.
+  if (error && (error.code === 'PGRST202' || error.code === '42883')) {
+    console.warn('[fridge] save_reading concurrency args unsupported; falling back', error.message)
+    const legacy = await supabase.rpc('save_reading', {
+      p_log_id: logId,
+      p_date: date,
+      p_slot: slot,
+      p_value: value,
+      p_status: status,
+      p_client_mutation_id: mutationId,
+    })
+    data = legacy.data
+    error = legacy.error
+  }
+
   if (error) return dbError(error)
 
   return { ok: 'saved', recordedAt: (data as string | null) ?? null }
