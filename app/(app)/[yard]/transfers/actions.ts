@@ -479,7 +479,14 @@ async function revertConfirmedTransferAdmin(
             return { error: `過吉櫃 ${emptyLog.container_no} 已有人手溫度讀數，唔可以自動撤回` }
           }
 
-          // route_positions has no ON DELETE CASCADE — clear first
+          // Clear pair FK before deleting empty log (no ON DELETE CASCADE).
+          const { error: clearEmptyErr } = await admin
+            .from('cargo_transfer_pairs')
+            .update({ empty_fridge_log_id: null })
+            .eq('id', pair.id)
+          if (clearEmptyErr) return dbError(clearEmptyErr)
+
+          // route_positions also has no ON DELETE CASCADE — clear first
           const { error: routeErr } = await admin.from('route_positions').delete().eq('fridge_log_id', emptyLog.id)
           if (routeErr) return dbError(routeErr)
           const { error: readingDelErr } = await admin
@@ -491,12 +498,13 @@ async function revertConfirmedTransferAdmin(
           if (noteErr) return dbError(noteErr)
           const { error: emptyDelErr } = await admin.from('internal_fridge_logs').delete().eq('id', emptyLog.id)
           if (emptyDelErr) return dbError(emptyDelErr)
+        } else {
+          const { error: clearEmptyErr } = await admin
+            .from('cargo_transfer_pairs')
+            .update({ empty_fridge_log_id: null })
+            .eq('id', pair.id)
+          if (clearEmptyErr) return dbError(clearEmptyErr)
         }
-        const { error: clearEmptyErr } = await admin
-          .from('cargo_transfer_pairs')
-          .update({ empty_fridge_log_id: null })
-          .eq('id', pair.id)
-        if (clearEmptyErr) return dbError(clearEmptyErr)
       }
 
       if (pair.laden_fridge_log_id) {
