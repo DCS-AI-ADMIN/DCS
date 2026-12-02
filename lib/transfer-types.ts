@@ -65,6 +65,32 @@ export type TransferCustomerGroup = {
   transferIds: string[]
 }
 
+const DATE_MODE_SORT: Record<TransferDateMode, number> = {
+  today: 0,
+  after: 1,
+  before: 2,
+}
+
+const CONTAINER_TYPE_SORT: Record<TransferContainerType, number> = {
+  reefer: 0,
+  steel: 1,
+}
+
+/** Board order: 日期模式 → 櫃型 → 客戶 → 數量（對數） */
+export function sortTransfersForBoard(transfers: CargoTransfer[]): CargoTransfer[] {
+  return [...transfers].sort((a, b) => {
+    const byMode = DATE_MODE_SORT[a.date_mode] - DATE_MODE_SORT[b.date_mode]
+    if (byMode !== 0) return byMode
+    const byType = CONTAINER_TYPE_SORT[a.container_type] - CONTAINER_TYPE_SORT[b.container_type]
+    if (byType !== 0) return byType
+    const byCustomer = a.customer_name.localeCompare(b.customer_name, 'zh-Hant')
+    if (byCustomer !== 0) return byCustomer
+    const byQty = a.quantity - b.quantity
+    if (byQty !== 0) return byQty
+    return a.transfer_no - b.transfer_no
+  })
+}
+
 /** Group confirmed transfers for a day into per-customer letter sheets. */
 export function groupTransfersByCustomer(transfers: CargoTransfer[]): TransferCustomerGroup[] {
   const map = new Map<string, TransferCustomerGroup>()
