@@ -1,12 +1,20 @@
 'use client'
 
-import { useActionState, useEffect, useRef, useState } from 'react'
+import { useActionState, useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { saveCustomer, type CustomerFormState } from '@/app/(app)/settings/customers/actions'
+import { deleteCustomer, saveCustomer, type CustomerFormState } from '@/app/(app)/settings/customers/actions'
 
 export type Customer = {
   id: string
@@ -35,11 +43,14 @@ export function CustomerForm({
   onDone?: () => void
 }) {
   const [state, action, pending] = useActionState<CustomerFormState, FormData>(saveCustomer, {})
+  const [deletePending, startDelete] = useTransition()
+  const [deleteOpen, setDeleteOpen] = useState(false)
   const handled = useRef<CustomerFormState | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
   const [isVip, setIsVip] = useState(customer?.is_vip ?? false)
   const [poRequired, setPoRequired] = useState(customer?.po_required ?? false)
   const p = customer ? `c-${customer.id}` : 'c-new'
+  const busy = pending || deletePending
 
   useEffect(() => {
     if (state === handled.current) return
@@ -170,16 +181,63 @@ export function CustomerForm({
           {state.error}
         </p>
       )}
-      <div className="flex gap-2">
-        <Button type="submit" disabled={pending}>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={busy}>
           {pending ? '儲存中…' : customer ? '儲存' : '新增客戶'}
         </Button>
         {onDone && customer && (
-          <Button type="button" variant="ghost" onClick={onDone}>
+          <Button type="button" variant="ghost" disabled={busy} onClick={onDone}>
             取消
           </Button>
         )}
+        {customer && (
+          <Button
+            type="button"
+            variant="outline"
+            className="ml-auto text-destructive"
+            disabled={busy}
+            onClick={() => setDeleteOpen(true)}
+          >
+            刪除客戶
+          </Button>
+        )}
       </div>
+
+      {customer && (
+        <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>刪除「{customer.name}」？</DialogTitle>
+              <DialogDescription>
+                若未有雪櫃／客戶表紀錄會永久刪除。若已有紀錄，會改為停用，唔會再出現喺入場／過貨清單。
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button type="button" variant="outline" disabled={deletePending} onClick={() => setDeleteOpen(false)}>
+                返回
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={deletePending}
+                onClick={() =>
+                  startDelete(async () => {
+                    const result = await deleteCustomer(customer.id)
+                    if (result.error) toast.error(result.error)
+                    else {
+                      toast.success(result.ok)
+                      setDeleteOpen(false)
+                      onDone?.()
+                    }
+                  })
+                }
+              >
+                {deletePending ? '處理中…' : '確定刪除'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </form>
   )
 }
