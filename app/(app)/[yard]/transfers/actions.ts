@@ -148,7 +148,7 @@ export async function createDraftTransfer(input: {
   }
 
   refresh(yard)
-  return { ok: '已儲存過貨草稿（可繼續填，未齊亦可稍後再改）', transferId: transfer.transfer_id }
+  return { ok: '已建立過貨草稿（可繼續填，未齊亦可稍後再改）', transferId: transfer.transfer_id }
 }
 
 export async function saveTransferPair(input: {
