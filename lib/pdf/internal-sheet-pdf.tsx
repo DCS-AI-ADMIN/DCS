@@ -13,36 +13,42 @@ const ALERT = '#b42318'
 const ROWS_PER_PAGE = 25
 
 const s = StyleSheet.create({
-  page: { fontFamily: PDF_FONT, fontSize: 9, color: INK, paddingTop: 22, paddingBottom: 30, paddingHorizontal: 20 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 6 },
-  title: { fontSize: 16, fontWeight: 700 },
-  sub: { fontSize: 10, color: MUTED },
+  page: { fontFamily: PDF_FONT, fontSize: 8, color: INK, paddingTop: 12, paddingBottom: 10, paddingHorizontal: 16 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 4 },
+  title: { fontSize: 14, fontWeight: 700 },
+  sub: { fontSize: 9, color: MUTED },
   metaRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 12,
-    marginBottom: 8,
-    paddingVertical: 5,
+    marginBottom: 4,
+    paddingVertical: 3,
     paddingHorizontal: 6,
     borderWidth: 0.75,
     borderColor: RULE,
   },
-  metaItem: { flexDirection: 'row', gap: 4 },
-  metaLabel: { color: MUTED },
-  metaValue: { fontWeight: 700 },
+  metaLeft: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, flexGrow: 1 },
+  metaItem: { flexDirection: 'row', gap: 3 },
+  metaLabel: { color: MUTED, fontSize: 8 },
+  metaValue: { fontWeight: 700, fontSize: 8 },
+  pageNum: { fontSize: 8, color: MUTED, marginLeft: 8 },
   table: { borderTopWidth: 0.75, borderLeftWidth: 0.75, borderColor: RULE },
   tr: { flexDirection: 'row' },
   th: { backgroundColor: HEAD_BG, fontWeight: 700, textAlign: 'center' },
-  cell: { borderRightWidth: 0.75, borderBottomWidth: 0.75, borderColor: RULE, paddingVertical: 2.5, paddingHorizontal: 1.5, justifyContent: 'center' },
+  cell: {
+    borderRightWidth: 0.75,
+    borderBottomWidth: 0.75,
+    borderColor: RULE,
+    paddingVertical: 1.25,
+    paddingHorizontal: 1,
+    justifyContent: 'center',
+  },
   center: { textAlign: 'center' },
   alert: { color: ALERT, fontWeight: 700 },
-  footer: { position: 'absolute', bottom: 12, left: 20, right: 20, flexDirection: 'row', justifyContent: 'space-between', fontSize: 8, color: MUTED },
 })
 
-/** Landscape A4 ~802pt: wider 櫃號, tighter 入場/離場/溫度欄. */
-const W = { idx: 18, container: 96, customer: 66, entry: 50, setPoint: 44, exit: 50, remark: 60 }
-const TEMP_MIN = 22
+/** Landscape A4 ~809pt: wider 櫃號, tighter 入場/離場/溫度欄. */
+const W = { idx: 16, container: 92, customer: 62, entry: 48, setPoint: 42, exit: 48, remark: 56 }
+const TEMP_MIN = 20
 
 function chunkRows<T>(rows: T[], size: number) {
   if (rows.length === 0) return [[]] as T[][]
@@ -84,38 +90,44 @@ export function InternalSheetPdf({
   const exited = rows.length - onSite
   const newToday = rows.filter((r) => r.isNewToday).length
   const pages = chunkRows(rows, ROWS_PER_PAGE)
+  const totalPages = pages.length
 
   return (
     <Document title={`雪櫃表 ${yard.code} ${date}`} author="港龍貨櫃">
       {pages.map((pageRows, pageIndex) => (
-        <Page key={pageIndex} size="A4" orientation="landscape" style={s.page}>
-          <View style={s.header} fixed>
+        <Page key={pageIndex} size="A4" orientation="landscape" style={s.page} wrap={false}>
+          <View style={s.header}>
             <Text style={s.title}>港龍貨櫃 · {yard.name} 雪櫃表</Text>
             <Text style={s.sub}>{sheet.status === 'closed' ? '已埋數' : '未埋數（草稿）'}</Text>
           </View>
 
           <View style={s.metaRow}>
-            <Meta label="日期" value={`${fmtDate(date)}（${fmtWeekday(date)}）`} />
-            <Meta label="使用者" value={sheet.operator_name || '未揀'} />
-            <Meta label="承上" value={String(sheet.opening_fridge_count)} />
-            <Meta label="今日新入" value={String(newToday)} />
-            <Meta label="今日離場" value={String(exited)} />
-            <Meta label="現時在場" value={String(onSite)} />
-            {sheet.early_close_at && (
-              <Meta label="提早收工" value={`${sheet.early_close_at.slice(0, 5)} ${sheet.early_close_reason ?? ''}`} />
-            )}
+            <View style={s.metaLeft}>
+              <Meta label="日期" value={`${fmtDate(date)}（${fmtWeekday(date)}）`} />
+              <Meta label="使用者" value={sheet.operator_name || '未揀'} />
+              <Meta label="承上" value={String(sheet.opening_fridge_count)} />
+              <Meta label="今日新入" value={String(newToday)} />
+              <Meta label="今日離場" value={String(exited)} />
+              <Meta label="現時在場" value={String(onSite)} />
+              {sheet.early_close_at && (
+                <Meta label="提早收工" value={`${sheet.early_close_at.slice(0, 5)} ${sheet.early_close_reason ?? ''}`} />
+              )}
+            </View>
+            <Text style={s.pageNum}>
+              第 {pageIndex + 1} / {totalPages} 頁
+            </Text>
           </View>
 
           <View style={s.table}>
-            <View style={[s.tr, s.th]} fixed>
+            <View style={[s.tr, s.th]}>
               <HeadCell width={W.idx} text="#" />
               <HeadCell width={W.container} text="櫃號" />
               <HeadCell width={W.customer} text="客戶" />
               <HeadCell width={W.entry} text="入場" />
-              <HeadCell width={W.setPoint} text="SET POINT" fontSize={7} />
+              <HeadCell width={W.setPoint} text="SET POINT" fontSize={6.5} />
               {slots.map((slot) => (
                 <View key={slot.slot_time} style={[s.cell, { flex: 1, minWidth: TEMP_MIN }]}>
-                  <Text style={[s.center, { fontSize: 7 }]}>{slot.label || slotKey(slot.slot_time)}</Text>
+                  <Text style={[s.center, { fontSize: 6.5 }]}>{slot.label || slotKey(slot.slot_time)}</Text>
                 </View>
               ))}
               <HeadCell width={W.exit} text="離場" />
@@ -135,7 +147,7 @@ export function InternalSheetPdf({
                     const r = readingText(row.readings[slotKey(slot.slot_time)], slot.forced_label)
                     return (
                       <View key={slot.slot_time} style={[s.cell, { flex: 1, minWidth: TEMP_MIN }]}>
-                        <Text style={[s.center, { fontSize: 8 }, r.alert ? s.alert : {}]}>{r.text}</Text>
+                        <Text style={[s.center, { fontSize: 7.5 }, r.alert ? s.alert : {}]}>{r.text}</Text>
                       </View>
                     )
                   })}
@@ -156,13 +168,6 @@ export function InternalSheetPdf({
                 </View>
               </View>
             )}
-          </View>
-
-          <View style={s.footer} fixed>
-            <Text>
-              {yard.name}　使用者：{sheet.operator_name || '未揀'}　* = 估計讀數
-            </Text>
-            <Text render={({ pageNumber, totalPages }) => `第 ${pageNumber} / ${totalPages} 頁`} />
           </View>
         </Page>
       ))}
