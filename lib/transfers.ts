@@ -63,10 +63,6 @@ export async function loadTransfersPage(yard: string, date: string) {
           .order('pair_no')
           .returns<(TransferPair & { transfer_id: string })[]>()
 
-  const usedLaden = new Set(
-    (pairs ?? []).map((p) => p.laden_fridge_log_id).filter((id): id is string => Boolean(id)),
-  )
-
   const byTransfer = new Map<string, TransferPair[]>()
   for (const p of pairs ?? []) {
     const list = byTransfer.get(p.transfer_id) ?? []
@@ -88,15 +84,15 @@ export async function loadTransfersPage(yard: string, date: string) {
     pairs: byTransfer.get(t.transfer_id) ?? [],
   }))
 
-  const ladenCandidates: LadenCandidate[] = (laden ?? [])
-    .filter((l) => !usedLaden.has(l.id))
-    .map((l) => ({
-      id: l.id,
-      container_no: l.container_no,
-      customer_id: l.customer_id,
-      customer_name: l.customers?.name ?? '',
-      set_point: l.set_point,
-    }))
+  // Keep already-picked laden in the list so UI can still resolve labels after save/refresh.
+  // Client excludes used IDs per-pair when building options.
+  const ladenCandidates: LadenCandidate[] = (laden ?? []).map((l) => ({
+    id: l.id,
+    container_no: l.container_no,
+    customer_id: l.customer_id,
+    customer_name: l.customers?.name ?? '',
+    set_point: l.set_point,
+  }))
 
   const { data: lastSheet } = await supabase
     .from('daily_sheets')
