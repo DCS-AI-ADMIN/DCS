@@ -24,7 +24,7 @@ export default async function CustomersPage() {
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold">客戶管理</h1>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          入場時揀嘅客戶喺度設定。英文簡寫會用喺 PDF 檔名；VIP 客戶喺雪櫃表排頭。
+          入場時揀嘅客戶喺度設定。英文簡寫會用喺 PDF 檔名；VIP 客戶喺雪櫃表排頭。生客唔再用可喺編輯入面刪除（有紀錄會改停用）。
         </p>
       </header>
 
