@@ -11,8 +11,8 @@ import { NEW_CUSTOMER, STATUS_ORDER, type ActionResult, type ReadingStatus } fro
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 const UUID_RE = /^[0-9a-f-]{36}$/i
 
-function dbError(error: { code?: string; message: string }): ActionResult {
-  console.error('[fridge] rpc failed', error.code, error.message)
+function dbError(error: { code?: string; message: string; details?: string | null }): ActionResult {
+  console.error('[fridge] rpc failed', error.code, error.message, error.details)
   if (error.code === 'P0002' || error.message.startsWith('CONFLICT') || /CONFLICT/i.test(error.message)) {
     return {
       error: error.message.replace(/^CONFLICT:\s*/i, '') || '呢格已被其他人改過。',
@@ -20,12 +20,21 @@ function dbError(error: { code?: string; message: string }): ActionResult {
     }
   }
   if (error.code === 'P0001' || error.code === '42501') return { error: error.message }
-  if (error.code === '23505') return { error: '呢隻櫃已經在場。' }
-  // Missing / mismatched RPC (often migration 046 not applied yet).
-  if (error.code === 'PGRST202' || error.code === '42883') {
-    return { error: '抄溫功能未更新，請管理員套用資料庫 migration（046_save_reading_conflict）。' }
+  if (error.code === '23505') {
+    if (/client_mutation_id/i.test(error.message) || /client_mutation_id/i.test(error.details ?? '')) {
+      return { error: '呢次抄溫重複提交，請再試一次。' }
+    }
+    return { error: '呢隻櫃已經在場。' }
   }
-  return { error: '操作失敗，請再試。' }
+  if (error.code === '23503') {
+    return { error: '呢個時段未開日或者時段無效，請確認今日已開日。' }
+  }
+  // Missing / mismatched RPC (often migration 046/051 not applied yet).
+  if (error.code === 'PGRST202' || error.code === '42883') {
+    return { error: '抄溫功能未更新，請管理員套用資料庫 migration（051_save_reading_reliable）。' }
+  }
+  const detail = [error.code, error.message].filter(Boolean).join(' · ')
+  return { error: detail ? `操作失敗：${detail}` : '操作失敗，請再試。' }
 }
 
 function str(fd: FormData, key: string) {
@@ -370,6 +379,8 @@ export async function saveReading(input: {
   }
 
   const supabase = await createClient()
+  // If the client never saw a version, do not optimistic-lock (avoids false conflicts on estimated cells).
+  const allowWrite = force || expectedRecordedAt == null
   const args = {
     p_log_id: logId,
     p_date: date,
@@ -378,7 +389,7 @@ export async function saveReading(input: {
     p_status: status,
     p_client_mutation_id: mutationId,
     p_expected_recorded_at: expectedRecordedAt,
-    p_force: force,
+    p_force: allowWrite,
   }
   let { data, error } = await supabase.rpc('save_reading', args)
 
