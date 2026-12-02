@@ -1,6 +1,10 @@
 import 'server-only'
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
-import type { CargoTransfer } from '@/lib/transfer-types'
+import {
+  CONTAINER_TYPE_LABELS,
+  DATE_MODE_LABELS,
+  type CargoTransfer,
+} from '@/lib/transfer-types'
 import { fmtMonthDayZh } from '@/lib/pdf/legacy-format'
 import { PDF_FONT } from '@/lib/pdf/fonts'
 import type { YardHeader } from '@/lib/pdf/data'
@@ -181,26 +185,60 @@ export function TransferSheetPdf({
   date: string
   transfers: CargoTransfer[]
 }) {
+  const drafts = transfers.filter((t) => t.status === 'draft')
+  const confirmed = transfers.filter((t) => t.status === 'confirmed')
+  const hasDrafts = drafts.length > 0
+
   return (
     <Document title={`過貨表 ${yard.code} ${date}`} author="港龍貨櫃">
       <Page size="A4" style={s.page}>
         <Text style={s.company}>港龍貨櫃 · {yard.name} 過貨表（內部）</Text>
         <Text style={s.address}>
-          {date} · {transfers.length} 張
+          {date} · 共 {transfers.length} 張（已確認 {confirmed.length}｜草稿 {drafts.length}）
         </Text>
-        {transfers.map((t) => (
-          <View key={t.transfer_id} style={{ marginTop: 10 }}>
-            <Text style={{ fontWeight: 700, fontSize: 12 }}>
-              #{t.transfer_no} · {t.customer_name}
-            </Text>
-            {t.pairs.map((p) => (
-              <Text key={p.id} style={{ marginTop: 2, fontSize: 10 }}>
-                {p.pair_no}. {p.laden_container_no ?? '—'} → {p.empty_container_no ?? '—'}
-              </Text>
+        {hasDrafts ? (
+          <Text style={{ marginTop: 6, fontSize: 11, fontWeight: 700 }}>
+            ※ 本預覽含未確認草稿，正式對外請只用已確認資料
+          </Text>
+        ) : null}
+
+        {confirmed.length > 0 ? (
+          <View style={{ marginTop: 12 }}>
+            <Text style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>已確認</Text>
+            {confirmed.map((t) => (
+              <TransferSheetBlock key={t.transfer_id} transfer={t} />
             ))}
           </View>
-        ))}
+        ) : null}
+
+        {hasDrafts ? (
+          <View style={{ marginTop: 14 }}>
+            <Text style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>草稿（未確認）</Text>
+            {drafts.map((t) => (
+              <TransferSheetBlock key={t.transfer_id} transfer={t} draft />
+            ))}
+          </View>
+        ) : null}
       </Page>
     </Document>
+  )
+}
+
+function TransferSheetBlock({ transfer: t, draft = false }: { transfer: CargoTransfer; draft?: boolean }) {
+  return (
+    <View style={{ marginTop: 8, paddingTop: 4, borderTopWidth: 0.5, borderTopColor: '#999' }}>
+      <Text style={{ fontWeight: 700, fontSize: 12 }}>
+        #{t.transfer_no} · {t.customer_name}
+        {draft ? ' 【草稿】' : ' 【已確認】'}
+      </Text>
+      <Text style={{ marginTop: 2, fontSize: 9, color: '#444' }}>
+        {DATE_MODE_LABELS[t.date_mode]} · {CONTAINER_TYPE_LABELS[t.container_type]} · {t.quantity} 對
+      </Text>
+      {t.pairs.map((p) => (
+        <Text key={p.id} style={{ marginTop: 2, fontSize: 10 }}>
+          {p.pair_no}. {p.laden_container_no ?? '—'} → {p.empty_container_no ?? '—'}
+        </Text>
+      ))}
+    </View>
   )
 }

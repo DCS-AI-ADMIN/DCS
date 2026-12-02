@@ -116,7 +116,14 @@ export async function renderAllCustomerTransferPdfs(yard: string, date: string) 
   const groups = groupTransfersByCustomer(data.transfers)
   const out: NonNullable<Awaited<ReturnType<typeof renderCustomerTransferPdf>>>[] = []
   for (const group of groups) {
-    const rendered = await renderCustomerTransferPdf(yard, date, group)
+    const resolved =
+      group.customerId ||
+      data.customers.find((c) => c.name === group.customerName)?.id ||
+      null
+    const rendered = await renderCustomerTransferPdf(yard, date, {
+      ...group,
+      customerId: resolved,
+    })
     if (rendered) out.push(rendered)
   }
   return out

@@ -17,6 +17,19 @@ export function rememberExportRoot(path: string) {
   localStorage.setItem(TRANSFER_EXPORT_ROOT_KEY, path.trim() || DEFAULT_TRANSFER_EXPORT_ROOT)
 }
 
+/** Keep prior path shape, swap last folder segment for the directory the user actually picked. */
+export function rememberChosenDirectory(previousHint: string, folderName: string) {
+  const name = folderName.trim()
+  if (!name) {
+    rememberExportRoot(previousHint)
+    return previousHint
+  }
+  const base = previousHint.trim() || DEFAULT_TRANSFER_EXPORT_ROOT
+  const next = /[/\\]/.test(base) ? base.replace(/[/\\]+$/, '').replace(/[^/\\]+$/, name) : name
+  rememberExportRoot(next)
+  return next
+}
+
 async function fetchPdfBytes(url: string) {
   const res = await fetch(url)
   if (!res.ok) throw new Error(`下載失敗（${res.status}）`)

@@ -19,10 +19,24 @@ function dbError(error: { code?: string; message: string }): ActionResult {
   return { error: '操作失敗，請再試。' }
 }
 
-function refresh(yard: string) {
+function refresh(yard: string, scope: 'full' | 'pairs' = 'full') {
   revalidatePath(`/${yard}/transfers`)
+  if (scope === 'pairs') return
   revalidatePath(`/${yard}/fridge`)
   revalidatePath('/overview')
+}
+
+async function requireOpenSheet(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  yard: string,
+  date: string,
+): Promise<ActionResult | null> {
+  const { data: allowed } = await supabase.rpc('can_write_yard', { p_yard: yard })
+  if (!allowed) return { error: '你冇權限修改呢個場。' }
+  if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
+  const { error } = await supabase.rpc('assert_sheet_open', { p_yard: yard, p_date: date })
+  if (error) return dbError(error)
+  return null
 }
 
 async function ensureManualCustomer(name: string, userId: string): Promise<{ id?: string; error?: string }> {
@@ -97,6 +111,9 @@ export async function createDraftTransfer(input: {
   }
 
   const supabase = await createClient()
+  const gate = await requireOpenSheet(supabase, yard, date)
+  if (gate) return gate
+
   const { data: transfer, error } = await supabase
     .from('cargo_transfers')
     .insert({
@@ -159,15 +176,17 @@ export async function saveTransferPair(input: {
 
   const { data: pair } = await supabase
     .from('cargo_transfer_pairs')
-    .select('id, transfer_id, cargo_transfers!inner(status, yard_code)')
+    .select('id, transfer_id, cargo_transfers!inner(status, yard_code, transfer_date)')
     .eq('id', input.pairId)
     .maybeSingle<{
       id: string
       transfer_id: string
-      cargo_transfers: { status: string; yard_code: string }
+      cargo_transfers: { status: string; yard_code: string; transfer_date: string }
     }>()
   if (!pair || pair.cargo_transfers.yard_code !== input.yard) return { error: '搵唔到配對。' }
   if (pair.cargo_transfers.status !== 'draft') return { error: '已確認嘅過貨表唔可以改。' }
+  const gate = await requireOpenSheet(supabase, input.yard, pair.cargo_transfers.transfer_date)
+  if (gate) return gate
 
   const { error } = await supabase
     .from('cargo_transfer_pairs')
@@ -180,8 +199,177 @@ export async function saveTransferPair(input: {
     })
     .eq('id', input.pairId)
   if (error) return dbError(error)
-  refresh(input.yard)
+  refresh(input.yard, 'pairs')
   return { ok: '已儲存配對' }
+}
+
+/** Create a new draft cloning customer / date_mode / container_type / quantity from a source transfer. */
+export async function cloneTransferTemplate(input: {
+  yard: string
+  date: string
+  sourceTransferId: string
+}): Promise<ActionResult & { transferId?: string }> {
+  await requireUser()
+  const { yard, date, sourceTransferId } = input
+  if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
+  if (!UUID_RE.test(sourceTransferId)) return { error: '來源過貨表無效。' }
+
+  const supabase = await createClient()
+  const { data: source, error } = await supabase
+    .from('cargo_transfers')
+    .select('customer_id, customer_name, date_mode, container_type, quantity, yard_code')
+    .eq('transfer_id', sourceTransferId)
+    .maybeSingle<{
+      customer_id: string | null
+      customer_name: string
+      date_mode: TransferDateMode
+      container_type: TransferContainerType
+      quantity: number
+      yard_code: string
+    }>()
+  if (error) return dbError(error)
+  if (!source || source.yard_code !== yard) return { error: '搵唔到來源過貨表。' }
+  if (!source.customer_id) {
+    return createDraftTransfer({
+      yard,
+      date,
+      customerId: NEW_CUSTOMER,
+      customerName: source.customer_name,
+      dateMode: source.date_mode,
+      containerType: source.container_type,
+      quantity: source.quantity,
+    })
+  }
+  return createDraftTransfer({
+    yard,
+    date,
+    customerId: source.customer_id,
+    customerName: source.customer_name,
+    dateMode: source.date_mode,
+    containerType: source.container_type,
+    quantity: source.quantity,
+  })
+}
+
+/** Clone all confirmed transfers from a source date onto the target date as drafts. */
+export async function cloneTransfersFromDate(input: {
+  yard: string
+  date: string
+  fromDate: string
+}): Promise<ActionResult> {
+  await requireUser()
+  const { yard, date, fromDate } = input
+  if (!ISO_DATE_RE.test(date) || !ISO_DATE_RE.test(fromDate)) return { error: '日期格式唔啱。' }
+  if (date === fromDate) return { error: '唔可以複製同一日。' }
+
+  const supabase = await createClient()
+  const { data: sources, error } = await supabase
+    .from('cargo_transfers')
+    .select('transfer_id, customer_id, customer_name, date_mode, container_type, quantity')
+    .eq('yard_code', yard)
+    .eq('transfer_date', fromDate)
+    .eq('status', 'confirmed')
+    .order('transfer_no')
+    .returns<
+      {
+        transfer_id: string
+        customer_id: string | null
+        customer_name: string
+        date_mode: TransferDateMode
+        container_type: TransferContainerType
+        quantity: number
+      }[]
+    >()
+  if (error) return dbError(error)
+  if (!sources?.length) return { error: `${fromDate} 冇已確認過貨可帶入。` }
+
+  let okCount = 0
+  for (const source of sources) {
+    const result = await createDraftTransfer({
+      yard,
+      date,
+      customerId: source.customer_id ?? NEW_CUSTOMER,
+      customerName: source.customer_name,
+      dateMode: source.date_mode === 'after' ? 'today' : source.date_mode,
+      containerType: source.container_type,
+      quantity: source.quantity,
+    })
+    if (result.error) {
+      refresh(yard)
+      return { error: `帶入至「${source.customer_name}」失敗：${result.error}` }
+    }
+    okCount += 1
+  }
+  refresh(yard)
+  return { ok: `已帶入 ${okCount} 張草稿（來自 ${fromDate}）` }
+}
+
+export async function adjustTransferQuantity(
+  yard: string,
+  transferId: string,
+  quantity: number,
+): Promise<ActionResult> {
+  const session = await requireUser()
+  if (!UUID_RE.test(transferId)) return { error: '過貨表無效。' }
+  const nextQty = Math.floor(quantity)
+  if (!Number.isFinite(nextQty) || nextQty < 1 || nextQty > 999) return { error: '數量要喺 1 至 999。' }
+
+  const supabase = await createClient()
+  const { data: transfer, error: findError } = await supabase
+    .from('cargo_transfers')
+    .select('transfer_id, status, yard_code, quantity, transfer_date')
+    .eq('transfer_id', transferId)
+    .maybeSingle<{
+      transfer_id: string
+      status: string
+      yard_code: string
+      quantity: number
+      transfer_date: string
+    }>()
+  if (findError) return dbError(findError)
+  if (!transfer || transfer.yard_code !== yard) return { error: '搵唔到過貨表。' }
+  if (transfer.status !== 'draft') return { error: '只可以改草稿對數。' }
+  const gate = await requireOpenSheet(supabase, yard, transfer.transfer_date)
+  if (gate) return gate
+  if (transfer.quantity === nextQty) return { ok: '對數無變' }
+
+  const { data: pairs, error: pairsError } = await supabase
+    .from('cargo_transfer_pairs')
+    .select('id, pair_no')
+    .eq('transfer_id', transferId)
+    .order('pair_no')
+    .returns<{ id: string; pair_no: number }[]>()
+  if (pairsError) return dbError(pairsError)
+
+  const current = pairs ?? []
+  if (nextQty > current.length) {
+    const start = current.length > 0 ? current[current.length - 1]!.pair_no + 1 : 1
+    const toAdd = Array.from({ length: nextQty - current.length }, (_, i) => ({
+      transfer_id: transferId,
+      pair_no: start + i,
+      freeze_choice: 'freeze' as FreezeOption,
+    }))
+    const { error } = await supabase.from('cargo_transfer_pairs').insert(toAdd)
+    if (error) return dbError(error)
+  } else if (nextQty < current.length) {
+    const removeIds = current.slice(nextQty).map((p) => p.id)
+    const { error } = await supabase.from('cargo_transfer_pairs').delete().in('id', removeIds)
+    if (error) return dbError(error)
+  }
+
+  const { error: updateError } = await supabase
+    .from('cargo_transfers')
+    .update({
+      quantity: nextQty,
+      updated_at: new Date().toISOString(),
+      updated_by: session.user.id,
+    })
+    .eq('transfer_id', transferId)
+    .eq('status', 'draft')
+  if (updateError) return dbError(updateError)
+
+  refresh(yard, 'pairs')
+  return { ok: `已改為 ${nextQty} 對` }
 }
 
 export async function confirmTransfer(yard: string, transferId: string): Promise<ActionResult> {
@@ -194,8 +382,35 @@ export async function confirmTransfer(yard: string, transferId: string): Promise
   return { ok: '已確認過貨' }
 }
 
-export async function cancelTransfer(yard: string, transferId: string): Promise<ActionResult> {
-  const session = await requireUser()
+export async function confirmTransfersBatch(
+  yard: string,
+  transferIds: string[],
+): Promise<ActionResult> {
+  await requireUser()
+  const ids = [...new Set(transferIds.filter((id) => UUID_RE.test(id)))]
+  if (ids.length === 0) return { error: '未有可確認草稿。' }
+
+  const supabase = await createClient()
+  let okCount = 0
+  for (const transferId of ids) {
+    const { error } = await supabase.rpc('confirm_cargo_transfer', { p_transfer_id: transferId })
+    if (error) {
+      refresh(yard)
+      return {
+        error: okCount > 0
+          ? `已確認 ${okCount} 張後失敗：${error.message}`
+          : dbError(error).error ?? error.message,
+      }
+    }
+    okCount += 1
+  }
+  refresh(yard)
+  return { ok: `已批次確認 ${okCount} 張過貨` }
+}
+
+/** Undo confirm → draft (rolls back fridge link when applicable). */
+export async function revertTransfer(yard: string, transferId: string): Promise<ActionResult> {
+  await requireUser()
   if (!UUID_RE.test(transferId)) return { error: '過貨表無效。' }
   const supabase = await createClient()
   const { data, error: findError } = await supabase
@@ -205,12 +420,65 @@ export async function cancelTransfer(yard: string, transferId: string): Promise<
     .maybeSingle<{ status: string; yard_code: string }>()
   if (findError) return dbError(findError)
   if (!data || data.yard_code !== yard) return { error: '搵唔到過貨表。' }
-  if (data.status !== 'draft') return { error: '只可以取消草稿。' }
+  if (data.status !== 'confirmed') return { error: '只可以撤回已確認過貨。' }
 
-  const { error } = await supabase
+  const { error } = await supabase.rpc('revert_cargo_transfer', { p_transfer_id: transferId })
+  if (error) return dbError(error)
+  refresh(yard)
+  return { ok: '已撤回確認，變返草稿' }
+}
+
+/** Void confirmed transfer: revert fridge then hard-delete. */
+export async function voidTransfer(yard: string, transferId: string): Promise<ActionResult> {
+  await requireUser()
+  if (!UUID_RE.test(transferId)) return { error: '過貨表無效。' }
+  const supabase = await createClient()
+  const { data, error: findError } = await supabase
     .from('cargo_transfers')
-    .update({ status: 'cancelled', updated_at: new Date().toISOString(), updated_by: session.user.id })
+    .select('status, yard_code')
     .eq('transfer_id', transferId)
+    .maybeSingle<{ status: string; yard_code: string }>()
+  if (findError) return dbError(findError)
+  if (!data || data.yard_code !== yard) return { error: '搵唔到過貨表。' }
+  if (data.status !== 'confirmed') return { error: '只可以作廢已確認過貨。' }
+
+  const { error: revertError } = await supabase.rpc('revert_cargo_transfer', { p_transfer_id: transferId })
+  if (revertError) return dbError(revertError)
+
+  const { error } = await createAdminClient()
+    .from('cargo_transfers')
+    .delete()
+    .eq('transfer_id', transferId)
+    .eq('yard_code', yard)
+    .eq('status', 'draft')
+  if (error) return dbError(error)
+  refresh(yard)
+  return { ok: '已作廢過貨' }
+}
+
+export async function cancelTransfer(yard: string, transferId: string): Promise<ActionResult> {
+  await requireUser()
+  if (!UUID_RE.test(transferId)) return { error: '過貨表無效。' }
+  const supabase = await createClient()
+  const { data, error: findError } = await supabase
+    .from('cargo_transfers')
+    .select('status, yard_code, transfer_date')
+    .eq('transfer_id', transferId)
+    .maybeSingle<{ status: string; yard_code: string; transfer_date: string }>()
+  if (findError) return dbError(findError)
+  if (!data || data.yard_code !== yard) return { error: '搵唔到過貨表。' }
+  if (data.status !== 'draft') return { error: '只可以取消草稿。' }
+  const gate = await requireOpenSheet(supabase, yard, data.transfer_date)
+  if (gate) return gate
+
+  // Hard-delete so cancelled drafts leave no row (pairs cascade). Admin client
+  // bypasses staff delete RLS on cargo_transfers.
+  const { error } = await createAdminClient()
+    .from('cargo_transfers')
+    .delete()
+    .eq('transfer_id', transferId)
+    .eq('yard_code', yard)
+    .eq('status', 'draft')
   if (error) return dbError(error)
   refresh(yard)
   return { ok: '已取消草稿' }

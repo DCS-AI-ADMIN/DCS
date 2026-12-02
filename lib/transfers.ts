@@ -16,6 +16,7 @@ export async function loadTransfersPage(yard: string, date: string) {
       )
       .eq('yard_code', yard)
       .eq('transfer_date', date)
+      .neq('status', 'cancelled')
       .order('transfer_no', { ascending: false })
       .returns<TransferRow[]>(),
     supabase

@@ -10,7 +10,7 @@ import {
   exportTransfersAsZip,
   exportTransfersToDirectory,
   getRememberedExportRoot,
-  rememberExportRoot,
+  rememberChosenDirectory,
   type TransferExportCustomer,
 } from '@/lib/transfer-export'
 
@@ -24,7 +24,7 @@ export function TransferExportButton({
   customers: TransferExportCustomer[]
 }) {
   const [pending, start] = useTransition()
-  const [hint] = useState(() => getRememberedExportRoot())
+  const [hint, setHint] = useState(() => getRememberedExportRoot())
 
   if (customers.length === 0) return null
 
@@ -41,9 +41,10 @@ export function TransferExportButton({
             if (canUseDirectoryPicker()) {
               // @ts-expect-error File System Access API
               const root = (await window.showDirectoryPicker({ mode: 'readwrite' })) as FileSystemDirectoryHandle
-              rememberExportRoot(hint)
+              const remembered = rememberChosenDirectory(hint, root.name)
+              setHint(remembered)
               await exportTransfersToDirectory(yard, date, customers, root)
-              toast.success(`已寫入 ${customers.length} 份過貨 PDF（客戶/日期）。相請人手放入同一資料夾。`)
+              toast.success(`已寫入 ${customers.length} 份過貨 PDF 到「${root.name}」（客戶/日期）。相請人手放入同一資料夾。`)
               return
             }
             const zip = await exportTransfersAsZip(yard, date, customers)

@@ -8,6 +8,7 @@ import { DispatchQueueButton } from '@/components/documents/dispatch-queue-butto
 import { DispatchSendButton } from '@/components/documents/dispatch-send-button'
 import { ExcelIcon } from '@/components/documents/excel-icon'
 import { RearchiveButton } from '@/components/documents/rearchive-button'
+import { TransferCloseoutChecklist } from '@/components/documents/transfer-closeout-checklist'
 import { TransferExportButton } from '@/components/transfers/transfer-export-button'
 import { fmtDate, fmtWeekday } from '@/lib/dates'
 import type { EmailDispatch } from '@/lib/mail/dispatch'
@@ -122,7 +123,13 @@ export function DocumentDay({
             />
             {day.showFuel && <DocLink href={`${base}/fuel/${date}`} label="油表" title={liveHint} />}
             {day.transferCount > 0 && (
-              <DocLink href={`${base}/transfers/${date}`} label={`過貨總覽（內部）`} title={liveHint} />
+              <DocLink
+                href={`${base}/transfers/${date}`}
+                excelHref={`${base}/transfers/${date}/excel`}
+                label={`過貨總覽（內部）`}
+                title={liveHint}
+                excelLive={liveDocs}
+              />
             )}
             {day.transferCustomers.length > 0 && (
               <TransferExportButton
@@ -135,6 +142,10 @@ export function DocumentDay({
               />
             )}
           </div>
+
+          {day.transferCount > 0 && day.status === 'closed' && (
+            <TransferCloseoutChecklist yard={yard} date={date} />
+          )}
 
           {day.transferCustomers.length > 0 && (
             <div className="flex flex-col gap-2">
