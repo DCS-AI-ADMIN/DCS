@@ -1,6 +1,7 @@
 import 'server-only'
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
 import { fmtDate, fmtTime, fmtWeekday, hkDateOf, slotKey } from '@/lib/dates'
+import { slotCellKind } from '@/lib/fridge-eligibility'
 import { STATUS_LABELS, type FridgeRow, type Reading, type SheetInfo, type SheetSlot } from '@/lib/fridge-types'
 import { PDF_FONT } from '@/lib/pdf/fonts'
 import type { YardHeader } from '@/lib/pdf/data'
@@ -68,13 +69,22 @@ function chunkRows<T>(rows: T[], size: number) {
   return pages
 }
 
-function readingText(reading: Reading | undefined, forced: string | null) {
-  if (forced) return { text: forced, alert: false }
+function readingText(reading: Reading | undefined) {
   if (!reading) return { text: '', alert: false }
   const value = reading.value === null ? '' : reading.value.toFixed(1)
-  if (reading.status === 'normal') return { text: `${value}${reading.isEstimated ? '*' : ''}`, alert: false }
+  // Estimated values keep the same look as real readings — no "*", no「估算」label.
+  if (reading.status === 'normal') return { text: value, alert: false }
   const label = STATUS_LABELS[reading.status] ?? reading.status
   return { text: value ? `${value} ${label}` : label, alert: reading.status === 'alarm' || reading.status === 'tripped' }
+}
+
+/** Match on-screen fridge sheet: (OUT) / <NIL> / forced slot label / reading. */
+function cellDisplay(row: FridgeRow, slot: SheetSlot, date: string) {
+  const kind = slotCellKind(row, slot, date)
+  if (kind === 'out') return { text: '(OUT)', alert: false }
+  if (kind === 'nil') return { text: '<NIL>', alert: false }
+  if (kind === 'forced') return { text: slot.forced_label ?? '', alert: false }
+  return readingText(row.readings[slotKey(slot.slot_time)])
 }
 
 function moment(date: string, at: string | null, label: string | null, sheetDate: string) {
@@ -162,7 +172,7 @@ export function InternalSheetPdf({
                   />
                   <BodyCell width={W.setPoint} text={row.set_point === null ? '' : row.set_point.toFixed(1)} center />
                   {slots.map((slot) => {
-                    const r = readingText(row.readings[slotKey(slot.slot_time)], slot.forced_label)
+                    const r = cellDisplay(row, slot, date)
                     return (
                       <View key={slot.slot_time} style={[s.cell, { flex: 1, minWidth: TEMP_MIN }]}>
                         <Text style={[s.center, { fontSize: 8 }, r.alert ? s.alert : {}]} wrap={false}>
