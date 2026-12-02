@@ -12,25 +12,34 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 
-function previewUrl(yard: string, date: string, bust: number) {
+function previewUrl(yard: string, date: string, transferId: string, bust: number) {
   // live=1：即時資料；唔帶 download → Content-Disposition: inline（瀏覽器預覽，唔觸發下載）
-  return `/${yard}/documents/transfers/${date}?live=1&_=${bust}`
+  return `/${yard}/documents/transfers/${date}?live=1&id=${encodeURIComponent(transferId)}&_=${bust}`
 }
 
 export function TransferPreviewButton({
   yard,
   date,
+  transferId,
+  label,
   disabled = false,
+  size = 'default',
+  variant = 'outline',
 }: {
   yard: string
   date: string
+  transferId: string
+  /** Shown in dialog title, e.g. #12 · 客戶名 */
+  label?: string
   disabled?: boolean
+  size?: 'default' | 'sm' | 'icon-sm'
+  variant?: 'outline' | 'secondary' | 'ghost'
 }) {
   const [open, setOpen] = useState(false)
   const [bust, setBust] = useState(0)
   const [loading, setLoading] = useState(false)
 
-  const src = bust > 0 ? previewUrl(yard, date, bust) : null
+  const src = bust > 0 ? previewUrl(yard, date, transferId, bust) : null
 
   const openPreview = useCallback(() => {
     setLoading(true)
@@ -44,7 +53,6 @@ export function TransferPreviewButton({
 
   function handlePrint() {
     if (!src) return
-    // 用 inline PDF 開列印視窗（唔帶 download），避免觸發下載；Chrome PDF viewer 用 Ctrl+P／列印即可。
     const popup = window.open(src, 'transfer-pdf-print')
     if (!popup) {
       toast.error('請允許彈出視窗以便列印')
@@ -62,7 +70,7 @@ export function TransferPreviewButton({
 
   return (
     <>
-      <Button type="button" variant="outline" disabled={disabled} onClick={openPreview}>
+      <Button type="button" variant={variant} size={size} disabled={disabled} onClick={openPreview}>
         <Eye className="size-4" aria-hidden="true" />
         預覽
       </Button>
@@ -74,10 +82,8 @@ export function TransferPreviewButton({
         >
           <DialogHeader className="shrink-0 gap-1 border-b px-4 py-3 pr-12 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <DialogTitle>過貨表預覽</DialogTitle>
-              <DialogDescription>
-                即時預覽／列印；PDF 會分開標示「已確認」同「草稿」。檔案下載請到「文件」頁。
-              </DialogDescription>
+              <DialogTitle>{label ? `過貨預覽 · ${label}` : '過貨表預覽'}</DialogTitle>
+              <DialogDescription>只預覽呢一份；可即時列印。檔案下載請到「文件」頁。</DialogDescription>
             </div>
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" size="sm" disabled={loading || !src} onClick={handlePrint}>

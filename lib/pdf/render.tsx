@@ -72,15 +72,25 @@ export async function renderFuelSheetPdf(yard: string, date: string) {
   return { buffer, displayName, yardHeader: header }
 }
 
-export async function renderTransferSheetPdf(yard: string, date: string) {
+export async function renderTransferSheetPdf(
+  yard: string,
+  date: string,
+  opts?: { transferId?: string },
+) {
   const [header, data] = await Promise.all([loadYardHeader(yard), loadTransfersPage(yard, date)])
   if (!header) return null
-  const transfers = data.transfers.filter((t) => t.status !== 'cancelled')
+  let transfers = data.transfers.filter((t) => t.status !== 'cancelled')
+  if (opts?.transferId) {
+    transfers = transfers.filter((t) => t.transfer_id === opts.transferId)
+  }
   if (transfers.length === 0) return null
 
   registerPdfFonts()
   const buffer = await renderToBuffer(<TransferSheetPdf yard={header} date={date} transfers={transfers} />)
-  const displayName = `${pdfFileName([yard, date, '過貨表'])}.pdf`
+  const single = transfers.length === 1 ? transfers[0] : null
+  const displayName = single
+    ? `${pdfFileName([yard, date, `過貨#${single.transfer_no}`, single.customer_name])}.pdf`
+    : `${pdfFileName([yard, date, '過貨表'])}.pdf`
   return { buffer, displayName, yardHeader: header }
 }
 

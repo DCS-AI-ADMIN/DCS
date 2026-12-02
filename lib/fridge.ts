@@ -119,7 +119,7 @@ export async function loadFridgeSheet(yard: string, date: string) {
   const [{ data: slots }, { data: logs }] = await Promise.all([
     supabase
       .from('daily_sheet_slots')
-      .select('slot_time, label, forced_label')
+      .select('slot_time, label, forced_label, nil_on_transfer')
       .eq('yard_code', yard)
       .eq('business_date', date)
       .order('sort_order')

@@ -188,23 +188,40 @@ export function TransferSheetPdf({
   const drafts = transfers.filter((t) => t.status === 'draft')
   const confirmed = transfers.filter((t) => t.status === 'confirmed')
   const hasDrafts = drafts.length > 0
+  const single = transfers.length === 1 ? transfers[0] : null
+  const title = single
+    ? `過貨 #${single.transfer_no} · ${single.customer_name} ${yard.code} ${date}`
+    : `過貨表 ${yard.code} ${date}`
 
   return (
-    <Document title={`過貨表 ${yard.code} ${date}`} author="港龍貨櫃">
+    <Document title={title} author="港龍貨櫃">
       <Page size="A4" style={s.page}>
-        <Text style={s.company}>港龍貨櫃 · {yard.name} 過貨表（內部）</Text>
-        <Text style={s.address}>
-          {date} · 共 {transfers.length} 張（已確認 {confirmed.length}｜草稿 {drafts.length}）
+        <Text style={s.company}>
+          {single
+            ? `港龍貨櫃 · ${yard.name} 過貨（${single.status === 'draft' ? '草稿' : '已確認'}）`
+            : `港龍貨櫃 · ${yard.name} 過貨表（內部）`}
         </Text>
-        {hasDrafts ? (
+        <Text style={s.address}>
+          {single
+            ? `${date} · #${single.transfer_no} · ${single.customer_name}`
+            : `${date} · 共 ${transfers.length} 張（已確認 ${confirmed.length}｜草稿 ${drafts.length}）`}
+        </Text>
+        {!single && hasDrafts ? (
           <Text style={{ marginTop: 6, fontSize: 11, fontWeight: 700 }}>
             ※ 本預覽含未確認草稿，正式對外請只用已確認資料
+          </Text>
+        ) : null}
+        {single?.status === 'draft' ? (
+          <Text style={{ marginTop: 6, fontSize: 11, fontWeight: 700 }}>
+            ※ 呢份係未確認草稿，正式對外請確認後再用
           </Text>
         ) : null}
 
         {confirmed.length > 0 ? (
           <View style={{ marginTop: 12 }}>
-            <Text style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>已確認</Text>
+            {!single ? (
+              <Text style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>已確認</Text>
+            ) : null}
             {confirmed.map((t) => (
               <TransferSheetBlock key={t.transfer_id} transfer={t} />
             ))}
@@ -213,7 +230,9 @@ export function TransferSheetPdf({
 
         {hasDrafts ? (
           <View style={{ marginTop: 14 }}>
-            <Text style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>草稿（未確認）</Text>
+            {!single ? (
+              <Text style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>草稿（未確認）</Text>
+            ) : null}
             {drafts.map((t) => (
               <TransferSheetBlock key={t.transfer_id} transfer={t} draft />
             ))}

@@ -20,12 +20,23 @@ export async function GET(request: Request, { params }: { params: Promise<{ yard
   if (!access) return new Response('冇權限', { status: 403 })
   if (!yardHasModule(access, 'transfer')) return new Response('呢個場未開過貨', { status: 404 })
 
-  const archived = await serveArchivedOrNull(request, yard, date, 'cargo_transfer')
-  if (archived) return archived
+  const url = new URL(request.url)
+  const transferId = url.searchParams.get('id')
+  if (transferId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(transferId)) {
+    return new Response('過貨表無效', { status: 400 })
+  }
 
-  const rendered = await renderTransferSheetPdf(yard, date)
-  if (!rendered) return new Response('呢日未有過貨紀錄', { status: 404 })
+  // Day-level archive only when not requesting a single transfer preview.
+  if (!transferId) {
+    const archived = await serveArchivedOrNull(request, yard, date, 'cargo_transfer')
+    if (archived) return archived
+  }
 
-  const download = new URL(request.url).searchParams.has('download')
+  const rendered = await renderTransferSheetPdf(yard, date, transferId ? { transferId } : undefined)
+  if (!rendered) {
+    return new Response(transferId ? '搵唔到呢份過貨表' : '呢日未有過貨紀錄', { status: 404 })
+  }
+
+  const download = url.searchParams.has('download')
   return pdfResponse(rendered.buffer, rendered.displayName, download)
 }

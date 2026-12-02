@@ -13,7 +13,7 @@ import { CheckOutDialog, RowActions } from '@/components/fridge/row-actions'
 import { SetPointCell } from '@/components/fridge/set-point-cell'
 import { fmtDate, fmtTime, slotKey } from '@/lib/dates'
 import { slotCellKind } from '@/lib/fridge-eligibility'
-import type { FridgeRow, SheetSlot } from '@/lib/fridge-types'
+import { entryTimeLabel, type FridgeRow, type SheetSlot } from '@/lib/fridge-types'
 import { cn } from '@/lib/utils'
 
 export function SheetRow({
@@ -39,6 +39,7 @@ export function SheetRow({
   const rowEditable = editable && (!exited || unlocked)
   const exitTime = exited ? fmtTime(row.exit_at) : null
   const shownEntryDate = row.declared_entry_date ?? row.entry_date
+  const entryDisplay = entryTimeLabel(row) ?? fmtTime(row.entry_at)
 
   return (
     <div
@@ -69,7 +70,7 @@ export function SheetRow({
             </span>
           </span>
           <span className="text-base text-muted-foreground md:hidden">
-            {row.customer_name}・入場 {fmtDate(shownEntryDate).slice(0, 5)} {row.entry_label ?? fmtTime(row.entry_at)}
+            {row.customer_name}・入場 {fmtDate(shownEntryDate).slice(0, 5)} {entryDisplay}
             {!rowEditable && row.set_point !== null && `・Set ${row.set_point.toFixed(1)}`}
           </span>
           {row.po_required && (
@@ -142,7 +143,11 @@ export function SheetRow({
           {shownEntryDate !== date && (
             <span className="block text-muted-foreground">{fmtDate(shownEntryDate).slice(0, 5)}</span>
           )}
-          {row.entry_label ? <span className="font-sans font-semibold">{row.entry_label}</span> : fmtTime(row.entry_at)}
+          {entryTimeLabel(row) ? (
+            <span className="font-sans font-semibold">{entryDisplay}</span>
+          ) : (
+            entryDisplay
+          )}
         </span>
         <div role="cell" className="hidden text-right md:block">
           <SetPointCell logId={row.id} containerNo={row.container_no} initial={row.set_point} disabled={!rowEditable} />

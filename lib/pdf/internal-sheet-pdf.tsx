@@ -2,7 +2,14 @@ import 'server-only'
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
 import { fmtDate, fmtTime, fmtWeekday, hkDateOf, slotKey } from '@/lib/dates'
 import { slotCellKind } from '@/lib/fridge-eligibility'
-import { STATUS_LABELS, type FridgeRow, type Reading, type SheetInfo, type SheetSlot } from '@/lib/fridge-types'
+import {
+  STATUS_LABELS,
+  entryTimeLabel,
+  type FridgeRow,
+  type Reading,
+  type SheetInfo,
+  type SheetSlot,
+} from '@/lib/fridge-types'
 import { PDF_FONT } from '@/lib/pdf/fonts'
 import type { YardHeader } from '@/lib/pdf/data'
 
@@ -157,7 +164,7 @@ export function InternalSheetPdf({
 
             {pageRows.map((row, i) => {
               const rowNo = pageIndex * ROWS_PER_PAGE + i + 1
-              const entryText = moment(row.entry_date, row.entry_at, row.entry_label, date)
+              const entryText = moment(row.entry_date, row.entry_at, entryTimeLabel(row), date)
               const exitText = moment(row.exit_date ?? date, row.exit_at, row.exit_label, date)
               return (
                 <View key={row.id} style={s.tr} wrap={false}>
