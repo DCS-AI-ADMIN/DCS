@@ -5,6 +5,11 @@ import { toast } from 'sonner'
 import { FolderOutput } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
+  resolveWritableDirectoryHandle,
+  setStoredDirectoryHandle,
+  transferDirectoryHandleKey,
+} from '@/lib/directory-handle-store'
+import {
   canUseDirectoryPicker,
   downloadBlob,
   exportTransfersAsZip,
@@ -28,6 +33,7 @@ export function TransferExportButton({
 }) {
   const [pending, start] = useTransition()
   const [hint, setHint] = useState(() => getRememberedExportRoot(yard, configuredRoot))
+  const handleKey = transferDirectoryHandleKey(yard)
 
   if (customers.length === 0) return null
 
@@ -39,15 +45,23 @@ export function TransferExportButton({
       variant="outline"
       size="sm"
       disabled={pending}
-      title={`匯出過貨表 PDF 到本機（建議：${hintLabel}）。會建 客戶/日期/ 並放入 PDF；相請人手放同一資料夾。`}
-      onClick={() => {
+      title={`匯出過貨表 PDF 到本機（建議：${hintLabel}）。首次揀資料夾後會記住；之後多數唔使再揀。按住 Shift 可重新揀。會建 客戶/日期/。`}
+      onClick={(e) => {
+        const forcePick = e.shiftKey
         start(async () => {
           try {
             if (canUseDirectoryPicker()) {
-              // @ts-expect-error File System Access API
-              const root = (await window.showDirectoryPicker({ mode: 'readwrite' })) as FileSystemDirectoryHandle
-              const remembered = rememberChosenDirectory(yard, hint || configuredRoot, root.name)
-              setHint(remembered)
+              let root = forcePick ? null : await resolveWritableDirectoryHandle(handleKey)
+              if (!root) {
+                // @ts-expect-error File System Access API
+                root = (await window.showDirectoryPicker({ mode: 'readwrite' })) as FileSystemDirectoryHandle
+                await setStoredDirectoryHandle(handleKey, root)
+                const remembered = rememberChosenDirectory(yard, hint || configuredRoot, root.name)
+                setHint(remembered)
+              } else {
+                rememberChosenDirectory(yard, hint || configuredRoot, root.name)
+                setHint(getRememberedExportRoot(yard, configuredRoot) || root.name)
+              }
               await exportTransfersToDirectory(yard, date, customers, root)
               toast.success(`已寫入 ${customers.length} 份過貨 PDF 到「${root.name}」（客戶/日期）。相請人手放入同一資料夾。`)
               return

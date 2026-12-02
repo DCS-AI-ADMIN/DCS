@@ -4,6 +4,11 @@ import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { FolderDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import {
+  resolveWritableDirectoryHandle,
+  setStoredDirectoryHandle,
+  sheetDirectoryHandleKey,
+} from '@/lib/directory-handle-store'
 import { sheetBundleDateFolderSegments } from '@/lib/pdf-export-paths'
 import {
   canUseDirectoryPicker,
@@ -35,6 +40,7 @@ export function SheetBundleExportButton({
   const [hint, setHint] = useState(() => getRememberedSheetBundleRoot(yard, configuredRoot))
   const dateFolder = sheetBundleDateFolderSegments(date).join('/')
   const hintLabel = hint || '設定內嘅雪櫃／油表共用資料夾'
+  const handleKey = sheetDirectoryHandleKey(yard)
 
   return (
     <Button
@@ -42,16 +48,24 @@ export function SheetBundleExportButton({
       variant="outline"
       size="sm"
       disabled={pending}
-      title={`一鍵匯出雪櫃表、客戶雪櫃表${includeFuel ? '、油表' : ''}到本機（建議揀：${hintLabel}）。會寫入 ${dateFolder || '年/月'} 子資料夾；新月／新年首次匯出會自動開資料夾。`}
-      onClick={() => {
+      title={`一鍵匯出雪櫃表、客戶雪櫃表${includeFuel ? '、油表' : ''}到本機（建議：${hintLabel}）。首次揀資料夾後會記住；之後多數唔使再揀。按住 Shift 可重新揀。會寫入 ${dateFolder || '年/月'}。`}
+      onClick={(e) => {
+        const forcePick = e.shiftKey
         start(async () => {
           const opts = { live, includeFuel, customers }
           try {
             if (canUseDirectoryPicker()) {
-              // @ts-expect-error File System Access API
-              const root = (await window.showDirectoryPicker({ mode: 'readwrite' })) as FileSystemDirectoryHandle
-              const remembered = rememberSheetBundleChosenDirectory(yard, hint || configuredRoot, root.name)
-              setHint(remembered)
+              let root = forcePick ? null : await resolveWritableDirectoryHandle(handleKey)
+              if (!root) {
+                // @ts-expect-error File System Access API
+                root = (await window.showDirectoryPicker({ mode: 'readwrite' })) as FileSystemDirectoryHandle
+                await setStoredDirectoryHandle(handleKey, root)
+                const remembered = rememberSheetBundleChosenDirectory(yard, hint || configuredRoot, root.name)
+                setHint(remembered)
+              } else {
+                rememberSheetBundleChosenDirectory(yard, hint || configuredRoot, root.name)
+                setHint(getRememberedSheetBundleRoot(yard, configuredRoot) || root.name)
+              }
               const { count, folder } = await exportSheetBundleToDirectory(yard, date, root, opts)
               toast.success(
                 `已寫入 ${count} 份 PDF 到「${root.name}/${folder}」（雪櫃表／客戶雪櫃表${includeFuel ? '／油表' : ''}）。`,
