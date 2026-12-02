@@ -16,6 +16,10 @@ function dbError(error: { code?: string; message: string }): ActionResult {
   if (error.code === 'P0001' || error.code === '42501') return { error: error.message }
   if (error.code === '23505') return { error: '呢隻原重櫃已經配過對。' }
   if (error.code === '23514') return { error: '櫃號格式或者校驗碼唔啱。' }
+  if (error.code === 'PGRST202' || error.code === '42883') {
+    return { error: '伺服器未更新撤回功能，請套用最新 migration 或稍後再試。' }
+  }
+  if (error.message?.trim()) return { error: error.message }
   return { error: '操作失敗，請再試。' }
 }
 
@@ -144,7 +148,7 @@ export async function createDraftTransfer(input: {
   }
 
   refresh(yard)
-  return { ok: '已建立過貨草稿', transferId: transfer.transfer_id }
+  return { ok: '已儲存過貨草稿（可繼續填，未齊亦可稍後再改）', transferId: transfer.transfer_id }
 }
 
 export async function saveTransferPair(input: {
@@ -408,42 +412,196 @@ export async function confirmTransfersBatch(
   return { ok: `已批次確認 ${okCount} 張過貨` }
 }
 
+type RevertTransferRow = {
+  status: string
+  yard_code: string
+  transfer_date: string
+  container_type: TransferContainerType
+  date_mode: TransferDateMode
+}
+
+type RevertPairRow = {
+  id: string
+  laden_fridge_log_id: string | null
+  empty_fridge_log_id: string | null
+}
+
+/** Admin rollback used when RPC missing/unavailable; also keeps route_positions from blocking delete. */
+async function revertConfirmedTransferAdmin(
+  yard: string,
+  transferId: string,
+  userId: string,
+): Promise<ActionResult> {
+  const admin = createAdminClient()
+  const { data: transfer, error: findError } = await admin
+    .from('cargo_transfers')
+    .select('status, yard_code, transfer_date, container_type, date_mode')
+    .eq('transfer_id', transferId)
+    .maybeSingle<RevertTransferRow>()
+  if (findError) return dbError(findError)
+  if (!transfer || transfer.yard_code !== yard) return { error: '搵唔到過貨表。' }
+  if (transfer.status !== 'confirmed') return { error: '只可以撤回已確認過貨。' }
+
+  const linkFridge = transfer.container_type === 'reefer' && transfer.date_mode !== 'before'
+  const { data: pairs, error: pairsError } = await admin
+    .from('cargo_transfer_pairs')
+    .select('id, laden_fridge_log_id, empty_fridge_log_id')
+    .eq('transfer_id', transferId)
+    .returns<RevertPairRow[]>()
+  if (pairsError) return dbError(pairsError)
+
+  if (linkFridge) {
+    for (const pair of pairs ?? []) {
+      if (pair.empty_fridge_log_id) {
+        const { data: emptyLog, error: emptyErr } = await admin
+          .from('internal_fridge_logs')
+          .select('id, container_no, exit_at, transferred_out')
+          .eq('id', pair.empty_fridge_log_id)
+          .maybeSingle<{
+            id: string
+            container_no: string
+            exit_at: string | null
+            transferred_out: boolean
+          }>()
+        if (emptyErr) return dbError(emptyErr)
+        if (emptyLog) {
+          if (emptyLog.exit_at || emptyLog.transferred_out) {
+            return { error: `過吉櫃 ${emptyLog.container_no} 已離場／再過貨，唔可以自動撤回` }
+          }
+          const { count, error: readingErr } = await admin
+            .from('temperature_readings')
+            .select('id', { count: 'exact', head: true })
+            .eq('fridge_log_id', emptyLog.id)
+            .not('value', 'is', null)
+            .eq('is_estimated', false)
+          if (readingErr) return dbError(readingErr)
+          if ((count ?? 0) > 0) {
+            return { error: `過吉櫃 ${emptyLog.container_no} 已有人手溫度讀數，唔可以自動撤回` }
+          }
+
+          // route_positions has no ON DELETE CASCADE — clear first
+          const { error: routeErr } = await admin.from('route_positions').delete().eq('fridge_log_id', emptyLog.id)
+          if (routeErr) return dbError(routeErr)
+          const { error: readingDelErr } = await admin
+            .from('temperature_readings')
+            .delete()
+            .eq('fridge_log_id', emptyLog.id)
+          if (readingDelErr) return dbError(readingDelErr)
+          const { error: noteErr } = await admin.from('fridge_daily_notes').delete().eq('fridge_log_id', emptyLog.id)
+          if (noteErr) return dbError(noteErr)
+          const { error: emptyDelErr } = await admin.from('internal_fridge_logs').delete().eq('id', emptyLog.id)
+          if (emptyDelErr) return dbError(emptyDelErr)
+        }
+        const { error: clearEmptyErr } = await admin
+          .from('cargo_transfer_pairs')
+          .update({ empty_fridge_log_id: null })
+          .eq('id', pair.id)
+        if (clearEmptyErr) return dbError(clearEmptyErr)
+      }
+
+      if (pair.laden_fridge_log_id) {
+        const { data: ladenLog, error: ladenErr } = await admin
+          .from('internal_fridge_logs')
+          .select('id, transferred_out, exit_label, exit_date')
+          .eq('id', pair.laden_fridge_log_id)
+          .maybeSingle<{
+            id: string
+            transferred_out: boolean
+            exit_label: string | null
+            exit_date: string | null
+          }>()
+        if (ladenErr) return dbError(ladenErr)
+        if (
+          ladenLog &&
+          ladenLog.transferred_out &&
+          ladenLog.exit_label === '過貨' &&
+          ladenLog.exit_date === transfer.transfer_date
+        ) {
+          const { error: restoreErr } = await admin
+            .from('internal_fridge_logs')
+            .update({
+              exit_date: null,
+              exit_at: null,
+              exit_label: null,
+              freeze_stop_at: null,
+              freeze_stop_manual: false,
+              transferred_out: false,
+              updated_at: new Date().toISOString(),
+              updated_by: userId,
+            })
+            .eq('id', ladenLog.id)
+          if (restoreErr) return dbError(restoreErr)
+        }
+      }
+    }
+  }
+
+  const { error: statusErr } = await admin
+    .from('cargo_transfers')
+    .update({
+      status: 'draft',
+      updated_at: new Date().toISOString(),
+      updated_by: userId,
+    })
+    .eq('transfer_id', transferId)
+    .eq('status', 'confirmed')
+  if (statusErr) return dbError(statusErr)
+  return { ok: '已撤回確認，變返草稿' }
+}
+
 /** Undo confirm → draft (rolls back fridge link when applicable). */
 export async function revertTransfer(yard: string, transferId: string): Promise<ActionResult> {
-  await requireUser()
+  const session = await requireUser()
   if (!UUID_RE.test(transferId)) return { error: '過貨表無效。' }
   const supabase = await createClient()
   const { data, error: findError } = await supabase
     .from('cargo_transfers')
-    .select('status, yard_code')
+    .select('status, yard_code, transfer_date')
     .eq('transfer_id', transferId)
-    .maybeSingle<{ status: string; yard_code: string }>()
+    .maybeSingle<{ status: string; yard_code: string; transfer_date: string }>()
   if (findError) return dbError(findError)
   if (!data || data.yard_code !== yard) return { error: '搵唔到過貨表。' }
   if (data.status !== 'confirmed') return { error: '只可以撤回已確認過貨。' }
 
+  const gate = await requireOpenSheet(supabase, yard, data.transfer_date)
+  if (gate) return gate
+
+  // Prefer RPC when available; fall back to admin path (missing migration / route FK).
   const { error } = await supabase.rpc('revert_cargo_transfer', { p_transfer_id: transferId })
-  if (error) return dbError(error)
+  if (error) {
+    if (error.code === 'P0001' || error.code === '42501') return dbError(error)
+    console.error('[transfers] revert rpc failed; using admin fallback', error.code, error.message)
+    const fallback = await revertConfirmedTransferAdmin(yard, transferId, session.user.id)
+    if (fallback.error) return fallback
+  }
   refresh(yard)
   return { ok: '已撤回確認，變返草稿' }
 }
 
 /** Void confirmed transfer: revert fridge then hard-delete. */
 export async function voidTransfer(yard: string, transferId: string): Promise<ActionResult> {
-  await requireUser()
+  const session = await requireUser()
   if (!UUID_RE.test(transferId)) return { error: '過貨表無效。' }
   const supabase = await createClient()
   const { data, error: findError } = await supabase
     .from('cargo_transfers')
-    .select('status, yard_code')
+    .select('status, yard_code, transfer_date')
     .eq('transfer_id', transferId)
-    .maybeSingle<{ status: string; yard_code: string }>()
+    .maybeSingle<{ status: string; yard_code: string; transfer_date: string }>()
   if (findError) return dbError(findError)
   if (!data || data.yard_code !== yard) return { error: '搵唔到過貨表。' }
   if (data.status !== 'confirmed') return { error: '只可以作廢已確認過貨。' }
 
+  const gate = await requireOpenSheet(supabase, yard, data.transfer_date)
+  if (gate) return gate
+
   const { error: revertError } = await supabase.rpc('revert_cargo_transfer', { p_transfer_id: transferId })
-  if (revertError) return dbError(revertError)
+  if (revertError) {
+    if (revertError.code === 'P0001' || revertError.code === '42501') return dbError(revertError)
+    console.error('[transfers] void revert rpc failed; using admin fallback', revertError.code, revertError.message)
+    const fallback = await revertConfirmedTransferAdmin(yard, transferId, session.user.id)
+    if (fallback.error) return fallback
+  }
 
   const { error } = await createAdminClient()
     .from('cargo_transfers')

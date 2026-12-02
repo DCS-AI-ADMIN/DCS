@@ -49,9 +49,9 @@ import {
 } from '@/lib/transfer-types'
 import { cn } from '@/lib/utils'
 
-function pairBlockers(pair: TransferPair, linkFridge: boolean) {
+function pairBlockers(pair: TransferPair, _linkFridge: boolean) {
   const issues: string[] = []
-  const hasLaden = linkFridge ? Boolean(pair.laden_fridge_log_id) : Boolean(pair.laden_container_no?.trim())
+  const hasLaden = Boolean(pair.laden_fridge_log_id) || Boolean(pair.laden_container_no?.trim())
   if (!hasLaden) issues.push('未填原重')
   if (!pair.empty_container_no?.trim()) issues.push('未填過吉')
   if (!pair.freeze_choice) issues.push('未揀打凍')
@@ -287,7 +287,12 @@ export function TransferBoard({
 
       {transfers.length > 0 && (
         <div className="flex flex-col gap-3 rounded-lg border bg-card px-3 py-3">
-          <h2 className="font-semibold">已建立過貨表</h2>
+          <div className="flex flex-col gap-0.5">
+            <h2 className="font-semibold">已建立過貨表</h2>
+            <p className="text-xs text-muted-foreground">
+              草稿可隨時改／再儲存；齊料先正式確認。已確認若要改，用「撤回修改」變返草稿。
+            </p>
+          </div>
           <div className="flex flex-wrap items-end gap-3">
           <div className="flex flex-col gap-1">
             <Label htmlFor="tf-filter-status" className="text-xs text-muted-foreground">
@@ -455,7 +460,9 @@ function CreateTransferForm({
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="font-semibold">新增過貨表</h2>
-          <p className="text-sm text-muted-foreground">建立草稿後再填原重／過吉；取消草稿唔會留底。</p>
+          <p className="text-sm text-muted-foreground">
+            先「儲存草稿」入已建立列表（未齊櫃都得），填完先「正式確認」；確認後仍可撤回再改。
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -564,7 +571,7 @@ function CreateTransferForm({
             動作
           </span>
           <Button type="submit" disabled={pending} className="h-9 w-full xl:w-auto xl:min-w-28">
-            {pending ? '建立中…' : '建立草稿'}
+            {pending ? '儲存中…' : '儲存草稿'}
           </Button>
         </div>
       </div>
@@ -602,6 +609,7 @@ function TransferCard({
   const [pending, start] = useTransition()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [voidOpen, setVoidOpen] = useState(false)
+  const [cancelOpen, setCancelOpen] = useState(false)
   const [blockersOpen, setBlockersOpen] = useState(false)
   const [qtyDraft, setQtyDraft] = useState(String(transfer.quantity))
   useEffect(() => {
@@ -613,6 +621,16 @@ function TransferCard({
   )
   if (linkFridge && !sheetOpen) blockers.unshift('雪櫃表未開日，確認會失敗')
   const canConfirm = blockers.length === 0
+
+  function flushAndSaveDraft() {
+    window.dispatchEvent(new Event('dcs-transfer-flush'))
+    start(async () => {
+      await new Promise((r) => window.setTimeout(r, 450))
+      toast.success('已儲存草稿', {
+        description: canConfirm ? '資料已齊，可以正式確認。' : '未齊櫃都得，稍後返嚟繼續改。',
+      })
+    })
+  }
 
   function runConfirm() {
     start(async () => {
@@ -711,33 +729,29 @@ function TransferCard({
         </div>
         {canEdit && (
           <div className="flex shrink-0 flex-wrap gap-2">
+            <Button type="button" variant="secondary" disabled={pending} onClick={flushAndSaveDraft}>
+              儲存草稿
+            </Button>
             <Button
               type="button"
               disabled={pending || !canConfirm}
-              title={!canConfirm ? blockers.join('；') : undefined}
+              title={
+                !canConfirm
+                  ? `未齊料，唔可以正式確認：${blockers.join('；')}`
+                  : '資料已齊，正式確認過貨'
+              }
               onClick={() => {
                 if (!canConfirm) {
-                  toast.error(blockers[0] ?? '資料未齊')
+                  toast.error(blockers[0] ?? '資料未齊，請先填完或儲存草稿稍後再改')
                   return
                 }
                 setConfirmOpen(true)
               }}
             >
-              確認過貨
+              正式確認
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={pending}
-              onClick={() =>
-                start(async () => {
-                  const result = await cancelTransfer(yard, transfer.transfer_id)
-                  if (result.error) toast.error(result.error)
-                  else toast.success(result.ok)
-                })
-              }
-            >
-              取消草稿
+            <Button type="button" variant="outline" disabled={pending} onClick={() => setCancelOpen(true)}>
+              刪除草稿
             </Button>
           </div>
         )}
@@ -747,15 +761,16 @@ function TransferCard({
               type="button"
               variant="outline"
               disabled={pending}
+              title="變返草稿後可再改櫃號／對數"
               onClick={() =>
                 start(async () => {
                   const result = await revertTransfer(yard, transfer.transfer_id)
                   if (result.error) toast.error(result.error)
-                  else toast.success(result.ok)
+                  else toast.success(result.ok ?? '已撤回，可繼續修改')
                 })
               }
             >
-              撤回確認
+              撤回修改
             </Button>
             <Button type="button" variant="destructive" disabled={pending} onClick={() => setVoidOpen(true)}>
               作廢
@@ -763,6 +778,39 @@ function TransferCard({
           </div>
         )}
       </header>
+
+      <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>刪除呢份草稿？</DialogTitle>
+            <DialogDescription>
+              會永久刪除，唔留底。若只係未齊櫃，請用「儲存草稿」保留，稍後再改。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => setCancelOpen(false)}>
+              返回
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  const result = await cancelTransfer(yard, transfer.transfer_id)
+                  if (result.error) toast.error(result.error)
+                  else {
+                    toast.success(result.ok)
+                    setCancelOpen(false)
+                  }
+                })
+              }
+            >
+              {pending ? '刪除中…' : '確定刪除'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={voidOpen} onOpenChange={setVoidOpen}>
         <DialogContent className="sm:max-w-md">
@@ -800,9 +848,9 @@ function TransferCard({
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>確認過貨摘要</DialogTitle>
+            <DialogTitle>正式確認過貨</DialogTitle>
             <DialogDescription>
-              核對後先確認。確認後會連動雪櫃（適用時）而且唔可以喺呢度直接改返。
+              請確認以下資料齊全無遺留。確認後會連動雪櫃（適用時）；若要再改，用「撤回修改」變返草稿。
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3 text-sm">
@@ -847,7 +895,7 @@ function TransferCard({
               返回修改
             </Button>
             <Button type="button" disabled={pending} onClick={runConfirm}>
-              {pending ? '確認中…' : '確定確認'}
+              {pending ? '確認中…' : '確定正式確認'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -947,24 +995,33 @@ function digitsOf(value: string) {
 
 function LadenSearchSelect({
   value,
+  displayNo = '',
   options,
   disabled,
   pairId,
   onPick,
-  onBlurPersist,
+  onManual,
 }: {
   value: string
+  displayNo?: string
   options: LadenCandidate[]
   disabled: boolean
   pairId: string
   onPick: (id: string) => void
-  onBlurPersist: () => void
+  onManual: (containerNo: string) => void
 }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number } | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
+  const queryRef = useRef('')
+  const suppressBlurCommit = useRef(false)
   const selected = options.find((c) => c.id === value)
+  const closedLabel = selected
+    ? `${selected.container_no} · ${selected.customer_name}`
+    : displayNo
+      ? `${displayNo} · 手打`
+      : ''
   const q = query.trim().toLowerCase()
   const qDigits = digitsOf(query)
   const filtered = useMemo(() => {
@@ -978,6 +1035,32 @@ function LadenSearchSelect({
       )
     })
   }, [options, q, qDigits])
+  const manualNo = normalizeContainerNo(query)
+  const canUseManual =
+    Boolean(manualNo) &&
+    !filtered.some((c) => c.container_no === manualNo || digitsOf(c.container_no) === digitsOf(manualNo))
+
+  function setQueryBoth(next: string) {
+    queryRef.current = next
+    setQuery(next)
+  }
+
+  function commitManual(raw: string) {
+    const no = normalizeContainerNo(raw)
+    if (!no) return // blur with empty query must NOT clear an existing selection
+    const hit =
+      options.find((c) => c.container_no === no) ||
+      options.find((c) => digitsOf(c.container_no) === digitsOf(no))
+    if (hit) onPick(hit.id)
+    else onManual(no)
+  }
+
+  function commitFromMenu(action: () => void) {
+    suppressBlurCommit.current = true
+    action()
+    setOpen(false)
+    setQueryBoth('')
+  }
 
   useLayoutEffect(() => {
     if (!open) {
@@ -1006,10 +1089,18 @@ function LadenSearchSelect({
       window.removeEventListener('resize', update)
       window.removeEventListener('scroll', update, true)
     }
-  }, [open, filtered.length])
+  }, [open, filtered.length, canUseManual])
 
   if (disabled) {
-    return <span className="font-mono">{selected ? `${selected.container_no} · ${selected.customer_name}` : '—'}</span>
+    return (
+      <span className="font-mono">
+        {selected
+          ? `${selected.container_no} · ${selected.customer_name}`
+          : displayNo
+            ? `${displayNo} · 手打`
+            : '—'}
+      </span>
+    )
   }
 
   const menu =
@@ -1029,17 +1120,31 @@ function LadenSearchSelect({
                 type="button"
                 className="flex w-full rounded px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent"
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  onPick('')
-                  setOpen(false)
-                  setQuery('')
-                }}
+                onClick={() => commitFromMenu(() => onPick(''))}
               >
                 清除選擇
               </button>
             </li>
-            {filtered.length === 0 ? (
-              <li className="px-2 py-1.5 text-sm text-muted-foreground">搵唔到</li>
+            {canUseManual && (
+              <li>
+                <button
+                  type="button"
+                  className="flex w-full rounded px-2 py-1.5 text-left text-sm hover:bg-accent"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() =>
+                    commitFromMenu(() => {
+                      commitManual(manualNo)
+                      requestAnimationFrame(() => focusEmptyForPair(pairId))
+                    })
+                  }
+                >
+                  <span className="font-mono">{manualNo}</span>
+                  <span className="ml-2 text-muted-foreground">用手打櫃號（唔喺雪櫃表）</span>
+                </button>
+              </li>
+            )}
+            {filtered.length === 0 && !canUseManual ? (
+              <li className="px-2 py-1.5 text-sm text-muted-foreground">搵唔到；可直接輸入櫃號</li>
             ) : (
               filtered.map((c) => (
                 <li key={c.id}>
@@ -1050,12 +1155,12 @@ function LadenSearchSelect({
                       c.id === value && 'bg-accent',
                     )}
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => {
-                      onPick(c.id)
-                      setOpen(false)
-                      setQuery('')
-                      requestAnimationFrame(() => focusEmptyForPair(pairId))
-                    }}
+                    onClick={() =>
+                      commitFromMenu(() => {
+                        onPick(c.id)
+                        requestAnimationFrame(() => focusEmptyForPair(pairId))
+                      })
+                    }
                   >
                     {c.container_no}
                     <span className="ml-2 font-sans text-muted-foreground">{c.customer_name}</span>
@@ -1071,39 +1176,47 @@ function LadenSearchSelect({
   return (
     <div ref={wrapRef} className="relative min-w-44">
       <Input
-        value={open || query ? query : selected ? `${selected.container_no} · ${selected.customer_name}` : ''}
+        value={open || query ? query : closedLabel}
         onChange={(e) => {
-          setQuery(e.target.value)
+          setQueryBoth(normalizeContainerNo(e.target.value))
           setOpen(true)
         }}
         onFocus={() => {
           setOpen(true)
-          setQuery('')
+          setQueryBoth(selected?.container_no ?? displayNo ?? '')
         }}
         onBlur={() => {
           window.setTimeout(() => {
+            if (suppressBlurCommit.current) {
+              suppressBlurCommit.current = false
+              setOpen(false)
+              setQueryBoth('')
+              return
+            }
+            const raw = queryRef.current.trim()
+            if (raw) commitManual(raw)
             setOpen(false)
-            setQuery('')
-            onBlurPersist()
+            setQueryBoth('')
           }, 150)
         }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing || e.keyCode === 229) return
           if (e.key === 'Escape') {
             setOpen(false)
-            setQuery('')
+            setQueryBoth('')
             e.currentTarget.blur()
             return
           }
-          if (e.key === 'Enter' && filtered.length === 1) {
-            e.preventDefault()
-            onPick(filtered[0]!.id)
-            setOpen(false)
-            setQuery('')
-            requestAnimationFrame(() => focusEmptyForPair(pairId))
-          }
+          if (e.key !== 'Enter') return
+          e.preventDefault()
+          suppressBlurCommit.current = true
+          if (filtered.length === 1) onPick(filtered[0]!.id)
+          else commitManual(queryRef.current)
+          setOpen(false)
+          setQueryBoth('')
+          requestAnimationFrame(() => focusEmptyForPair(pairId))
         }}
-        placeholder="搜尋櫃號／客戶"
+        placeholder="搜尋／手打櫃號"
         className="h-9 font-mono"
         autoComplete="off"
         data-transfer-laden={pairId}
@@ -1187,6 +1300,24 @@ function PairEditor({
     }
   }, [])
 
+  const persistRef = useRef<(immediate?: boolean) => void>(() => {})
+  useEffect(() => {
+    const onFlush = () => persistRef.current(true)
+    window.addEventListener('dcs-transfer-flush', onFlush)
+    return () => window.removeEventListener('dcs-transfer-flush', onFlush)
+  }, [])
+
+  const ladenIdRef = useRef(ladenId)
+  const ladenNoRef = useRef(ladenNo)
+  const emptyNoRef = useRef(emptyNo)
+  const freezeRef = useRef(freeze)
+  const setPointRef = useRef(setPoint)
+  ladenIdRef.current = ladenId
+  ladenNoRef.current = ladenNo
+  emptyNoRef.current = emptyNo
+  freezeRef.current = freeze
+  setPointRef.current = setPoint
+
   const dirty =
     ladenId !== saved.current.ladenId ||
     ladenNo !== saved.current.ladenNo ||
@@ -1202,12 +1333,13 @@ function PairEditor({
     setPoint?: string
   }, immediate = false) {
     if (!canEdit) return
+    // Read from refs so blur/debounce never overwrites a just-picked value with stale render state.
     const snapshot = {
-      ladenId: next?.ladenId ?? ladenId,
-      ladenNo: next?.ladenNo ?? ladenNo,
-      emptyNo: next?.emptyNo ?? emptyNo,
-      freeze: next?.freeze ?? freeze,
-      setPoint: next?.setPoint ?? setPoint,
+      ladenId: next?.ladenId ?? ladenIdRef.current,
+      ladenNo: next?.ladenNo ?? ladenNoRef.current,
+      emptyNo: next?.emptyNo ?? emptyNoRef.current,
+      freeze: next?.freeze ?? freezeRef.current,
+      setPoint: next?.setPoint ?? setPointRef.current,
     }
     if (
       snapshot.ladenId === saved.current.ladenId &&
@@ -1248,28 +1380,53 @@ function PairEditor({
     if (immediate) run()
     else debounceTimer.current = setTimeout(run, 300)
   }
+  persistRef.current = (immediate = true) => persist(undefined, immediate)
 
   const statusLabel = pending ? '儲存中…' : saveError ? '儲存失敗' : dirty ? '未存' : '已自動存'
 
   function pickLaden(id: string) {
+    if (!id) {
+      ladenIdRef.current = ''
+      ladenNoRef.current = ''
+      setLadenId('')
+      setLadenNo('')
+      onLadenChange(pair.id, '')
+      persist({ ladenId: '', ladenNo: '' }, true)
+      return
+    }
     const hit = ladenOptions.find((c) => c.id === id)
     const nextLadenNo = hit?.container_no ?? ''
-    const nextSetPoint = hit?.set_point != null && !setPoint ? String(hit.set_point) : setPoint
+    const nextSetPoint = hit?.set_point != null && !setPointRef.current ? String(hit.set_point) : setPointRef.current
+    ladenIdRef.current = id
+    ladenNoRef.current = nextLadenNo
     setLadenId(id)
     setLadenNo(nextLadenNo)
     onLadenChange(pair.id, id)
-    if (nextSetPoint !== setPoint) setSetPoint(nextSetPoint)
+    if (nextSetPoint !== setPointRef.current) {
+      setPointRef.current = nextSetPoint
+      setSetPoint(nextSetPoint)
+    }
     persist({ ladenId: id, ladenNo: nextLadenNo, setPoint: nextSetPoint }, true)
+  }
+
+  function commitManualLaden(containerNo: string) {
+    ladenIdRef.current = ''
+    ladenNoRef.current = containerNo
+    setLadenId('')
+    setLadenNo(containerNo)
+    onLadenChange(pair.id, '')
+    persist({ ladenId: '', ladenNo: containerNo }, true)
   }
 
   const ladenField = linkFridge ? (
     <LadenSearchSelect
       value={ladenId}
+      displayNo={ladenNo}
       options={ladenOptions}
       disabled={!canEdit}
       pairId={pair.id}
       onPick={pickLaden}
-      onBlurPersist={() => persist(undefined, true)}
+      onManual={commitManualLaden}
     />
   ) : (
     <Input
