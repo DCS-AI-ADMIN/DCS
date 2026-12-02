@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { addFuelLog, deleteFuelLog, ensureFuelBalance } from '@/app/(app)/[yard]/fuel/actions'
 import { SheetEmpty } from '@/components/sheet/sheet-empty'
+import { hkNowRounded, roundHHmmTo5 } from '@/lib/dates'
 import { focusNextField } from '@/lib/form-focus'
 import {
   FUEL_ENTRY_LABELS,
@@ -351,7 +352,7 @@ function AddFuelForm({
   const [companyName, setCompanyName] = useState(defaultCompany)
   const [equipmentLabel, setEquipmentLabel] = useState('')
   const [hourMeter, setHourMeter] = useState('')
-  const [eventTime, setEventTime] = useState('')
+  const [eventTime, setEventTime] = useState(() => hkNowRounded())
   const [vehiclePlate, setVehiclePlate] = useState('')
   const [supplierName, setSupplierName] = useState(defaultSupplier)
   const [note, setNote] = useState('')
@@ -389,7 +390,10 @@ function AddFuelForm({
   function switchType(type: FuelEntryType) {
     setEntryType(type)
     if (type === 'refill' && !supplierName.trim()) setSupplierName(defaultSupplier)
-    if (type === 'consumption' && !companyName.trim()) setCompanyName(defaultCompany)
+    if (type === 'consumption') {
+      if (!companyName.trim()) setCompanyName(defaultCompany)
+      if (!eventTime.trim()) setEventTime(hkNowRounded())
+    }
     queueMicrotask(() => formRef.current?.querySelector<HTMLElement>(FUEL_FIELD)?.focus())
   }
 
@@ -402,6 +406,8 @@ function AddFuelForm({
         start(async () => {
           const company =
             entryType === 'refill' ? supplierName.trim() || defaultSupplier : companyName.trim()
+          const roundedTime =
+            entryType === 'consumption' && eventTime.trim() ? roundHHmmTo5(eventTime) : eventTime.trim() || null
           const result = await addFuelLog({
             yard,
             date,
@@ -410,7 +416,7 @@ function AddFuelForm({
             companyName: company,
             equipmentLabel: equipmentLabel || null,
             hourMeter: num(hourMeter),
-            eventTime: eventTime || null,
+            eventTime: roundedTime,
             vehiclePlate: vehiclePlate || null,
             supplierName: entryType === 'refill' ? company : null,
             equipmentCompany: entryType === 'consumption' ? company : null,
@@ -423,7 +429,7 @@ function AddFuelForm({
             setAmount('')
             setEquipmentLabel('')
             setHourMeter('')
-            setEventTime('')
+            setEventTime(hkNowRounded())
             setVehiclePlate('')
             setNote('')
             queueMicrotask(() => {
@@ -493,19 +499,6 @@ function AddFuelForm({
                 className="h-10"
               />
             </Field>
-            <Field label="時間" htmlFor="fuel-time">
-              <Input
-                id="fuel-time"
-                data-fuel-field
-                type="time"
-                step={300}
-                enterKeyHint="next"
-                value={eventTime}
-                onChange={(e) => setEventTime(e.target.value)}
-                onKeyDown={onFieldEnter}
-                className="h-10"
-              />
-            </Field>
             <Field label="數量" htmlFor="fuel-amount">
               <Input
                 id="fuel-amount"
@@ -519,6 +512,22 @@ function AddFuelForm({
                 required
               />
               {derivedHint && <p className="text-xs text-muted-foreground">{derivedHint}</p>}
+            </Field>
+            <Field label="時間" htmlFor="fuel-time">
+              <Input
+                id="fuel-time"
+                data-fuel-field
+                type="time"
+                step={300}
+                enterKeyHint="next"
+                value={eventTime}
+                onChange={(e) => setEventTime(e.target.value)}
+                onBlur={() => {
+                  if (eventTime.trim()) setEventTime(roundHHmmTo5(eventTime))
+                }}
+                onKeyDown={onFieldEnter}
+                className="h-10"
+              />
             </Field>
             <Field label="備註" htmlFor="fuel-note">
               <Input

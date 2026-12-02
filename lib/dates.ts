@@ -32,10 +32,18 @@ export function hkDateOf(ts: string) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(ts))
 }
 
-export function hkNowRounded() {
-  const [h, m] = fmtTime(new Date().toISOString()).split(':').map(Number)
+/** Round HH:MM to nearest 5 minutes (四捨五入；最高 23:55). */
+export function roundHHmmTo5(hhmm: string) {
+  const [hRaw, mRaw] = hhmm.trim().slice(0, 5).split(':')
+  const h = Number(hRaw)
+  const m = Number(mRaw)
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return hhmm.trim().slice(0, 5)
   const total = Math.min(Math.round((h * 60 + m) / 5) * 5, 23 * 60 + 55)
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+}
+
+export function hkNowRounded() {
+  return roundHHmmTo5(fmtTime(new Date().toISOString()))
 }
 
 export function slotKey(slotTime: string) {
