@@ -8,6 +8,7 @@ import { DispatchQueueButton } from '@/components/documents/dispatch-queue-butto
 import { DispatchSendButton } from '@/components/documents/dispatch-send-button'
 import { ExcelIcon } from '@/components/documents/excel-icon'
 import { RearchiveButton } from '@/components/documents/rearchive-button'
+import { SheetBundleExportButton } from '@/components/documents/sheet-bundle-export-button'
 import { TransferCloseoutChecklist } from '@/components/documents/transfer-closeout-checklist'
 import { TransferExportButton } from '@/components/transfers/transfer-export-button'
 import { fmtDate, fmtWeekday } from '@/lib/dates'
@@ -47,12 +48,15 @@ export function DocumentDay({
   day,
   defaultOpen = false,
   transferExportRoot = '',
+  sheetsExportRoot = '',
 }: {
   yard: string
   day: Day
   defaultOpen?: boolean
   /** Settings → 本機 PDF 路徑 → 過貨表 */
   transferExportRoot?: string
+  /** Settings → 本機 PDF 路徑 → 雪櫃／客戶雪櫃／油表共用根目錄 */
+  sheetsExportRoot?: string
 }) {
   const forceOpen = day.needs_pdf_regen
   const [open, setOpen] = useState(defaultOpen || forceOpen)
@@ -134,6 +138,14 @@ export function DocumentDay({
                 excelLive={liveDocs}
               />
             )}
+            <SheetBundleExportButton
+              yard={yard}
+              date={date}
+              live={liveDocs}
+              includeFuel={day.showFuel}
+              configuredRoot={sheetsExportRoot}
+              customers={day.customers.map((c) => ({ id: c.id, name: c.name }))}
+            />
             {day.transferCustomers.length > 0 && (
               <TransferExportButton
                 yard={yard}
