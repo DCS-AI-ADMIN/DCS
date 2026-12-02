@@ -22,3 +22,10 @@ export async function resolveConfigNumber(key: string, yard?: string | null, fal
   if (typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) return Number(value)
   return fallback
 }
+
+export async function resolveConfigString(key: string, yard?: string | null, fallback = '') {
+  const value = await resolveConfig(key, yard)
+  if (typeof value === 'string') return value
+  if (value == null) return fallback
+  return String(value)
+}

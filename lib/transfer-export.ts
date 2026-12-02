@@ -1,32 +1,41 @@
 import { buildStoreZip } from '@/lib/zip-store'
-
-export const TRANSFER_EXPORT_ROOT_KEY = 'dcs.transfer.export_root'
-export const DEFAULT_TRANSFER_EXPORT_ROOT = String.raw`C:\Users\k\OneDrive\過貨總檔`
+import { transferExportRootStorageKey } from '@/lib/pdf-export-paths'
 
 export type TransferExportCustomer = {
   customerId: string | null
   customerName: string
 }
 
-export function getRememberedExportRoot() {
-  if (typeof window === 'undefined') return DEFAULT_TRANSFER_EXPORT_ROOT
-  return localStorage.getItem(TRANSFER_EXPORT_ROOT_KEY) || DEFAULT_TRANSFER_EXPORT_ROOT
+/** Browser-only override of last picked folder hint; falls back to server-configured path. */
+export function getRememberedExportRoot(yard: string, configuredRoot = '') {
+  if (typeof window === 'undefined') return configuredRoot
+  return localStorage.getItem(transferExportRootStorageKey(yard)) || configuredRoot
 }
 
-export function rememberExportRoot(path: string) {
-  localStorage.setItem(TRANSFER_EXPORT_ROOT_KEY, path.trim() || DEFAULT_TRANSFER_EXPORT_ROOT)
+export function rememberExportRoot(yard: string, path: string) {
+  const next = path.trim()
+  const key = transferExportRootStorageKey(yard)
+  if (!next) {
+    localStorage.removeItem(key)
+    return
+  }
+  localStorage.setItem(key, next)
 }
 
 /** Keep prior path shape, swap last folder segment for the directory the user actually picked. */
-export function rememberChosenDirectory(previousHint: string, folderName: string) {
+export function rememberChosenDirectory(yard: string, previousHint: string, folderName: string) {
   const name = folderName.trim()
   if (!name) {
-    rememberExportRoot(previousHint)
+    rememberExportRoot(yard, previousHint)
     return previousHint
   }
-  const base = previousHint.trim() || DEFAULT_TRANSFER_EXPORT_ROOT
-  const next = /[/\\]/.test(base) ? base.replace(/[/\\]+$/, '').replace(/[^/\\]+$/, name) : name
-  rememberExportRoot(next)
+  const base = previousHint.trim()
+  const next = base
+    ? /[/\\]/.test(base)
+      ? base.replace(/[/\\]+$/, '').replace(/[^/\\]+$/, name)
+      : name
+    : name
+  rememberExportRoot(yard, next)
   return next
 }
 

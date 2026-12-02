@@ -1,4 +1,5 @@
 import { canWrite, requireUser } from '@/lib/auth'
+import { resolveConfigString } from '@/lib/config'
 import { createClient } from '@/lib/supabase/server'
 import { getYardOrNotFound } from '@/lib/yard'
 import { yardHasModule } from '@/lib/yard-modules'
@@ -6,6 +7,7 @@ import type { EmailDispatch } from '@/lib/mail/dispatch'
 import { isMailConfigured } from '@/lib/mail/send'
 import type { PdfArchiveMeta } from '@/lib/pdf/archive'
 import { loadCustomerSheetIndexesForDates } from '@/lib/pdf/data'
+import { pdfExportPathKey } from '@/lib/pdf-export-paths'
 import { DocumentDay } from '@/components/documents/document-day'
 
 export const metadata = { title: 'PDF 文件庫｜港龍貨櫃' }
@@ -40,7 +42,7 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
   const allDates = sheetList.map((s) => s.business_date)
   const closedDates = sheetList.filter((s) => s.status === 'closed').map((s) => s.business_date)
 
-  const [customerIndexes, archivesRes, dispatchesRes, transfersRes] = await Promise.all([
+  const [customerIndexes, archivesRes, dispatchesRes, transfersRes, transferExportRoot] = await Promise.all([
     loadCustomerSheetIndexesForDates(yard.code, closedDates),
     closedDates.length
       ? supabase
@@ -70,6 +72,9 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
           data: [] as { transfer_date: string; customer_id: string | null; customer_name: string; status: string }[],
           error: null,
         }),
+    showTransfer
+      ? resolveConfigString(pdfExportPathKey('transfer'), yard.code, '')
+      : Promise.resolve(''),
   ])
 
   if (archivesRes.error) console.error('[documents] archives batch failed', archivesRes.error.message)
@@ -164,6 +169,7 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
                 yard={yard.code}
                 day={day}
                 defaultOpen={index < 2 || day.needs_pdf_regen}
+                transferExportRoot={transferExportRoot}
               />
             </li>
           ))}
