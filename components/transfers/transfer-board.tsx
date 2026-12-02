@@ -1,7 +1,8 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
 import { ChevronDown, CircleAlert, Minus, Plus, TriangleAlert } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -117,11 +118,23 @@ function Choice({
   )
 }
 
-function pairLadenOptions(pair: CargoTransfer['pairs'][number], customerLaden: LadenCandidate[], all: LadenCandidate[]) {
-  return [
-    ...customerLaden,
-    ...(pair.laden_fridge_log_id ? all.filter((c) => c.id === pair.laden_fridge_log_id) : []),
-  ].filter((c, i, arr) => arr.findIndex((x) => x.id === c.id) === i)
+/** Prefer this customer’s on-yard boxes, but keep other unused boxes searchable. */
+function pairLadenOptions(
+  pair: CargoTransfer['pairs'][number],
+  available: LadenCandidate[],
+  all: LadenCandidate[],
+  customerId: string | null,
+) {
+  const preferred = available.filter((c) => !customerId || c.customer_id === customerId)
+  const others = available.filter((c) => customerId && c.customer_id !== customerId)
+  const selectedId = pair.laden_fridge_log_id
+  const selectedExtra =
+    selectedId && !available.some((c) => c.id === selectedId)
+      ? all.filter((c) => c.id === selectedId)
+      : []
+  return [...preferred, ...others, ...selectedExtra].filter(
+    (c, i, arr) => arr.findIndex((x) => x.id === c.id) === i,
+  )
 }
 
 export function TransferBoard({
@@ -273,7 +286,9 @@ export function TransferBoard({
       )}
 
       {transfers.length > 0 && (
-        <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-card px-3 py-3">
+        <div className="flex flex-col gap-3 rounded-lg border bg-card px-3 py-3">
+          <h2 className="font-semibold">已建立過貨表</h2>
+          <div className="flex flex-wrap items-end gap-3">
           <div className="flex flex-col gap-1">
             <Label htmlFor="tf-filter-status" className="text-xs text-muted-foreground">
               狀態
@@ -325,6 +340,7 @@ export function TransferBoard({
           <p className="pb-2 text-xs text-muted-foreground">
             顯示 {orderedTransfers.length}／{transfers.length}
           </p>
+          </div>
         </div>
       )}
 
@@ -586,10 +602,11 @@ function TransferCard({
   const [pending, start] = useTransition()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [voidOpen, setVoidOpen] = useState(false)
-  const customerLaden = useMemo(
-    () => ladenCandidates.filter((c) => !transfer.customer_id || c.customer_id === transfer.customer_id),
-    [ladenCandidates, transfer.customer_id],
-  )
+  const [blockersOpen, setBlockersOpen] = useState(false)
+  const [qtyDraft, setQtyDraft] = useState(String(transfer.quantity))
+  useEffect(() => {
+    setQtyDraft(String(transfer.quantity))
+  }, [transfer.quantity])
   const linkFridge = transfer.container_type === 'reefer' && transfer.date_mode !== 'before'
   const blockers = transfer.pairs.flatMap((p) =>
     pairBlockers(p, linkFridge).map((issue) => `第 ${p.pair_no} 對：${issue}`),
@@ -608,9 +625,29 @@ function TransferCard({
     })
   }
 
+  function commitQuantity(raw: string) {
+    const next = Math.floor(Number(raw))
+    if (!Number.isFinite(next) || next < 1 || next > 999) {
+      setQtyDraft(String(transfer.quantity))
+      toast.error('數量要喺 1 至 999')
+      return
+    }
+    if (next === transfer.quantity) {
+      setQtyDraft(String(transfer.quantity))
+      return
+    }
+    start(async () => {
+      const result = await adjustTransferQuantity(yard, transfer.transfer_id, next)
+      if (result.error) {
+        setQtyDraft(String(transfer.quantity))
+        toast.error(result.error)
+      } else toast.success(result.ok)
+    })
+  }
+
   return (
-    <article className="overflow-hidden rounded-lg border bg-card">
-      <header className="flex flex-col gap-3 border-b bg-muted/20 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+    <article className="rounded-lg border bg-card">
+      <header className="flex flex-col gap-3 rounded-t-lg border-b bg-muted/20 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           <h3 className="font-semibold tracking-tight">
             <span className="font-mono text-muted-foreground">#{transfer.transfer_no}</span>
@@ -631,38 +668,38 @@ function TransferCard({
                   variant="ghost"
                   disabled={pending || transfer.quantity <= 1}
                   aria-label="減少一對"
-                  onClick={() =>
-                    start(async () => {
-                      const result = await adjustTransferQuantity(
-                        yard,
-                        transfer.transfer_id,
-                        transfer.quantity - 1,
-                      )
-                      if (result.error) toast.error(result.error)
-                      else toast.success(result.ok)
-                    })
-                  }
+                  onClick={() => commitQuantity(String(transfer.quantity - 1))}
                 >
                   <Minus className="size-3.5" aria-hidden="true" />
                 </Button>
-                <span className="min-w-10 text-center text-sm tabular-nums">{transfer.quantity} 對</span>
+                <div className="flex items-center gap-0.5">
+                  <Input
+                    type="number"
+                    min={1}
+                    max={999}
+                    value={qtyDraft}
+                    disabled={pending}
+                    aria-label="對數"
+                    className="h-7 w-12 border-0 bg-transparent px-1 text-center text-sm tabular-nums shadow-none focus-visible:ring-0"
+                    onChange={(e) => setQtyDraft(e.target.value)}
+                    onBlur={() => commitQuantity(qtyDraft)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        commitQuantity(qtyDraft)
+                        e.currentTarget.blur()
+                      }
+                    }}
+                  />
+                  <span className="pr-1 text-sm text-muted-foreground">對</span>
+                </div>
                 <Button
                   type="button"
                   size="icon-sm"
                   variant="ghost"
                   disabled={pending || transfer.quantity >= 999}
                   aria-label="加多一對"
-                  onClick={() =>
-                    start(async () => {
-                      const result = await adjustTransferQuantity(
-                        yard,
-                        transfer.transfer_id,
-                        transfer.quantity + 1,
-                      )
-                      if (result.error) toast.error(result.error)
-                      else toast.success(result.ok)
-                    })
-                  }
+                  onClick={() => commitQuantity(String(transfer.quantity + 1))}
                 >
                   <Plus className="size-3.5" aria-hidden="true" />
                 </Button>
@@ -817,16 +854,32 @@ function TransferCard({
       </Dialog>
 
       {canEdit && blockers.length > 0 && (
-        <div className="flex flex-col gap-1 border-b border-amber-500/30 bg-amber-500/5 px-4 py-2.5 text-sm">
-          <p className="flex items-center gap-2 font-medium">
-            <CircleAlert className="size-4" aria-hidden="true" />
-            確認前仲欠
-          </p>
-          <ul className="list-disc pl-5 text-muted-foreground">
-            {blockers.map((b) => (
-              <li key={b}>{b}</li>
-            ))}
-          </ul>
+        <div className="border-b border-amber-500/30 bg-amber-500/5 text-sm">
+          <button
+            type="button"
+            className="flex w-full items-center gap-2 px-4 py-2 text-left font-medium"
+            aria-expanded={blockersOpen}
+            onClick={() => setBlockersOpen((v) => !v)}
+          >
+            <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate">
+              確認前仲欠 {blockers.length} 項
+              {!blockersOpen && (
+                <span className="ml-2 font-normal text-muted-foreground">· {blockers[0]}</span>
+              )}
+            </span>
+            <ChevronDown
+              className={cn('size-4 shrink-0 text-muted-foreground transition-transform', blockersOpen && 'rotate-180')}
+              aria-hidden="true"
+            />
+          </button>
+          {blockersOpen && (
+            <ul className="list-disc px-4 pb-2 pl-10 text-muted-foreground">
+              {blockers.map((b) => (
+                <li key={b}>{b}</li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 
@@ -839,8 +892,9 @@ function TransferCard({
               canEdit={canEdit}
               ladenOptions={pairLadenOptions(
                 { ...pair, laden_fridge_log_id: localLadenByPair[pair.id] || pair.laden_fridge_log_id },
-                customerLaden,
+                ladenCandidates,
                 allLadenCandidates,
+                transfer.customer_id,
               )}
               linkFridge={linkFridge}
               layout="card"
@@ -871,8 +925,9 @@ function TransferCard({
                 canEdit={canEdit}
                 ladenOptions={pairLadenOptions(
                   { ...pair, laden_fridge_log_id: localLadenByPair[pair.id] || pair.laden_fridge_log_id },
-                  customerLaden,
+                  ladenCandidates,
                   allLadenCandidates,
+                  transfer.customer_id,
                 )}
                 linkFridge={linkFridge}
                 layout="row"
@@ -907,6 +962,8 @@ function LadenSearchSelect({
 }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number } | null>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
   const selected = options.find((c) => c.id === value)
   const q = query.trim().toLowerCase()
   const qDigits = digitsOf(query)
@@ -922,12 +979,97 @@ function LadenSearchSelect({
     })
   }, [options, q, qDigits])
 
+  useLayoutEffect(() => {
+    if (!open) {
+      setMenuPos(null)
+      return
+    }
+    const update = () => {
+      const el = wrapRef.current?.querySelector('input')
+      const rect = el?.getBoundingClientRect()
+      if (!rect) return
+      const width = Math.max(rect.width, 288)
+      const left = Math.min(rect.left, window.innerWidth - width - 8)
+      const maxH = Math.min(384, window.innerHeight * 0.5)
+      const spaceBelow = window.innerHeight - rect.bottom - 8
+      const openUp = spaceBelow < 180 && rect.top > spaceBelow
+      setMenuPos({
+        top: openUp ? Math.max(8, rect.top - 4 - Math.min(maxH, rect.top - 8)) : rect.bottom + 4,
+        left: Math.max(8, left),
+        width,
+      })
+    }
+    update()
+    window.addEventListener('resize', update)
+    window.addEventListener('scroll', update, true)
+    return () => {
+      window.removeEventListener('resize', update)
+      window.removeEventListener('scroll', update, true)
+    }
+  }, [open, filtered.length])
+
   if (disabled) {
     return <span className="font-mono">{selected ? `${selected.container_no} · ${selected.customer_name}` : '—'}</span>
   }
 
+  const menu =
+    open && menuPos
+      ? createPortal(
+          <ul
+            className="z-[80] max-h-[min(24rem,50vh)] overflow-auto rounded-md border bg-popover p-1 shadow-md"
+            style={{
+              position: 'fixed',
+              top: menuPos.top,
+              left: menuPos.left,
+              width: menuPos.width,
+            }}
+          >
+            <li>
+              <button
+                type="button"
+                className="flex w-full rounded px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  onPick('')
+                  setOpen(false)
+                  setQuery('')
+                }}
+              >
+                清除選擇
+              </button>
+            </li>
+            {filtered.length === 0 ? (
+              <li className="px-2 py-1.5 text-sm text-muted-foreground">搵唔到</li>
+            ) : (
+              filtered.map((c) => (
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    className={cn(
+                      'flex w-full rounded px-2 py-1.5 text-left font-mono text-sm hover:bg-accent',
+                      c.id === value && 'bg-accent',
+                    )}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      onPick(c.id)
+                      setOpen(false)
+                      setQuery('')
+                      requestAnimationFrame(() => focusEmptyForPair(pairId))
+                    }}
+                  >
+                    {c.container_no}
+                    <span className="ml-2 font-sans text-muted-foreground">{c.customer_name}</span>
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>,
+          document.body,
+        )
+      : null
+
   return (
-    <div className="relative min-w-44">
+    <div ref={wrapRef} className="relative min-w-44">
       <Input
         value={open || query ? query : selected ? `${selected.container_no} · ${selected.customer_name}` : ''}
         onChange={(e) => {
@@ -967,49 +1109,7 @@ function LadenSearchSelect({
         data-transfer-laden={pairId}
         enterKeyHint="next"
       />
-      {open && (
-        <ul className="absolute z-20 mt-1 max-h-52 w-full min-w-[16rem] overflow-auto rounded-md border bg-popover p-1 shadow-md">
-          <li>
-            <button
-              type="button"
-              className="flex w-full rounded px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                onPick('')
-                setOpen(false)
-                setQuery('')
-              }}
-            >
-              清除選擇
-            </button>
-          </li>
-          {filtered.length === 0 ? (
-            <li className="px-2 py-1.5 text-sm text-muted-foreground">搵唔到</li>
-          ) : (
-            filtered.map((c) => (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  className={cn(
-                    'flex w-full rounded px-2 py-1.5 text-left font-mono text-sm hover:bg-accent',
-                    c.id === value && 'bg-accent',
-                  )}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    onPick(c.id)
-                    setOpen(false)
-                    setQuery('')
-                    requestAnimationFrame(() => focusEmptyForPair(pairId))
-                  }}
-                >
-                  {c.container_no}
-                  <span className="ml-2 font-sans text-muted-foreground">{c.customer_name}</span>
-                </button>
-              </li>
-            ))
-          )}
-        </ul>
-      )}
+      {menu}
     </div>
   )
 }
