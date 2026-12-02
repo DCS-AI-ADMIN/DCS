@@ -483,7 +483,7 @@ function CreateTransferForm({
         <div>
           <h2 className="font-semibold">新增過貨表</h2>
           <p className="text-sm text-muted-foreground">
-            先「儲存草稿」入已建立列表（未齊櫃都得），填完先「正式確認」；確認後仍可撤回再改。
+            先「建立草稿」入列表（未齊櫃都得），填完先「正式確認」；確認後仍可撤回再改。
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -597,7 +597,7 @@ function CreateTransferForm({
             動作
           </span>
           <Button type="submit" disabled={pending} className="h-9 w-full xl:w-auto xl:min-w-28">
-            {pending ? '儲存中…' : '儲存草稿'}
+            {pending ? '建立中…' : '建立草稿'}
           </Button>
         </div>
       </div>
