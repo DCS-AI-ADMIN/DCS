@@ -22,9 +22,12 @@ import { focusNextField } from '@/lib/form-focus'
 import {
   FUEL_ENTRY_LABELS,
   FUEL_FORM_ENTRY_TYPES,
+  FUEL_MAIN_TANK_NAME,
   formatFuelDelta,
   formatFuelPlateOrHour,
   formatFuelQty,
+  refillAffectsTank,
+  tankDeltaForBalance,
   type FuelBalance,
   type FuelEntryType,
   type FuelLog,
@@ -51,8 +54,10 @@ export function FuelSheet({
   recentEquipment = [],
   recentCompanies = [],
   recentSuppliers = [],
+  recentRefillTargets = [],
   defaultCompany,
   defaultSupplier,
+  defaultRefillTarget = FUEL_MAIN_TANK_NAME,
 }: {
   yard: string
   date: string
@@ -64,8 +69,10 @@ export function FuelSheet({
   recentEquipment?: string[]
   recentCompanies?: string[]
   recentSuppliers?: string[]
+  recentRefillTargets?: string[]
   defaultCompany: string
   defaultSupplier: string
+  defaultRefillTarget?: string
 }) {
   const [pending, start] = useTransition()
   const [deleteTarget, setDeleteTarget] = useState<FuelLog | null>(null)
@@ -90,7 +97,7 @@ export function FuelSheet({
     const openingMeter = balance?.opening_meter ?? 0
     const openingTank = balance?.opening_tank ?? 0
     const meterDelta = logs.reduce((s, l) => s + Number(l.meter_delta), 0)
-    const tankDelta = logs.reduce((s, l) => s + Number(l.tank_delta), 0)
+    const tankDelta = logs.reduce((s, l) => s + tankDeltaForBalance(l), 0)
     const inTotal = logs.filter((l) => l.entry_type === 'refill').reduce((s, l) => s + Number(l.tank_delta), 0)
     const outTotal = logs.filter((l) => l.entry_type === 'consumption').reduce((s, l) => s + Number(l.meter_delta), 0)
     const varianceTotal = logs.filter((l) => l.entry_type === 'variance').reduce((s, l) => s + Number(l.tank_delta), 0)
@@ -155,10 +162,12 @@ export function FuelSheet({
           date={date}
           defaultCompany={defaultCompany}
           defaultSupplier={defaultSupplier}
+          defaultRefillTarget={defaultRefillTarget}
           varianceDefault={varianceDefault}
           recentEquipment={recentEquipment}
           recentCompanies={recentCompanies}
           recentSuppliers={recentSuppliers}
+          recentRefillTargets={recentRefillTargets}
           parties={parties}
         />
       )}
@@ -329,20 +338,24 @@ function AddFuelForm({
   parties,
   defaultCompany,
   defaultSupplier,
+  defaultRefillTarget = FUEL_MAIN_TANK_NAME,
   varianceDefault = 150,
   recentEquipment = [],
   recentCompanies = [],
   recentSuppliers = [],
+  recentRefillTargets = [],
 }: {
   yard: string
   date: string
   parties: FuelParty[]
   defaultCompany: string
   defaultSupplier: string
+  defaultRefillTarget?: string
   varianceDefault?: number | null
   recentEquipment?: string[]
   recentCompanies?: string[]
   recentSuppliers?: string[]
+  recentRefillTargets?: string[]
 }) {
   const [pending, start] = useTransition()
   const formRef = useRef<HTMLFormElement>(null)
@@ -354,6 +367,7 @@ function AddFuelForm({
   const [hourMeter, setHourMeter] = useState('')
   const [eventTime, setEventTime] = useState(() => hkNowRounded())
   const [vehiclePlate, setVehiclePlate] = useState('')
+  const [refillTarget, setRefillTarget] = useState(defaultRefillTarget)
   const [supplierName, setSupplierName] = useState(defaultSupplier)
   const [note, setNote] = useState('')
 
@@ -372,12 +386,20 @@ function AddFuelForm({
     return uniquePreserve([...fromParties, ...recentEquipment])
   }, [parties, recentEquipment])
 
+  const refillTargetOptions = useMemo(() => {
+    const fromParties = parties.filter((p) => p.kind === 'refill_target').map((p) => p.name)
+    return uniquePreserve([FUEL_MAIN_TANK_NAME, ...fromParties, ...recentRefillTargets])
+  }, [parties, recentRefillTargets])
+
   const amountNum = num(amount)
+  const affectsTank = refillAffectsTank(refillTarget)
   const derivedHint =
     entryType === 'consumption' && amountNum != null
       ? `會記 油錶 +${amountNum}／油缸 −${amountNum}`
       : entryType === 'refill' && amountNum != null
-        ? `會記 油缸 +${amountNum}${varianceDefault != null ? `；結餘 < ${formatFuelQty(varianceDefault)} 自動補順差` : ''}`
+        ? affectsTank
+          ? `會記 大油缸 +${amountNum}${varianceDefault != null ? `；結餘 < ${formatFuelQty(varianceDefault)} 自動補順差` : ''}`
+          : `只記錄入油至「${refillTarget.trim() || '入油設備'}」，唔會改大油缸結餘`
         : null
 
   function onFieldEnter(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -389,7 +411,10 @@ function AddFuelForm({
 
   function switchType(type: FuelEntryType) {
     setEntryType(type)
-    if (type === 'refill' && !supplierName.trim()) setSupplierName(defaultSupplier)
+    if (type === 'refill') {
+      if (!supplierName.trim()) setSupplierName(defaultSupplier)
+      if (!refillTarget.trim()) setRefillTarget(defaultRefillTarget)
+    }
     if (type === 'consumption') {
       if (!companyName.trim()) setCompanyName(defaultCompany)
       if (!eventTime.trim()) setEventTime(hkNowRounded())
@@ -406,6 +431,8 @@ function AddFuelForm({
         start(async () => {
           const company =
             entryType === 'refill' ? supplierName.trim() || defaultSupplier : companyName.trim()
+          const target =
+            entryType === 'refill' ? refillTarget.trim() || defaultRefillTarget : null
           const roundedTime =
             entryType === 'consumption' && eventTime.trim() ? roundHHmmTo5(eventTime) : eventTime.trim() || null
           const result = await addFuelLog({
@@ -422,6 +449,8 @@ function AddFuelForm({
             equipmentCompany: entryType === 'consumption' ? company : null,
             note: note || null,
             varianceTarget: varianceDefault,
+            refillTarget: target,
+            affectsTank: entryType === 'refill' ? refillAffectsTank(target) : true,
           })
           if (result.error) toast.error(result.error)
           else {
@@ -431,6 +460,7 @@ function AddFuelForm({
             setHourMeter('')
             setEventTime(hkNowRounded())
             setVehiclePlate('')
+            setRefillTarget(defaultRefillTarget)
             setNote('')
             queueMicrotask(() => {
               if (firstFieldRef.current) firstFieldRef.current.focus()
@@ -443,7 +473,7 @@ function AddFuelForm({
       <div className="flex flex-col gap-1">
         <h2 className="font-semibold">新增紀錄</h2>
         <p className="text-sm text-muted-foreground">
-          直線輸入；Enter 跳下一欄，最後 Enter 加入。順差由系統喺入油後自動補，唔使人手入。
+          直線輸入；Enter 跳下一欄，最後 Enter 加入。入油揀「大油缸」先會改大油缸結餘同自動補順差；發電機等只作記錄。
         </p>
       </div>
 
@@ -554,6 +584,17 @@ function AddFuelForm({
               inputRef={firstFieldRef}
               required
             />
+            <SuggestField
+              label="入油設備"
+              htmlFor="fuel-refill-target"
+              listId="fuel-refill-targets"
+              value={refillTarget}
+              options={refillTargetOptions}
+              onChange={setRefillTarget}
+              onKeyDown={onFieldEnter}
+              placeholder={FUEL_MAIN_TANK_NAME}
+              required
+            />
             <Field label="車牌" htmlFor="fuel-plate">
               <Input
                 id="fuel-plate"
@@ -563,6 +604,7 @@ function AddFuelForm({
                 onChange={(e) => setVehiclePlate(e.target.value)}
                 onKeyDown={onFieldEnter}
                 className="h-10"
+                placeholder={affectsTank ? '油車車牌（可選）' : '可留空'}
               />
             </Field>
             <Field label="數量" htmlFor="fuel-amount">

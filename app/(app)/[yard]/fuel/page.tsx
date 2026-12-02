@@ -73,8 +73,10 @@ export default async function FuelPage({
           recentEquipment={data.recentEquipment}
           recentCompanies={data.recentCompanies}
           recentSuppliers={data.recentSuppliers}
+          recentRefillTargets={data.recentRefillTargets}
           defaultCompany={data.defaultCompany}
           defaultSupplier={data.defaultSupplier}
+          defaultRefillTarget={data.defaultRefillTarget}
         />
       )}
     </div>

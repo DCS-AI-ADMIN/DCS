@@ -106,12 +106,14 @@ export function FuelPartyForm({
             defaultValue={party?.name}
             required
             className="h-10"
-            placeholder={kind === 'equipment' ? '例如 K10' : undefined}
+            placeholder={
+              kind === 'equipment' ? '例如 K10' : kind === 'refill_target' ? '例如 發電機1號' : undefined
+            }
           />
         </div>
       </div>
 
-      {kind === 'equipment' && (
+      {(kind === 'equipment' || kind === 'refill_target') && (
         <fieldset className="flex flex-col gap-2">
           <legend className="text-sm font-medium">
             場地<span className="text-destructive">*</span>
@@ -144,7 +146,7 @@ export function FuelPartyForm({
           <div className="flex items-center gap-3">
             <Switch id={`${p}-default`} checked={isDefault} onCheckedChange={setIsDefault} />
             <Label htmlFor={`${p}-default`} className="font-normal">
-              預設
+              {kind === 'refill_target' ? '預設入油設備' : '預設'}
             </Label>
           </div>
         )}
@@ -187,7 +189,7 @@ export function FuelPartyRow({
   const [open, setOpen] = useState(false)
   const [pending, start] = useTransition()
   const yardLabels =
-    party.kind === 'equipment'
+    party.kind === 'equipment' || party.kind === 'refill_target'
       ? yards
           .filter((y) => (party.yard_codes?.length ? party.yard_codes.includes(y.code) : true))
           .map((y) => formatYardShortName(y.name))

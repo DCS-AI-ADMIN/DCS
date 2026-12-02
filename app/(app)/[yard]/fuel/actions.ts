@@ -46,6 +46,8 @@ export async function addFuelLog(input: {
   equipmentCompany: string | null
   note: string | null
   varianceTarget: number | null
+  refillTarget: string | null
+  affectsTank: boolean | null
 }): Promise<ActionResult> {
   await requireUser()
   if (!ISO_DATE_RE.test(input.date)) return { error: '日期格式唔啱。' }
@@ -53,6 +55,9 @@ export async function addFuelLog(input: {
     return { error: '只可以新增用油或入油。' }
   }
   if (input.eventTime && !TIME_RE.test(input.eventTime)) return { error: '時間格式唔啱。' }
+  if (input.entryType === 'refill' && !input.refillTarget?.trim()) {
+    return { error: '請選擇入油設備。' }
+  }
 
   const supabase = await createClient()
   const { error } = await supabase.rpc('add_fuel_log', {
@@ -71,6 +76,8 @@ export async function addFuelLog(input: {
     p_tank_delta: null,
     p_variance_target: input.varianceTarget,
     p_vehicle_plate: input.vehiclePlate,
+    p_refill_target: input.entryType === 'refill' ? input.refillTarget : null,
+    p_affects_tank: input.entryType === 'refill' ? input.affectsTank : true,
   })
   if (error) return dbError(error)
   refresh(input.yard)

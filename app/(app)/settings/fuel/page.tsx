@@ -39,13 +39,14 @@ export default async function FuelSettingsPage() {
   const suppliers = list.filter((p) => p.kind === 'supplier')
   const companies = list.filter((p) => p.kind === 'equipment_company')
   const equipment = list.filter((p) => p.kind === 'equipment')
+  const refillTargets = list.filter((p) => p.kind === 'refill_target')
 
   return (
     <div className="flex flex-col gap-8">
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold">油表設定</h1>
         <p className="text-sm text-muted-foreground">
-          供應商、用油公司、設備主檔同各場順差目標。設備可指定葵涌／青衣／兩個場；營運油表會按場過濾建議清單。
+          供應商、用油公司、設備、入油設備同各場順差目標。設備／入油設備可指定葵涌／青衣／兩個場；只有「大油缸」入油會改大油缸結餘。
         </p>
       </header>
 
@@ -77,6 +78,13 @@ export default async function FuelSettingsPage() {
         kind="equipment"
         title={`設備（${equipment.length}）`}
         parties={equipment}
+        yards={yardOptions}
+      />
+      <PartySection
+        id="refill-targets"
+        kind="refill_target"
+        title={`入油設備（${refillTargets.length}）`}
+        parties={refillTargets}
         yards={yardOptions}
       />
     </div>
