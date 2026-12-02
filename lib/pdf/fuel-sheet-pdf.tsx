@@ -9,79 +9,82 @@ import { fmtDdMmYyyy, fmtTimeLoose, plainInt } from '@/lib/pdf/legacy-format'
 import { PDF_FONT } from '@/lib/pdf/fonts'
 import type { YardHeader } from '@/lib/pdf/data'
 
-/** Match olddata/油表：large title/table; compact right-aligned opening meta to keep one A4 page. */
+/** A4 fuel sheet: 8 equal blankable rows; meta/summary right-aligned to table edge. */
 const INK = '#000000'
+const COLS = { company: 78, plate: 130, time: 70, use: 78, in: 78, var: 78 }
+const TABLE_W = COLS.company + COLS.plate + COLS.time + COLS.use + COLS.in + COLS.var
+/** Fixed label column so every ":" shares one vertical line (最長：油錶今日結餘). */
+const LABEL_W = 128
+const VALUE_W = 150
+const FIELD_GAP = 8
+const ROW_COUNT = 8
+const ROW_H = 34
+const FIELD_FS = 18
 
 const s = StyleSheet.create({
   page: {
     fontFamily: PDF_FONT,
-    fontSize: 18,
+    fontSize: FIELD_FS,
     fontWeight: 700,
     color: INK,
-    paddingTop: 28,
-    paddingBottom: 36,
+    paddingTop: 24,
+    paddingBottom: 28,
     paddingHorizontal: 40,
   },
-  title: { fontSize: 36, fontWeight: 700, textAlign: 'center', marginBottom: 16 },
-  // Full width so flex-end actually parks the block on the right edge.
-  metaBlock: { width: '100%', alignItems: 'flex-end', marginBottom: 10, paddingRight: 4 },
-  metaLine: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: 4, minWidth: 220 },
-  metaLabel: { fontSize: 14, fontWeight: 700, marginRight: 8 },
-  metaValue: {
-    fontSize: 16,
-    fontWeight: 700,
-    minWidth: 110,
-    textAlign: 'right',
-    borderBottomWidth: 1,
-    borderBottomColor: INK,
-    paddingBottom: 1,
+  title: { fontSize: 32, fontWeight: 700, textAlign: 'center', marginBottom: 12 },
+  table: {
+    width: TABLE_W,
+    borderTopWidth: 1.5,
+    borderLeftWidth: 1.5,
+    borderColor: INK,
+    marginTop: 6,
   },
-  table: { borderTopWidth: 1.5, borderLeftWidth: 1.5, borderColor: INK, marginTop: 4 },
   tr: { flexDirection: 'row' },
   cell: {
     borderRightWidth: 1.5,
     borderBottomWidth: 1.5,
     borderColor: INK,
-    paddingVertical: 5,
     paddingHorizontal: 3,
     justifyContent: 'center',
-    minHeight: 28,
+    height: ROW_H,
   },
-  headText: { fontSize: 20, fontWeight: 700, textAlign: 'center' },
-  bodyText: { fontSize: 18, fontWeight: 700, textAlign: 'center' },
-  summary: { width: '100%', marginTop: 18, alignItems: 'flex-end', paddingRight: 4 },
-  summaryLine: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: 10, minWidth: 280 },
-  summaryLabel: { fontSize: 20, fontWeight: 700, marginRight: 12 },
-  summaryValue: {
-    fontSize: 24,
-    fontWeight: 700,
-    minWidth: 140,
-    textAlign: 'right',
+  headCell: {
+    borderRightWidth: 1.5,
     borderBottomWidth: 1.5,
-    borderBottomColor: INK,
-    paddingBottom: 1,
+    borderColor: INK,
+    paddingHorizontal: 3,
+    justifyContent: 'center',
+    height: 30,
   },
-  signRow: {
-    width: '100%',
+  headText: { fontSize: 17, fontWeight: 700, textAlign: 'center' },
+  bodyText: { fontSize: 16, fontWeight: 700, textAlign: 'center' },
+  fields: { width: TABLE_W, marginTop: 4, marginBottom: 4 },
+  fieldRow: {
+    width: TABLE_W,
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    marginTop: 24,
     justifyContent: 'flex-end',
-    paddingRight: 4,
+    alignItems: 'flex-end',
+    marginBottom: 6,
   },
-  signLabel: { fontSize: 20, fontWeight: 700, marginRight: 12 },
-  signValue: {
-    fontSize: 26,
+  fieldLabel: {
+    width: LABEL_W,
+    fontSize: FIELD_FS,
     fontWeight: 700,
-    minWidth: 100,
-    textAlign: 'center',
-    borderBottomWidth: 1.5,
+    textAlign: 'right',
+    marginRight: FIELD_GAP,
+  },
+  fieldValue: {
+    width: VALUE_W,
+    fontSize: FIELD_FS,
+    fontWeight: 700,
+    textAlign: 'right',
+    borderBottomWidth: 1.25,
     borderBottomColor: INK,
     paddingBottom: 1,
   },
+  summary: { width: TABLE_W, marginTop: 14 },
+  signWrap: { width: TABLE_W, marginTop: 16 },
 })
-
-const W = { company: 78, plate: 130, time: 70, use: 78, in: 78, var: 78 }
 
 function displayCompany(log: FuelLog) {
   if (log.entry_type === 'refill') return log.supplier_name || log.company_name
@@ -89,9 +92,23 @@ function displayCompany(log: FuelLog) {
   return log.company_name
 }
 
+/** Show "N升" only when there is a numeric value; otherwise blank (underline still draws). */
 function qtyWithUnit(v: number | null | undefined) {
   const n = plainInt(v, '')
-  return n ? `${n}升` : ''
+  return n ? `${n}升` : ' '
+}
+
+function qtyOrBlank(v: number) {
+  return v ? qtyWithUnit(v) : ' '
+}
+
+function FieldRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={s.fieldRow}>
+      <Text style={s.fieldLabel}>{label}</Text>
+      <Text style={s.fieldValue}>{value || ' '}</Text>
+    </View>
+  )
 }
 
 export function FuelSheetPdf({
@@ -120,77 +137,60 @@ export function FuelSheetPdf({
   const totalOut = logs.filter((l) => l.entry_type === 'consumption').reduce((s, l) => s + Number(l.meter_delta), 0)
   const totalVar = logs.filter((l) => l.entry_type === 'variance').reduce((s, l) => s + Number(l.tank_delta), 0)
 
-  // Keep previous large typography; pad 8 rows (2 fewer than before) so one A4 page fits.
-  const rowSlots: (FuelLog | null)[] = [...logs]
-  while (rowSlots.length < 8) rowSlots.push(null)
+  // Exactly 8 equal rows; empty slots stay fully blank (no company name).
+  const rowSlots: (FuelLog | null)[] = Array.from({ length: ROW_COUNT }, (_, i) => logs[i] ?? null)
 
   return (
     <Document title={`油表 ${yard.code} ${date}`} author="港龍貨櫃">
       <Page size="A4" style={s.page}>
         <Text style={s.title}>{yard.code}場每日出入油記錄表</Text>
 
-        <View style={s.metaBlock}>
-          <View style={s.metaLine}>
-            <Text style={s.metaLabel}>日期:</Text>
-            <Text style={s.metaValue}>{fmtDdMmYyyy(date)}</Text>
-          </View>
-          <View style={s.metaLine}>
-            <Text style={s.metaLabel}>油錶上日結餘:</Text>
-            <Text style={s.metaValue}>{plainInt(openingMeter)}</Text>
-          </View>
-          <View style={s.metaLine}>
-            <Text style={s.metaLabel}>油缸上日結餘:</Text>
-            <Text style={s.metaValue}>{qtyWithUnit(openingTank)}</Text>
-          </View>
+        <View style={s.fields}>
+          <FieldRow label="日期:" value={fmtDdMmYyyy(date)} />
+          <FieldRow label="油錶上日結餘:" value={plainInt(openingMeter)} />
+          <FieldRow label="油缸上日結餘:" value={qtyWithUnit(openingTank)} />
         </View>
 
         <View style={s.table}>
-          <View style={s.tr}>
-            <HeadCell width={W.company} text="公司" />
-            <HeadCell width={W.plate} text="車牌 / 機鐘" />
-            <HeadCell width={W.time} text="時間" />
-            <HeadCell width={W.use} text="自用數" />
-            <HeadCell width={W.in} text="來油數" />
-            <HeadCell width={W.var} text="順差" />
+          <View style={s.tr} wrap={false}>
+            <HeadCell width={COLS.company} text="公司" />
+            <HeadCell width={COLS.plate} text="車牌 / 機鐘" />
+            <HeadCell width={COLS.time} text="時間" />
+            <HeadCell width={COLS.use} text="自用數" />
+            <HeadCell width={COLS.in} text="來油數" />
+            <HeadCell width={COLS.var} text="順差" />
           </View>
           {rowSlots.map((log, i) => (
             <View key={log?.fuel_log_id ?? `pad-${i}`} style={s.tr} wrap={false}>
-              <BodyCell width={W.company} text={log ? displayCompany(log) : ''} />
-              <BodyCell width={W.plate} text={log ? formatFuelPlateOrHour(log) : ''} />
-              <BodyCell width={W.time} text={log ? fmtTimeLoose(log.event_time) : ''} />
-              <BodyCell width={W.use} text={log?.entry_type === 'consumption' ? qtyWithUnit(log.meter_delta) : ''} />
-              <BodyCell width={W.in} text={log?.entry_type === 'refill' ? qtyWithUnit(log.tank_delta) : ''} />
-              <BodyCell width={W.var} text={log?.entry_type === 'variance' ? qtyWithUnit(log.tank_delta) : ''} />
+              <BodyCell width={COLS.company} text={log ? displayCompany(log) : ''} />
+              <BodyCell width={COLS.plate} text={log ? formatFuelPlateOrHour(log) : ''} />
+              <BodyCell width={COLS.time} text={log ? fmtTimeLoose(log.event_time) : ''} />
+              <BodyCell
+                width={COLS.use}
+                text={log?.entry_type === 'consumption' ? qtyWithUnit(log.meter_delta) : ''}
+              />
+              <BodyCell
+                width={COLS.in}
+                text={log?.entry_type === 'refill' ? qtyWithUnit(log.tank_delta) : ''}
+              />
+              <BodyCell
+                width={COLS.var}
+                text={log?.entry_type === 'variance' ? qtyWithUnit(log.tank_delta) : ''}
+              />
             </View>
           ))}
         </View>
 
         <View style={s.summary}>
-          <View style={s.summaryLine}>
-            <Text style={s.summaryLabel}>順差:</Text>
-            <Text style={s.summaryValue}>{totalVar ? qtyWithUnit(totalVar) : '升'}</Text>
-          </View>
-          <View style={s.summaryLine}>
-            <Text style={s.summaryLabel}>總來油數:</Text>
-            <Text style={s.summaryValue}>{totalIn ? qtyWithUnit(totalIn) : '升'}</Text>
-          </View>
-          <View style={s.summaryLine}>
-            <Text style={s.summaryLabel}>總出油數:</Text>
-            <Text style={s.summaryValue}>{totalOut ? qtyWithUnit(totalOut) : '升'}</Text>
-          </View>
-          <View style={s.summaryLine}>
-            <Text style={s.summaryLabel}>油錶今日結餘:</Text>
-            <Text style={s.summaryValue}>{plainInt(closingMeter)}</Text>
-          </View>
-          <View style={s.summaryLine}>
-            <Text style={s.summaryLabel}>油缸今日結餘:</Text>
-            <Text style={s.summaryValue}>{qtyWithUnit(closingTank)}</Text>
-          </View>
+          <FieldRow label="順差:" value={qtyOrBlank(totalVar)} />
+          <FieldRow label="總來油數:" value={qtyOrBlank(totalIn)} />
+          <FieldRow label="總出油數:" value={qtyOrBlank(totalOut)} />
+          <FieldRow label="油錶今日結餘:" value={plainInt(closingMeter)} />
+          <FieldRow label="油缸今日結餘:" value={qtyWithUnit(closingTank)} />
         </View>
 
-        <View style={s.signRow}>
-          <Text style={s.signLabel}>簽署:</Text>
-          <Text style={s.signValue}>{operatorName || ' '}</Text>
+        <View style={s.signWrap}>
+          <FieldRow label="簽署:" value={operatorName?.trim() || ' '} />
         </View>
       </Page>
     </Document>
@@ -199,7 +199,7 @@ export function FuelSheetPdf({
 
 function HeadCell({ width, text }: { width: number; text: string }) {
   return (
-    <View style={[s.cell, { width }]}>
+    <View style={[s.headCell, { width }]}>
       <Text style={s.headText}>{text}</Text>
     </View>
   )
@@ -208,7 +208,7 @@ function HeadCell({ width, text }: { width: number; text: string }) {
 function BodyCell({ width, text }: { width: number; text: string }) {
   return (
     <View style={[s.cell, { width }]}>
-      <Text style={s.bodyText}>{text}</Text>
+      <Text style={s.bodyText}>{text || ' '}</Text>
     </View>
   )
 }
