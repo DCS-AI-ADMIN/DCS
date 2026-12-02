@@ -11,9 +11,7 @@ const RULE = '#9aa3ad'
 const HEAD_BG = '#e8edf2'
 const ALERT = '#b42318'
 const ROWS_PER_PAGE = 25
-/** Fixed row height so long 入場/離場 text cannot stretch the page. */
-const ROW_H = 18
-/** 櫃號收窄約 3 字元，空間撥畀入場；入場／離場長字串靠縮字. */
+/** 櫃號收窄約 3 字元，空間撥畀入場；入場／離場長字串靠縮字唔拉高行. */
 const W = { idx: 18, container: 78, customer: 66, entry: 68, setPoint: 44, exit: 50, remark: 60 }
 const TEMP_MIN = 22
 const MOMENT_FS = 9
@@ -39,8 +37,8 @@ const s = StyleSheet.create({
   metaValue: { fontWeight: 700 },
   pageNum: { fontSize: 9, color: MUTED, marginLeft: 8 },
   table: { borderTopWidth: 0.75, borderLeftWidth: 0.75, borderColor: RULE },
-  tr: { flexDirection: 'row', height: ROW_H },
-  th: { backgroundColor: HEAD_BG, fontWeight: 700, textAlign: 'center', height: ROW_H },
+  tr: { flexDirection: 'row' },
+  th: { backgroundColor: HEAD_BG, fontWeight: 700, textAlign: 'center' },
   cell: {
     borderRightWidth: 0.75,
     borderBottomWidth: 0.75,
@@ -48,8 +46,6 @@ const s = StyleSheet.create({
     paddingVertical: 2.5,
     paddingHorizontal: 1.5,
     justifyContent: 'center',
-    height: ROW_H,
-    overflow: 'hidden',
   },
   center: { textAlign: 'center' },
   alert: { color: ALERT, fontWeight: 700 },
@@ -110,7 +106,7 @@ export function InternalSheetPdf({
   return (
     <Document title={`雪櫃表 ${yard.code} ${date}`} author="港龍貨櫃">
       {pages.map((pageRows, pageIndex) => (
-        <Page key={pageIndex} size="A4" orientation="landscape" style={s.page} wrap={false}>
+        <Page key={pageIndex} size="A4" orientation="landscape" style={s.page}>
           <View style={s.header}>
             <Text style={s.title}>港龍貨櫃 · {yard.name} 雪櫃表</Text>
             <Text style={s.sub}>{sheet.status === 'closed' ? '已埋數' : '未埋數（草稿）'}</Text>
@@ -134,7 +130,7 @@ export function InternalSheetPdf({
           </View>
 
           <View style={s.table}>
-            <View style={[s.tr, s.th]}>
+            <View style={[s.tr, s.th]} wrap={false}>
               <HeadCell width={W.idx} text="#" />
               <HeadCell width={W.container} text="櫃號" />
               <HeadCell width={W.customer} text="客戶" />
