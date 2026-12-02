@@ -111,11 +111,11 @@ export function CustomerSheetPdf({
               <View style={[s.cell, { width: metaW.entry }]}>
                 <Text style={s.center}>入場日期</Text>
               </View>
+              <View style={[s.cell, { width: metaW.exit }]}>
+                <Text style={s.center}>離場時間</Text>
+              </View>
               <View style={[s.cell, { width: metaW.set }]}>
                 <Text style={[s.center, { fontSize: 7 }]}>SET POINT</Text>
-              </View>
-              <View style={[s.cell, { width: metaW.exit }]}>
-                <Text style={s.center}>離場日期</Text>
               </View>
               {columns.map((c) => (
                 <View key={c.key} style={[s.cell, { flex: 1, minWidth: 26 }]}>
@@ -126,6 +126,7 @@ export function CustomerSheetPdf({
 
             {pageRows.map((row, i) => {
               const rowNo = pageIndex * ROWS_PER_PAGE + i + 1
+              const exitText = row.exit_time_display || row.exit_display || ''
               return (
                 <View key={row.container_no} style={s.tr} wrap={false}>
                   <View style={[s.cell, { width: 20 }]}>
@@ -142,11 +143,11 @@ export function CustomerSheetPdf({
                   <View style={[s.cell, { width: metaW.entry }]}>
                     <Text style={[s.center, { fontSize: 8 }]}>{row.entry_display ?? ''}</Text>
                   </View>
+                  <View style={[s.cell, { width: metaW.exit }]}>
+                    <Text style={[s.center, { fontSize: 8 }]}>{exitText}</Text>
+                  </View>
                   <View style={[s.cell, { width: metaW.set }]}>
                     <Text style={s.center}>{row.set_point == null ? '' : row.set_point.toFixed(1)}</Text>
-                  </View>
-                  <View style={[s.cell, { width: metaW.exit }]}>
-                    <Text style={[s.center, { fontSize: 8 }]}>{row.exit_display ?? ''}</Text>
                   </View>
                   {columns.map((c) => (
                     <View key={c.key} style={[s.cell, { flex: 1, minWidth: 26 }]}>
