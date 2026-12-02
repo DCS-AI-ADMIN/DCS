@@ -209,6 +209,12 @@ export async function extractFridgePositions(input: {
   const message = lastError instanceof Error ? lastError.message : ''
   if (/timeout|aborted/i.test(message)) return { error: 'AI 辨識超時，請再試一次。' }
   if (/api key|unauthorized|401|403/i.test(message)) return { error: 'AI 服務未設定或無權限，請聯絡管理員。' }
+  if (/credit card|ai gateway credit|billing|payment/i.test(message)) {
+    return {
+      error:
+        'AI Gateway 未能扣款／未開通：請喺 Vercel → AI Gateway 加信用卡以使用免費額度，然後再試。',
+    }
+  }
   const detail = shortError(lastError)
   return {
     error: detail
