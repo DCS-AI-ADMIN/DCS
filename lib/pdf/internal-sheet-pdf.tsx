@@ -11,6 +11,13 @@ const RULE = '#9aa3ad'
 const HEAD_BG = '#e8edf2'
 const ALERT = '#b42318'
 const ROWS_PER_PAGE = 25
+/** Fixed row height so long 入場/離場 text cannot stretch the page. */
+const ROW_H = 18
+/** 櫃號收窄約 3 字元，空間撥畀入場；入場／離場長字串靠縮字. */
+const W = { idx: 18, container: 78, customer: 66, entry: 68, setPoint: 44, exit: 50, remark: 60 }
+const TEMP_MIN = 22
+const MOMENT_FS = 9
+const MOMENT_FS_MIN = 6
 
 const s = StyleSheet.create({
   page: { fontFamily: PDF_FONT, fontSize: 9, color: INK, paddingTop: 22, paddingBottom: 12, paddingHorizontal: 20 },
@@ -32,16 +39,31 @@ const s = StyleSheet.create({
   metaValue: { fontWeight: 700 },
   pageNum: { fontSize: 9, color: MUTED, marginLeft: 8 },
   table: { borderTopWidth: 0.75, borderLeftWidth: 0.75, borderColor: RULE },
-  tr: { flexDirection: 'row' },
-  th: { backgroundColor: HEAD_BG, fontWeight: 700, textAlign: 'center' },
-  cell: { borderRightWidth: 0.75, borderBottomWidth: 0.75, borderColor: RULE, paddingVertical: 2.5, paddingHorizontal: 1.5, justifyContent: 'center' },
+  tr: { flexDirection: 'row', height: ROW_H },
+  th: { backgroundColor: HEAD_BG, fontWeight: 700, textAlign: 'center', height: ROW_H },
+  cell: {
+    borderRightWidth: 0.75,
+    borderBottomWidth: 0.75,
+    borderColor: RULE,
+    paddingVertical: 2.5,
+    paddingHorizontal: 1.5,
+    justifyContent: 'center',
+    height: ROW_H,
+    overflow: 'hidden',
+  },
   center: { textAlign: 'center' },
   alert: { color: ALERT, fontWeight: 700 },
 })
 
-/** Landscape A4 ~802pt: wider 櫃號, tighter 入場/離場/溫度欄. */
-const W = { idx: 18, container: 96, customer: 66, entry: 50, setPoint: 44, exit: 50, remark: 60 }
-const TEMP_MIN = 22
+/** Shrink font so date/time stays on one line inside the column width. */
+function momentFontSize(text: string, colWidth: number) {
+  if (!text) return MOMENT_FS
+  const avail = Math.max(8, colWidth - 3)
+  // Mixed CJK/latin in NotoSansTC ≈ 0.55em per glyph for typical "MM-DD HH:mm"
+  const needed = text.length * MOMENT_FS * 0.55
+  if (needed <= avail) return MOMENT_FS
+  return Math.max(MOMENT_FS_MIN, Math.round((avail / (text.length * 0.55)) * 10) / 10)
+}
 
 function chunkRows<T>(rows: T[], size: number) {
   if (rows.length === 0) return [[]] as T[][]
@@ -129,22 +151,36 @@ export function InternalSheetPdf({
 
             {pageRows.map((row, i) => {
               const rowNo = pageIndex * ROWS_PER_PAGE + i + 1
+              const entryText = moment(row.entry_date, row.entry_at, row.entry_label, date)
+              const exitText = moment(row.exit_date ?? date, row.exit_at, row.exit_label, date)
               return (
                 <View key={row.id} style={s.tr} wrap={false}>
                   <BodyCell width={W.idx} text={String(rowNo)} center />
                   <BodyCell width={W.container} text={row.container_no} bold />
                   <BodyCell width={W.customer} text={row.customer_name} center />
-                  <BodyCell width={W.entry} text={moment(row.entry_date, row.entry_at, row.entry_label, date)} center />
+                  <BodyCell
+                    width={W.entry}
+                    text={entryText}
+                    center
+                    fontSize={momentFontSize(entryText, W.entry)}
+                  />
                   <BodyCell width={W.setPoint} text={row.set_point === null ? '' : row.set_point.toFixed(1)} center />
                   {slots.map((slot) => {
                     const r = readingText(row.readings[slotKey(slot.slot_time)], slot.forced_label)
                     return (
                       <View key={slot.slot_time} style={[s.cell, { flex: 1, minWidth: TEMP_MIN }]}>
-                        <Text style={[s.center, { fontSize: 8 }, r.alert ? s.alert : {}]}>{r.text}</Text>
+                        <Text style={[s.center, { fontSize: 8 }, r.alert ? s.alert : {}]} wrap={false}>
+                          {r.text}
+                        </Text>
                       </View>
                     )
                   })}
-                  <BodyCell width={W.exit} text={moment(row.exit_date ?? date, row.exit_at, row.exit_label, date)} center />
+                  <BodyCell
+                    width={W.exit}
+                    text={exitText}
+                    center
+                    fontSize={momentFontSize(exitText, W.exit)}
+                  />
                   <BodyCell
                     width={W.remark}
                     text={[row.long_run ? '長打' : '', row.remark].filter(Boolean).join(' ')}
@@ -190,15 +226,20 @@ function BodyCell({
   text,
   center,
   bold,
+  fontSize,
 }: {
   width: number
   text: string
   center?: boolean
   bold?: boolean
+  fontSize?: number
 }) {
   return (
     <View style={[s.cell, { width }]}>
-      <Text style={[center ? s.center : {}, bold ? { fontWeight: 700 } : {}]} wrap={false}>
+      <Text
+        style={[center ? s.center : {}, bold ? { fontWeight: 700 } : {}, fontSize ? { fontSize } : {}]}
+        wrap={false}
+      >
         {text}
       </Text>
     </View>
