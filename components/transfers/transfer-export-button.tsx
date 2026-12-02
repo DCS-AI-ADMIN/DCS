@@ -39,7 +39,7 @@ export function TransferExportButton({
       variant="outline"
       size="sm"
       disabled={pending}
-      title={`匯出到本機總檔（建議：${hintLabel}）。會建 客戶/日期/ 並放入 PDF；相請人手放同一資料夾。`}
+      title={`匯出過貨表 PDF 到本機（建議：${hintLabel}）。會建 客戶/日期/ 並放入 PDF；相請人手放同一資料夾。`}
       onClick={() => {
         start(async () => {
           try {
@@ -53,7 +53,7 @@ export function TransferExportButton({
               return
             }
             const zip = await exportTransfersAsZip(yard, date, customers)
-            downloadBlob(zip, `過貨總檔_${date}_${yard}.zip`)
+            downloadBlob(zip, `過貨表_${date}_${yard}.zip`)
             toast.success(
               hint
                 ? `已下載 ZIP：解壓到「${hint}」即可（客戶/日期/PDF）。`
@@ -64,7 +64,7 @@ export function TransferExportButton({
             console.error('[transfer.export]', err)
             try {
               const zip = await exportTransfersAsZip(yard, date, customers)
-              downloadBlob(zip, `過貨總檔_${date}_${yard}.zip`)
+              downloadBlob(zip, `過貨表_${date}_${yard}.zip`)
               toast.message('改用 ZIP 下載', {
                 description: hint
                   ? `解壓到「${hint}」即可。`
@@ -78,7 +78,7 @@ export function TransferExportButton({
       }}
     >
       <FolderOutput className="size-4" aria-hidden="true" />
-      {pending ? '匯出中…' : '匯出本機總檔'}
+      {pending ? '匯出中…' : '匯出過貨表'}
     </Button>
   )
 }

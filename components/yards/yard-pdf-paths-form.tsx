@@ -11,6 +11,7 @@ import {
   PDF_EXPORT_PATH_LABELS,
   type YardPdfExportPaths,
 } from '@/lib/pdf-export-paths'
+import { rememberSheetBundleRoot } from '@/lib/sheet-pdf-export'
 import { rememberExportRoot } from '@/lib/transfer-export'
 
 export function YardPdfPathsForm({
@@ -32,20 +33,21 @@ export function YardPdfPathsForm({
     handled.current = state
     if (state.ok) {
       const form = formRef.current
-      const transferPath = form
-        ? String(new FormData(form).get('path_transfer') ?? '').trim()
-        : paths.transfer
+      const fd = form ? new FormData(form) : null
+      const sheetsPath = fd ? String(fd.get('path_sheets') ?? '').trim() : paths.sheets
+      const transferPath = fd ? String(fd.get('path_transfer') ?? '').trim() : paths.transfer
+      rememberSheetBundleRoot(yardCode, sheetsPath)
       rememberExportRoot(yardCode, transferPath)
       toast.success(state.ok)
     }
-  }, [state, yardCode, paths.transfer])
+  }, [state, yardCode, paths.sheets, paths.transfer])
 
   return (
     <form ref={formRef} action={action} className="flex flex-col gap-4" noValidate>
       <input type="hidden" name="code" value={yardCode} />
 
       <p className="text-xs text-muted-foreground">
-        為 {yardName}（{yardCode}）各自指定本機資料夾路徑。過貨匯出會用「過貨表」路徑做提示；雲端伺服器寫唔到你部機，實際寫入仍要喺瀏覽器揀資料夾授權。
+        為 {yardName}（{yardCode}）設定本機根目錄。「匯出雪櫃／油表」會寫入共用資料夾入面嘅「年份／月份」子資料夾（例如 2026\03）；新月或新年第一次匯出會自動開資料夾。「匯出過貨表」用過貨路徑。雲端寫唔到你部機，實際寫入仍要喺瀏覽器揀資料夾授權。
       </p>
 
       <div className="grid gap-4">
@@ -57,7 +59,11 @@ export function YardPdfPathsForm({
               name={`path_${kind}`}
               defaultValue={paths[kind]}
               className="h-10 font-mono text-sm"
-              placeholder={`例如 C:\\Users\\...\\${yardCode}\\...`}
+              placeholder={
+                kind === 'sheets'
+                  ? `例如 C:\\Users\\...\\${yardCode}\\日常表`
+                  : `例如 C:\\Users\\...\\${yardCode}\\過貨總檔`
+              }
               autoComplete="off"
             />
           </div>

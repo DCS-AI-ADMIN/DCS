@@ -1,18 +1,11 @@
 /** Per-venue local folder hints for PDF export / filing (browser cannot write server-side). */
 
-export const PDF_EXPORT_PATH_KINDS = [
-  'internal_fridge',
-  'customer_fridge',
-  'fuel',
-  'transfer',
-] as const
+export const PDF_EXPORT_PATH_KINDS = ['sheets', 'transfer'] as const
 
 export type PdfExportPathKind = (typeof PDF_EXPORT_PATH_KINDS)[number]
 
 export const PDF_EXPORT_PATH_LABELS: Record<PdfExportPathKind, string> = {
-  internal_fridge: '雪櫃表 PDF',
-  customer_fridge: '客戶雪櫃表 PDF',
-  fuel: '油表 PDF',
+  sheets: '雪櫃／客戶雪櫃／油表 PDF（共用資料夾）',
   transfer: '過貨表 PDF',
 }
 
@@ -24,13 +17,26 @@ export type YardPdfExportPaths = Record<PdfExportPathKind, string>
 
 export function emptyYardPdfExportPaths(): YardPdfExportPaths {
   return {
-    internal_fridge: '',
-    customer_fridge: '',
-    fuel: '',
+    sheets: '',
     transfer: '',
   }
 }
 
 export function transferExportRootStorageKey(yard: string) {
   return `dcs.pdf.export_root.transfer.${yard}`
+}
+
+/** Remembered root for 雪櫃表+客戶雪櫃表+油表 bundle export. */
+export function sheetBundleExportRootStorageKey(yard: string) {
+  return `dcs.pdf.export_root.sheets.${yard}`
+}
+
+/**
+ * Year / month folder segments under the shared sheets root.
+ * Example: 2026-03-01 → ['2026', '03'] — first export of a new month/year creates the folders.
+ */
+export function sheetBundleDateFolderSegments(date: string): string[] {
+  const [year, month] = date.split('-')
+  if (!year || !month) return []
+  return [year, month]
 }

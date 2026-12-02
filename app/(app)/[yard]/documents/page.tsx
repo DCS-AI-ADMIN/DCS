@@ -7,7 +7,11 @@ import type { EmailDispatch } from '@/lib/mail/dispatch'
 import { isMailConfigured } from '@/lib/mail/send'
 import type { PdfArchiveMeta } from '@/lib/pdf/archive'
 import { loadCustomerSheetIndexesForDates } from '@/lib/pdf/data'
-import { pdfExportPathKey } from '@/lib/pdf-export-paths'
+import {
+  emptyYardPdfExportPaths,
+  pdfExportPathKey,
+  type YardPdfExportPaths,
+} from '@/lib/pdf-export-paths'
 import { DocumentDay } from '@/components/documents/document-day'
 
 export const metadata = { title: 'PDF 文件庫｜港龍貨櫃' }
@@ -42,7 +46,18 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
   const allDates = sheetList.map((s) => s.business_date)
   const closedDates = sheetList.filter((s) => s.status === 'closed').map((s) => s.business_date)
 
-  const [customerIndexes, archivesRes, dispatchesRes, transfersRes, transferExportRoot] = await Promise.all([
+  const loadPdfPaths = async (): Promise<YardPdfExportPaths> => {
+    const paths = emptyYardPdfExportPaths()
+    const [sheets, transfer] = await Promise.all([
+      resolveConfigString(pdfExportPathKey('sheets'), yard.code, ''),
+      resolveConfigString(pdfExportPathKey('transfer'), yard.code, ''),
+    ])
+    paths.sheets = sheets
+    paths.transfer = transfer
+    return paths
+  }
+
+  const [customerIndexes, archivesRes, dispatchesRes, transfersRes, pdfPaths] = await Promise.all([
     loadCustomerSheetIndexesForDates(yard.code, closedDates),
     closedDates.length
       ? supabase
@@ -72,10 +87,10 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
           data: [] as { transfer_date: string; customer_id: string | null; customer_name: string; status: string }[],
           error: null,
         }),
-    showTransfer
-      ? resolveConfigString(pdfExportPathKey('transfer'), yard.code, '')
-      : Promise.resolve(''),
+    loadPdfPaths(),
   ])
+  const transferExportRoot = pdfPaths.transfer
+  const sheetsExportRoot = pdfPaths.sheets
 
   if (archivesRes.error) console.error('[documents] archives batch failed', archivesRes.error.message)
   if (dispatchesRes.error) console.error('[documents] dispatches batch failed', dispatchesRes.error.message)
@@ -170,6 +185,7 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
                 day={day}
                 defaultOpen={index < 2 || day.needs_pdf_regen}
                 transferExportRoot={transferExportRoot}
+                sheetsExportRoot={sheetsExportRoot}
               />
             </li>
           ))}
