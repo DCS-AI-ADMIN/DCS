@@ -302,7 +302,7 @@ export function CheckInDialog({
               )}
               {!bkOn && bkDay && (
                 <p className="text-xs text-muted-foreground">
-                  {`已設定：${bkDay === hkToday() ? '今日' : bkDay === addDays(hkToday(), 1) ? '明日' : fmtDate(bkDay).slice(0, 5)}${bkTransfer ? ' 過貨' : bkTime ? ` ${bkTime}` : ''}`}
+                  {`已設定：${bkDay === hkToday() ? '今日' : bkDay === addDays(hkToday(), 1) ? '明日' : fmtDate(bkDay).slice(0, 5)}${bkTransfer ? ' 過貨' : ` ${bkTime || '18:00'}`}`}
                 </p>
               )}
               <div hidden={!bkOn} className="flex flex-col gap-4">
