@@ -110,10 +110,9 @@ async function buildSheetBundleFiles(
   }
 
   if (opts.includeFuel) {
-    const [y, m, d] = date.split('-')
-    const fallback = y && m && d ? `油表 ${d}-${m}-${y}.pdf` : `${yard}_${date}_油表.pdf`
-    const fuel = await fetchPdf(`/${yard}/documents/fuel/${date}${q}`, fallback)
-    files.push({ folder, name: fuel.name, data: fuel.data })
+    const fuelName = `油表_${yard}_${date.replace(/-/g, '')}.pdf`
+    const fuel = await fetchPdf(`/${yard}/documents/fuel/${date}${q}`, fuelName)
+    files.push({ folder, name: fuelName, data: fuel.data })
   }
 
   return files

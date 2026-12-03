@@ -68,9 +68,9 @@ export async function renderFuelSheetPdf(yard: string, date: string) {
       operatorName={data.sheet.operator_name}
     />,
   )
-  // Match legacy sample: 油表 DD-MM-YYYY.pdf
-  const [y, m, d] = date.split('-')
-  const displayName = y && m && d ? `油表 ${d}-${m}-${y}.pdf` : `${pdfFileName([yard, date, '油表'])}.pdf`
+  // 匯出／下載檔名：油表_場地_年月日（例如 油表_K_20260301.pdf）
+  const ymd = date.replace(/-/g, '')
+  const displayName = `${pdfFileName(['油表', yard, ymd])}.pdf`
   return { buffer, displayName, yardHeader: header }
 }
 
