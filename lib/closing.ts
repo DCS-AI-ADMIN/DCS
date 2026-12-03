@@ -68,7 +68,10 @@ export async function loadClosing(yard: string, date: string, runCheck: boolean)
     } else {
       check = data as ClosingCheck
       if (!sheet.operator_name?.trim()) {
-        check = { ...check, blockers: ['未揀使用者名稱，請返雪櫃表上方揀使用者', ...check.blockers] }
+        check = {
+          ...check,
+          blockers: ['未揀使用者名稱，請返雪櫃表或油表上方揀使用者', ...check.blockers],
+        }
       }
     }
   }
