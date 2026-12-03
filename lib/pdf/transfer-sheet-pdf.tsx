@@ -9,7 +9,7 @@ import { fmtMonthDayZh } from '@/lib/pdf/legacy-format'
 import { PDF_FONT } from '@/lib/pdf/fonts'
 import type { YardHeader } from '@/lib/pdf/data'
 
-/** Match olddata/過貨 letterhead samples (PMingLiU / Calibri sizes). */
+/** Match legacy 過貨 letterhead sample typography (Noto Sans TC ≈ 微軟正黑體). */
 const INK = '#000000'
 const HEAD_BG = '#D9D9D9'
 
@@ -20,74 +20,80 @@ const s = StyleSheet.create({
     color: INK,
     paddingTop: 36,
     paddingBottom: 40,
-    paddingHorizontal: 42,
+    paddingHorizontal: 48,
   },
-  letterhead: { alignItems: 'center', marginBottom: 12 },
-  company: { fontSize: 28, fontWeight: 700, textAlign: 'center' },
-  en: { fontSize: 17, fontWeight: 700, textAlign: 'center', marginTop: 3 },
-  address: { fontSize: 10, textAlign: 'center', marginTop: 6 },
-  web: { fontSize: 10, textAlign: 'center', marginTop: 2 },
-  phoneRow: { flexDirection: 'row', justifyContent: 'center', gap: 20, marginTop: 3 },
-  phone: { fontSize: 10 },
-  infoBlock: { marginTop: 16, marginBottom: 12 },
+  letterhead: { alignItems: 'flex-start', marginBottom: 22 },
+  company: { fontSize: 20, fontWeight: 700, textAlign: 'left', lineHeight: 1.25 },
+  en: { fontSize: 13, fontWeight: 700, textAlign: 'left', marginTop: 2, lineHeight: 1.25 },
+  address: { fontSize: 10, fontWeight: 400, textAlign: 'left', marginTop: 5, lineHeight: 1.35 },
+  contactLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    marginTop: 2,
+  },
+  contactText: { fontSize: 10, fontWeight: 400, lineHeight: 1.35 },
+  contactGap: { width: 36 },
+  infoBlock: { marginTop: 8, marginBottom: 12 },
   subject: { fontSize: 16, fontWeight: 700, textAlign: 'center', marginBottom: 10 },
-  infoLine: { flexDirection: 'row', marginBottom: 5, alignItems: 'baseline' },
-  infoLabel: { fontSize: 18, fontWeight: 700 },
-  infoValue: { fontSize: 18, fontWeight: 700, marginLeft: 8 },
-  tableWrap: { width: '100%', borderWidth: 2, borderColor: INK },
+  infoLine: { flexDirection: 'row', marginBottom: 4, alignItems: 'baseline' },
+  // 場地／公司名／日期：比「過貨資料」大一號（跟樣本）
+  infoLabel: { fontSize: 17, fontWeight: 700 },
+  infoValue: { fontSize: 17, fontWeight: 700, marginLeft: 6 },
+  tableWrap: { width: '100%', borderWidth: 1, borderColor: INK },
   tr: { flexDirection: 'row' },
   headRow: { flexDirection: 'row', backgroundColor: HEAD_BG },
   cell: {
     borderRightWidth: 1,
     borderBottomWidth: 1,
     borderColor: INK,
-    paddingVertical: 6,
+    paddingVertical: 5,
     paddingHorizontal: 4,
     justifyContent: 'center',
     alignItems: 'center',
-    minHeight: 30,
+    minHeight: 26,
   },
   cellLast: {
     borderBottomWidth: 1,
     borderColor: INK,
-    paddingVertical: 6,
+    paddingVertical: 5,
     paddingHorizontal: 4,
     justifyContent: 'center',
     alignItems: 'center',
-    minHeight: 30,
+    minHeight: 26,
   },
   headCell: {
     borderRightWidth: 1,
     borderBottomWidth: 1,
     borderColor: INK,
-    paddingVertical: 7,
+    paddingVertical: 6,
     paddingHorizontal: 4,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: HEAD_BG,
-    minHeight: 28,
+    minHeight: 24,
   },
   headCellLast: {
     borderBottomWidth: 1,
     borderColor: INK,
-    paddingVertical: 7,
+    paddingVertical: 6,
     paddingHorizontal: 4,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: HEAD_BG,
-    minHeight: 28,
+    minHeight: 24,
   },
   cntrCol: {
     flexGrow: 1,
     flexBasis: 0,
   },
-  headText: { fontSize: 13, fontWeight: 700, textAlign: 'center' },
-  noText: { fontSize: 11, fontWeight: 700, textAlign: 'center' },
-  cntrText: { fontSize: 18, fontWeight: 700, textAlign: 'center' },
-  arrowText: { fontSize: 12, fontWeight: 700, textAlign: 'center' },
+  headText: { fontSize: 12, fontWeight: 700, textAlign: 'center' },
+  noText: { fontSize: 10, fontWeight: 400, textAlign: 'center' },
+  cntrText: { fontSize: 14, fontWeight: 400, textAlign: 'center' },
+  arrowText: { fontSize: 11, fontWeight: 400, textAlign: 'center' },
 })
 
-const W = { no: 32, arrow: 28 }
+const W = { no: 28, arrow: 26 }
 
 export type CustomerTransferPdfProps = {
   yard: YardHeader
@@ -107,10 +113,15 @@ export function CustomerTransferPdf({ yard, date, customerName, pairs }: Custome
           <Text style={s.company}>港龍貨櫃服務有限公司</Text>
           <Text style={s.en}>DRAGON CONTAINER SERVICES LTD.</Text>
           {yard.address ? <Text style={s.address}>{yard.address}</Text> : null}
-          <Text style={s.web}>http :// www.dragoncontainer.com     E-mail : {email}</Text>
-          <View style={s.phoneRow}>
-            <Text style={s.phone}>電話: {yard.tel || ''}</Text>
-            <Text style={s.phone}>FAX: {yard.fax || ''}</Text>
+          <View style={s.contactLine}>
+            <Text style={s.contactText}>http:// www.dragoncontainer.com</Text>
+            <View style={s.contactGap} />
+            <Text style={s.contactText}>E-mail : {email}</Text>
+          </View>
+          <View style={s.contactLine}>
+            <Text style={s.contactText}>電話: {yard.tel || ''}</Text>
+            <View style={s.contactGap} />
+            <Text style={s.contactText}>FAX: {yard.fax || ''}</Text>
           </View>
         </View>
 
