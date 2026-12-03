@@ -97,7 +97,7 @@ async function buildSheetBundleFiles(
   const folder = exportDateFolderSegments(date)
   const files: BuiltFile[] = []
 
-  const internalName = `雪櫃表_${yard}_${date.replace(/-/g, '')}.pdf`
+  const internalName = `雪櫃表_${yard}_${date}.pdf`
   const internal = await fetchPdf(`/${yard}/documents/internal/${date}${q}`, internalName)
   files.push({ folder, name: internalName, data: internal.data })
 
@@ -110,7 +110,7 @@ async function buildSheetBundleFiles(
   }
 
   if (opts.includeFuel) {
-    const fuelName = `油表_${yard}_${date.replace(/-/g, '')}.pdf`
+    const fuelName = `油表_${yard}_${date}.pdf`
     const fuel = await fetchPdf(`/${yard}/documents/fuel/${date}${q}`, fuelName)
     files.push({ folder, name: fuelName, data: fuel.data })
   }
