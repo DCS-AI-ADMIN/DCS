@@ -20,12 +20,16 @@ const VALUE_W = 150
 const FIELD_GAP = 8
 const ROW_COUNT = 8
 const ROW_H = 34
-const FIELD_FS = 18
+const FIELD_LABEL_FS = 18
+/** Green: top/bottom field values (+3, bold). */
+const FIELD_VALUE_FS = 21
+/** Blue: table body cells (+2, regular). */
+const BODY_FS = 18
 
 const s = StyleSheet.create({
   page: {
     fontFamily: PDF_FONT,
-    fontSize: FIELD_FS,
+    fontSize: FIELD_LABEL_FS,
     fontWeight: 700,
     color: INK,
     paddingTop: 24,
@@ -58,7 +62,7 @@ const s = StyleSheet.create({
     height: 30,
   },
   headText: { fontSize: 17, fontWeight: 700, textAlign: 'center' },
-  bodyText: { fontSize: 16, fontWeight: 700, textAlign: 'center' },
+  bodyText: { fontSize: BODY_FS, fontWeight: 400, textAlign: 'center' },
   fields: { width: TABLE_W, marginTop: 4, marginBottom: 4 },
   fieldRow: {
     width: TABLE_W,
@@ -69,14 +73,14 @@ const s = StyleSheet.create({
   },
   fieldLabel: {
     width: LABEL_W,
-    fontSize: FIELD_FS,
+    fontSize: FIELD_LABEL_FS,
     fontWeight: 700,
     textAlign: 'right',
     marginRight: FIELD_GAP,
   },
   fieldValue: {
     width: VALUE_W,
-    fontSize: FIELD_FS,
+    fontSize: FIELD_VALUE_FS,
     fontWeight: 700,
     textAlign: 'right',
     borderBottomWidth: 1.25,
