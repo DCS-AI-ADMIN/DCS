@@ -225,7 +225,7 @@ export function DocumentDay({
                   {others.length > 0 && (
                     <div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
                       <p className="text-xs text-muted-foreground">
-                        預設唔印客戶表（設定未開「需要客戶雪櫃表」）。仍可單份下載；勾「今次匯出」可一次過加入上面「匯出雪櫃／油表」，唔使改客戶設定。
+                        呢啲客戶平時唔使客戶表。要今次一齊匯出，勾「今次匯出」即可（唔使改設定）。
                       </p>
                       <ul className="flex flex-col gap-2">
                         {others.map((c) => {
