@@ -4,9 +4,9 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
-  Building2,
   CalendarClock,
   ChevronDown,
+  Crown,
   FileText,
   Forklift,
   Fuel,
@@ -38,7 +38,7 @@ const YARD_NAV = [
 
 const SETTINGS_NAV = [
   { href: '/settings/yards', label: '場地資料', icon: MapPinned },
-  { href: '/settings/customers', label: '客戶管理', icon: Building2 },
+  { href: '/settings/customers', label: '客戶管理', icon: Crown },
   { href: '/settings/schedule', label: '假期時段', icon: CalendarClock },
   { href: '/settings/bays', label: '場地底位', icon: Rows3 },
   { href: '/settings/fuel', label: '油表設定', icon: Fuel },
