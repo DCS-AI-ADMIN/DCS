@@ -11,62 +11,83 @@ import type { YardHeader } from '@/lib/pdf/data'
 
 /** Match olddata/過貨 letterhead samples (PMingLiU / Calibri sizes). */
 const INK = '#000000'
+const HEAD_BG = '#D9D9D9'
 
 const s = StyleSheet.create({
   page: {
     fontFamily: PDF_FONT,
     fontSize: 10,
     color: INK,
-    paddingTop: 40,
+    paddingTop: 36,
     paddingBottom: 40,
-    paddingHorizontal: 48,
+    paddingHorizontal: 42,
   },
-  letterhead: { alignItems: 'center', marginBottom: 10 },
-  company: { fontSize: 29, fontWeight: 700, textAlign: 'center' },
-  en: { fontSize: 18, fontWeight: 700, textAlign: 'center', marginTop: 4 },
+  letterhead: { alignItems: 'center', marginBottom: 12 },
+  company: { fontSize: 28, fontWeight: 700, textAlign: 'center' },
+  en: { fontSize: 17, fontWeight: 700, textAlign: 'center', marginTop: 3 },
   address: { fontSize: 10, textAlign: 'center', marginTop: 6 },
   web: { fontSize: 10, textAlign: 'center', marginTop: 2 },
-  phoneRow: { flexDirection: 'row', justifyContent: 'center', gap: 18, marginTop: 4 },
+  phoneRow: { flexDirection: 'row', justifyContent: 'center', gap: 20, marginTop: 3 },
   phone: { fontSize: 10 },
-  infoBlock: { marginTop: 14, marginBottom: 10 },
-  subject: { fontSize: 18, fontWeight: 700, marginBottom: 8 },
-  infoLine: { flexDirection: 'row', marginBottom: 6, alignItems: 'baseline' },
-  infoLabel: { fontSize: 20, fontWeight: 700 },
-  infoValue: { fontSize: 20, fontWeight: 700, marginLeft: 8 },
-  detailTitle: { fontSize: 14, fontWeight: 700, marginBottom: 6 },
+  infoBlock: { marginTop: 16, marginBottom: 12 },
+  subject: { fontSize: 16, fontWeight: 700, textAlign: 'center', marginBottom: 10 },
+  infoLine: { flexDirection: 'row', marginBottom: 5, alignItems: 'baseline' },
+  infoLabel: { fontSize: 18, fontWeight: 700 },
+  infoValue: { fontSize: 18, fontWeight: 700, marginLeft: 8 },
   tableWrap: { width: '100%', borderWidth: 2, borderColor: INK },
   tr: { flexDirection: 'row' },
-  th: { borderBottomWidth: 1, borderColor: INK },
+  headRow: { flexDirection: 'row', backgroundColor: HEAD_BG },
   cell: {
     borderRightWidth: 1,
     borderBottomWidth: 1,
     borderColor: INK,
-    paddingVertical: 8,
+    paddingVertical: 6,
     paddingHorizontal: 4,
     justifyContent: 'center',
     alignItems: 'center',
-    minHeight: 32,
+    minHeight: 30,
   },
   cellLast: {
     borderBottomWidth: 1,
     borderColor: INK,
-    paddingVertical: 8,
+    paddingVertical: 6,
     paddingHorizontal: 4,
     justifyContent: 'center',
     alignItems: 'center',
-    minHeight: 32,
+    minHeight: 30,
+  },
+  headCell: {
+    borderRightWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: INK,
+    paddingVertical: 7,
+    paddingHorizontal: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: HEAD_BG,
+    minHeight: 28,
+  },
+  headCellLast: {
+    borderBottomWidth: 1,
+    borderColor: INK,
+    paddingVertical: 7,
+    paddingHorizontal: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: HEAD_BG,
+    minHeight: 28,
   },
   cntrCol: {
     flexGrow: 1,
     flexBasis: 0,
   },
-  headText: { fontSize: 14, fontWeight: 700, textAlign: 'center' },
-  noText: { fontSize: 12, fontWeight: 700, textAlign: 'center' },
-  cntrText: { fontSize: 22, fontWeight: 700, textAlign: 'center' },
-  arrowText: { fontSize: 14, fontWeight: 700, textAlign: 'center' },
+  headText: { fontSize: 13, fontWeight: 700, textAlign: 'center' },
+  noText: { fontSize: 11, fontWeight: 700, textAlign: 'center' },
+  cntrText: { fontSize: 18, fontWeight: 700, textAlign: 'center' },
+  arrowText: { fontSize: 12, fontWeight: 700, textAlign: 'center' },
 })
 
-const W = { no: 36, arrow: 36 }
+const W = { no: 32, arrow: 28 }
 
 export type CustomerTransferPdfProps = {
   yard: YardHeader
@@ -109,19 +130,18 @@ export function CustomerTransferPdf({ yard, date, customerName, pairs }: Custome
           </View>
         </View>
 
-        <Text style={s.detailTitle}>過貨明細</Text>
         <View style={s.tableWrap}>
-          <View style={[s.tr, s.th]}>
-            <View style={[s.cell, { width: W.no }]}>
-              <Text style={s.headText}>#</Text>
-            </View>
-            <View style={[s.cell, s.cntrCol]}>
-              <Text style={s.headText}>原櫃櫃號</Text>
-            </View>
-            <View style={[s.cell, { width: W.arrow }]}>
+          <View style={s.headRow}>
+            <View style={[s.headCell, { width: W.no }]}>
               <Text style={s.headText}> </Text>
             </View>
-            <View style={[s.cellLast, s.cntrCol]}>
+            <View style={[s.headCell, s.cntrCol]}>
+              <Text style={s.headText}>原櫃櫃號</Text>
+            </View>
+            <View style={[s.headCell, { width: W.arrow }]}>
+              <Text style={s.headText}> </Text>
+            </View>
+            <View style={[s.headCellLast, s.cntrCol]}>
               <Text style={s.headText}>轉櫃櫃號</Text>
             </View>
           </View>
