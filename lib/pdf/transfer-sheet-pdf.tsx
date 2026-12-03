@@ -36,17 +36,16 @@ const s = StyleSheet.create({
   contactText: { fontSize: 10, fontWeight: 400, lineHeight: 1.35, color: MUTED },
   contactGap: { width: 36 },
   infoBlock: { marginTop: 8, marginBottom: 12 },
-  subject: { fontSize: 16, fontWeight: 700, textAlign: 'left', marginBottom: 0 },
+  subject: { fontSize: 16, fontWeight: 400, textAlign: 'left', marginBottom: 0 },
   subjectSpacer: { height: 16 },
   infoLine: { flexDirection: 'row', marginBottom: 4, alignItems: 'baseline' },
-  /** Fixed width so 公司名／場地／日期 values share one start column (like TO/FROM sample). */
-  infoLabel: { width: 58, fontSize: 14, fontWeight: 700, color: MUTED },
+  /** Labels match letterhead contact grey (blue circle); values stay black bold. */
+  infoLabel: { width: 48, fontSize: 10, fontWeight: 400, color: MUTED },
   infoValue: { fontSize: 14, fontWeight: 700, color: INK },
   tableWrap: { width: '100%', borderWidth: 1, borderColor: INK },
   tr: { flexDirection: 'row' },
   headRow: { flexDirection: 'row', backgroundColor: HEAD_BG },
   cell: {
-    borderRightWidth: 1,
     borderBottomWidth: 1,
     borderColor: INK,
     paddingVertical: 5,
@@ -65,7 +64,6 @@ const s = StyleSheet.create({
     minHeight: 26,
   },
   headCell: {
-    borderRightWidth: 1,
     borderBottomWidth: 1,
     borderColor: INK,
     paddingVertical: 6,
