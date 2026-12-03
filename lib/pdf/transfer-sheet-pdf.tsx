@@ -42,58 +42,55 @@ const s = StyleSheet.create({
   /** Labels match letterhead contact grey (blue circle); values stay black bold. */
   infoLabel: { width: 48, fontSize: 10, fontWeight: 400, color: MUTED },
   infoValue: { fontSize: 14, fontWeight: 700, color: INK },
-  tableWrap: { width: '100%', borderWidth: 1, borderColor: INK },
+  /** Narrower than page so 原櫃／轉櫃 sit closer; left edge aligns with letterhead text. */
+  tableWrap: { width: 380, alignSelf: 'flex-start', borderWidth: 1, borderColor: INK },
   tr: { flexDirection: 'row' },
   headRow: { flexDirection: 'row', backgroundColor: HEAD_BG },
   cell: {
     borderBottomWidth: 1,
     borderColor: INK,
-    paddingVertical: 5,
+    paddingVertical: 7,
     paddingHorizontal: 4,
     justifyContent: 'center',
     alignItems: 'center',
-    minHeight: 26,
+    minHeight: 30,
   },
   cellLast: {
     borderBottomWidth: 1,
     borderColor: INK,
-    paddingVertical: 5,
+    paddingVertical: 7,
     paddingHorizontal: 4,
     justifyContent: 'center',
     alignItems: 'center',
-    minHeight: 26,
+    minHeight: 30,
   },
   headCell: {
     borderBottomWidth: 1,
     borderColor: INK,
-    paddingVertical: 6,
+    paddingVertical: 7,
     paddingHorizontal: 4,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: HEAD_BG,
-    minHeight: 24,
+    minHeight: 28,
   },
   headCellLast: {
     borderBottomWidth: 1,
     borderColor: INK,
-    paddingVertical: 6,
+    paddingVertical: 7,
     paddingHorizontal: 4,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: HEAD_BG,
-    minHeight: 24,
+    minHeight: 28,
   },
-  cntrCol: {
-    flexGrow: 1,
-    flexBasis: 0,
-  },
-  headText: { fontSize: 12, fontWeight: 700, textAlign: 'center' },
-  noText: { fontSize: 10, fontWeight: 400, textAlign: 'center' },
-  cntrText: { fontSize: 14, fontWeight: 400, textAlign: 'center' },
-  arrowText: { fontSize: 11, fontWeight: 400, textAlign: 'center' },
+  headText: { fontSize: 14, fontWeight: 700, textAlign: 'center' },
+  noText: { fontSize: 12, fontWeight: 400, textAlign: 'center' },
+  cntrText: { fontSize: 16, fontWeight: 400, textAlign: 'center' },
+  arrowText: { fontSize: 13, fontWeight: 400, textAlign: 'center' },
 })
 
-const W = { no: 28, arrow: 26 }
+const W = { no: 28, arrow: 26, cntr: 163 }
 
 export type CustomerTransferPdfProps = {
   yard: YardHeader
@@ -147,13 +144,13 @@ export function CustomerTransferPdf({ yard, date, customerName, pairs }: Custome
             <View style={[s.headCell, { width: W.no }]}>
               <Text style={s.headText}> </Text>
             </View>
-            <View style={[s.headCell, s.cntrCol]}>
+            <View style={[s.headCell, { width: W.cntr }]}>
               <Text style={s.headText}>原櫃櫃號</Text>
             </View>
             <View style={[s.headCell, { width: W.arrow }]}>
               <Text style={s.headText}> </Text>
             </View>
-            <View style={[s.headCellLast, s.cntrCol]}>
+            <View style={[s.headCellLast, { width: W.cntr }]}>
               <Text style={s.headText}>轉櫃櫃號</Text>
             </View>
           </View>
@@ -162,13 +159,13 @@ export function CustomerTransferPdf({ yard, date, customerName, pairs }: Custome
               <View style={[s.cell, { width: W.no }]}>
                 <Text style={s.noText}>{String(i + 1)}</Text>
               </View>
-              <View style={[s.cell, s.cntrCol]}>
+              <View style={[s.cell, { width: W.cntr }]}>
                 <Text style={s.cntrText}>{pair.laden}</Text>
               </View>
               <View style={[s.cell, { width: W.arrow }]}>
                 <Text style={s.arrowText}>→</Text>
               </View>
-              <View style={[s.cellLast, s.cntrCol]}>
+              <View style={[s.cellLast, { width: W.cntr }]}>
                 <Text style={s.cntrText}>{pair.empty}</Text>
               </View>
             </View>
