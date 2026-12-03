@@ -43,7 +43,7 @@ const s = StyleSheet.create({
   infoLabel: { width: 48, fontSize: 10, fontWeight: 400, color: MUTED },
   infoValue: { fontSize: 14, fontWeight: 700, color: INK },
   /** Narrower than page so 原櫃／轉櫃 sit closer; left edge aligns with letterhead text. */
-  tableWrap: { width: 380, alignSelf: 'flex-start', borderWidth: 1, borderColor: INK },
+  tableWrap: { width: 420, alignSelf: 'flex-start', borderWidth: 1, borderColor: INK },
   tr: { flexDirection: 'row' },
   headRow: { flexDirection: 'row', backgroundColor: HEAD_BG },
   cell: {
@@ -90,7 +90,7 @@ const s = StyleSheet.create({
   arrowText: { fontSize: 13, fontWeight: 400, textAlign: 'center' },
 })
 
-const W = { no: 28, arrow: 26, cntr: 163 }
+const W = { no: 28, arrow: 26, cntr: 183 }
 
 export type CustomerTransferPdfProps = {
   yard: YardHeader
