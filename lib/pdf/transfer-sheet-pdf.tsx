@@ -46,7 +46,6 @@ const s = StyleSheet.create({
   tr: { flexDirection: 'row' },
   headRow: { flexDirection: 'row', backgroundColor: HEAD_BG },
   cell: {
-    borderRightWidth: 1,
     borderBottomWidth: 1,
     borderColor: INK,
     paddingVertical: 5,
@@ -65,7 +64,6 @@ const s = StyleSheet.create({
     minHeight: 26,
   },
   headCell: {
-    borderRightWidth: 1,
     borderBottomWidth: 1,
     borderColor: INK,
     paddingVertical: 6,
