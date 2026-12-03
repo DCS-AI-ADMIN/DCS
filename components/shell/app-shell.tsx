@@ -8,6 +8,7 @@ import {
   CalendarClock,
   ChevronDown,
   FileText,
+  Forklift,
   Fuel,
   LayoutGrid,
   MapPinned,
@@ -17,7 +18,6 @@ import {
   Rows3,
   Settings2,
   Snowflake,
-  Truck,
   UserRound,
   Users,
 } from 'lucide-react'
@@ -31,8 +31,8 @@ type Role = 'admin' | 'staff' | 'readonly'
 const YARD_NAV = [
   { segment: 'fridge', label: '雪櫃表', icon: Snowflake },
   { segment: 'routes', label: '路線圖', icon: Route },
-  { segment: 'transfers', label: '過貨', icon: Truck },
   { segment: 'fuel', label: '油表', icon: Fuel },
+  { segment: 'transfers', label: '過貨', icon: Forklift },
   { segment: 'documents', label: '文件', icon: FileText },
 ] as const
 
