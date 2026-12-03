@@ -121,7 +121,7 @@ export function FuelSheet({
         <StatCompact label="結餘油缸" value={totals.closingTank} />
         {varianceDefault != null && (
           <span className="text-xs text-muted-foreground">
-            油缸 &lt; {formatFuelQty(varianceDefault)} 會自動補順差至目標
+            油缸 &lt; {formatFuelQty(varianceDefault)} 會自動補順差；一經產生會保留，之後入油唔會取消
           </span>
         )}
       </div>
@@ -415,7 +415,7 @@ function AddFuelForm({
       ? `會記 油錶 +${amountNum}／油缸 −${amountNum}`
       : entryType === 'refill' && amountNum != null
         ? affectsTank
-          ? `會記 大油缸 +${amountNum}${varianceDefault != null ? `；結餘 < ${formatFuelQty(varianceDefault)} 自動補至目標` : ''}`
+          ? `會記 大油缸 +${amountNum}${varianceDefault != null ? `；已有順差會保留喺上方` : ''}`
           : `只記錄入油至「${refillTarget.trim() || '入油設備'}」，唔會改大油缸結餘`
         : null
 
@@ -490,7 +490,7 @@ function AddFuelForm({
       <div className="flex flex-col gap-1">
         <h2 className="font-semibold">新增紀錄</h2>
         <p className="text-sm text-muted-foreground">
-          直線輸入；Enter 跳下一欄，最後 Enter 加入。油缸低於目標會自動補順差；入油揀「大油缸」先會改大油缸結餘，發電機等只作記錄。
+          直線輸入；Enter 跳下一欄，最後 Enter 加入。油缸低於目標會自動補順差（保留唔取消）；入油會加喺順差下方。入油揀「大油缸」先會改大油缸結餘，發電機等只作記錄。
         </p>
       </div>
 
