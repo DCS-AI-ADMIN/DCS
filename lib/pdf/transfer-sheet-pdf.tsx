@@ -28,63 +28,45 @@ const s = StyleSheet.create({
   web: { fontSize: 10, textAlign: 'center', marginTop: 2 },
   phoneRow: { flexDirection: 'row', justifyContent: 'center', gap: 18, marginTop: 4 },
   phone: { fontSize: 10 },
-  meta: { marginTop: 12, marginBottom: 4 },
-  toFrom: { flexDirection: 'row', marginBottom: 4, alignItems: 'baseline' },
-  toFromLabel: { fontSize: 14, fontWeight: 700, width: 52 },
-  toFromValue: { fontSize: 13, fontWeight: 700 },
-  subject: { fontSize: 16, fontWeight: 700, textAlign: 'center', marginTop: 8, marginBottom: 6 },
-  yardLine: { flexDirection: 'row', marginBottom: 10, alignItems: 'baseline' },
-  yardLabel: { fontSize: 19, fontWeight: 700 },
-  yardValue: { fontSize: 19, fontWeight: 700, marginLeft: 8 },
-  tableWrap: { flexDirection: 'row', borderWidth: 2, borderColor: INK },
-  dateCol: {
-    width: 72,
-    borderRightWidth: 1,
-    borderColor: INK,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 4,
-  },
-  dateHead: {
-    width: 72,
-    borderRightWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: INK,
-    paddingVertical: 6,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  dateText: { fontSize: 14, fontWeight: 700, textAlign: 'center' },
-  rightTable: { flexGrow: 1 },
+  infoBlock: { marginTop: 14, marginBottom: 10 },
+  subject: { fontSize: 18, fontWeight: 700, marginBottom: 8 },
+  infoLine: { flexDirection: 'row', marginBottom: 6, alignItems: 'baseline' },
+  infoLabel: { fontSize: 20, fontWeight: 700 },
+  infoValue: { fontSize: 20, fontWeight: 700, marginLeft: 8 },
+  detailTitle: { fontSize: 14, fontWeight: 700, marginBottom: 6 },
+  tableWrap: { width: '100%', borderWidth: 2, borderColor: INK },
   tr: { flexDirection: 'row' },
   th: { borderBottomWidth: 1, borderColor: INK },
   cell: {
     borderRightWidth: 1,
     borderBottomWidth: 1,
     borderColor: INK,
-    paddingVertical: 7,
-    paddingHorizontal: 3,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
     justifyContent: 'center',
     alignItems: 'center',
-    minHeight: 28,
+    minHeight: 32,
   },
   cellLast: {
     borderBottomWidth: 1,
     borderColor: INK,
-    paddingVertical: 7,
-    paddingHorizontal: 3,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
     justifyContent: 'center',
     alignItems: 'center',
-    minHeight: 28,
+    minHeight: 32,
+  },
+  cntrCol: {
     flexGrow: 1,
+    flexBasis: 0,
   },
   headText: { fontSize: 14, fontWeight: 700, textAlign: 'center' },
-  noText: { fontSize: 10, fontWeight: 700, textAlign: 'center' },
-  cntrText: { fontSize: 19, fontWeight: 700, textAlign: 'center' },
-  arrowText: { fontSize: 10, fontWeight: 700, textAlign: 'center' },
+  noText: { fontSize: 12, fontWeight: 700, textAlign: 'center' },
+  cntrText: { fontSize: 22, fontWeight: 700, textAlign: 'center' },
+  arrowText: { fontSize: 14, fontWeight: 700, textAlign: 'center' },
 })
 
-const W = { no: 28, laden: 150, arrow: 28 }
+const W = { no: 36, arrow: 36 }
 
 export type CustomerTransferPdfProps = {
   yard: YardHeader
@@ -95,7 +77,7 @@ export type CustomerTransferPdfProps = {
 
 export function CustomerTransferPdf({ yard, date, customerName, pairs }: CustomerTransferPdfProps) {
   const email = yard.email || `${yard.code.toLowerCase()}@dragoncontainer.com.hk`
-  const rows = pairs.length > 0 ? pairs : [{ laden: '', empty: '' }]
+  const rows = pairs.filter((p) => p.laden || p.empty)
 
   return (
     <Document title={`${customerName}過貨資料 ${date} ${yard.code}`} author="港龍貨櫃">
@@ -111,65 +93,54 @@ export function CustomerTransferPdf({ yard, date, customerName, pairs }: Custome
           </View>
         </View>
 
-        <View style={s.meta}>
-          <View style={s.toFrom}>
-            <Text style={s.toFromLabel}>TO:</Text>
-            <Text style={s.toFromValue}>{customerName}</Text>
+        <View style={s.infoBlock}>
+          <Text style={s.subject}>過貨資料</Text>
+          <View style={s.infoLine}>
+            <Text style={s.infoLabel}>場地 :</Text>
+            <Text style={s.infoValue}>{yard.name}</Text>
           </View>
-          <View style={s.toFrom}>
-            <Text style={s.toFromLabel}>FROM:</Text>
-            <Text style={s.toFromValue}>{yard.name}</Text>
+          <View style={s.infoLine}>
+            <Text style={s.infoLabel}>公司名 :</Text>
+            <Text style={s.infoValue}>{customerName}</Text>
+          </View>
+          <View style={s.infoLine}>
+            <Text style={s.infoLabel}>日期 :</Text>
+            <Text style={s.infoValue}>{fmtMonthDayZh(date)}</Text>
           </View>
         </View>
 
-        <Text style={s.subject}>過貨資料</Text>
-        <View style={s.yardLine}>
-          <Text style={s.yardLabel}>場地 :</Text>
-          <Text style={s.yardValue}>{yard.name}</Text>
-        </View>
-
+        <Text style={s.detailTitle}>過貨明細</Text>
         <View style={s.tableWrap}>
-          <View style={{ width: 72 }}>
-            <View style={s.dateHead}>
-              <Text style={s.dateText}>日期</Text>
+          <View style={[s.tr, s.th]}>
+            <View style={[s.cell, { width: W.no }]}>
+              <Text style={s.headText}>#</Text>
             </View>
-            <View style={[s.dateCol, { flexGrow: 1, minHeight: Math.max(rows.length, 1) * 28 }]}>
-              <Text style={s.dateText}>{pairs.length > 0 ? fmtMonthDayZh(date) : ''}</Text>
+            <View style={[s.cell, s.cntrCol]}>
+              <Text style={s.headText}>原櫃櫃號</Text>
+            </View>
+            <View style={[s.cell, { width: W.arrow }]}>
+              <Text style={s.headText}> </Text>
+            </View>
+            <View style={[s.cellLast, s.cntrCol]}>
+              <Text style={s.headText}>轉櫃櫃號</Text>
             </View>
           </View>
-
-          <View style={s.rightTable}>
-            <View style={[s.tr, s.th]}>
+          {rows.map((pair, i) => (
+            <View key={`${pair.laden}-${pair.empty}-${i}`} style={s.tr} wrap={false}>
               <View style={[s.cell, { width: W.no }]}>
-                <Text style={s.headText}> </Text>
+                <Text style={s.noText}>{String(i + 1)}</Text>
               </View>
-              <View style={[s.cell, { width: W.laden }]}>
-                <Text style={s.headText}>原櫃</Text>
+              <View style={[s.cell, s.cntrCol]}>
+                <Text style={s.cntrText}>{pair.laden}</Text>
               </View>
               <View style={[s.cell, { width: W.arrow }]}>
-                <Text style={s.headText}> </Text>
+                <Text style={s.arrowText}>→</Text>
               </View>
-              <View style={s.cellLast}>
-                <Text style={s.headText}>轉櫃櫃號</Text>
+              <View style={[s.cellLast, s.cntrCol]}>
+                <Text style={s.cntrText}>{pair.empty}</Text>
               </View>
             </View>
-            {rows.map((pair, i) => (
-              <View key={`${pair.laden}-${pair.empty}-${i}`} style={s.tr} wrap={false}>
-                <View style={[s.cell, { width: W.no }]}>
-                  <Text style={s.noText}>{String(i + 1)}</Text>
-                </View>
-                <View style={[s.cell, { width: W.laden }]}>
-                  <Text style={s.cntrText}>{pair.laden}</Text>
-                </View>
-                <View style={[s.cell, { width: W.arrow }]}>
-                  <Text style={s.arrowText}>{pair.laden || pair.empty ? '→' : ''}</Text>
-                </View>
-                <View style={s.cellLast}>
-                  <Text style={s.cntrText}>{pair.empty}</Text>
-                </View>
-              </View>
-            ))}
-          </View>
+          ))}
         </View>
       </Page>
     </Document>
