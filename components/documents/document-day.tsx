@@ -1,8 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ChevronDown, Download, FileText } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
 import { DispatchList } from '@/components/documents/dispatch-list'
 import { DispatchQueueButton } from '@/components/documents/dispatch-queue-button'
 import { DispatchSendButton } from '@/components/documents/dispatch-send-button'
@@ -61,6 +63,8 @@ export function DocumentDay({
   const forceOpen = day.needs_pdf_regen
   const [open, setOpen] = useState(defaultOpen || forceOpen)
   const expanded = open || forceOpen
+  /** One-time include for customers without 需要客戶雪櫃表 (session only, no settings change). */
+  const [extraExportIds, setExtraExportIds] = useState<string[]>([])
 
   const base = `/${yard}/documents`
   const date = day.business_date
@@ -69,6 +73,17 @@ export function DocumentDay({
   const showArchiveHints = day.status === 'closed'
   const liveDocs = day.needs_pdf_regen
   const liveHint = liveDocs ? '即時資料（非封存版本；請重新封存）' : undefined
+
+  const exportCustomers = useMemo(() => {
+    const extras = new Set(extraExportIds)
+    return day.customers
+      .filter((c) => c.print_customer_sheet || extras.has(c.id))
+      .map((c) => ({ id: c.id, name: c.name }))
+  }, [day.customers, extraExportIds])
+
+  function toggleExtra(id: string, on: boolean) {
+    setExtraExportIds((prev) => (on ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter((x) => x !== id)))
+  }
 
   return (
     <section className="flex flex-col rounded-lg border bg-card" aria-label={fmtDate(date)}>
@@ -144,7 +159,7 @@ export function DocumentDay({
               live={liveDocs}
               includeFuel={day.showFuel}
               configuredRoot={sheetsExportRoot}
-              customers={day.customers.map((c) => ({ id: c.id, name: c.name }))}
+              customers={exportCustomers}
             />
             {day.transferCustomers.length > 0 && (
               <TransferExportButton
@@ -190,24 +205,61 @@ export function DocumentDay({
               {day.customers.length === 0 ? (
                 <p className="text-sm text-muted-foreground">當日冇客戶雪櫃記錄。</p>
               ) : (
-                <div className="flex flex-wrap gap-2">
-                  {[...printable, ...others].map((c) => (
-                    <DocLink
-                      key={c.id}
-                      href={`${base}/customer/${date}/${c.id}`}
-                      excelHref={`${base}/customer/${date}/${c.id}/excel`}
-                      label={`${c.name}（${c.count}${
-                        liveDocs ? ' · 即時' : c.archivedRevision ? ` · r${c.archivedRevision}` : ''
-                      }）`}
-                      title={
-                        liveHint ??
-                        (c.print_customer_sheet ? c.name : `${c.name}（預設唔印客戶表）`)
-                      }
-                      excelLive={liveDocs}
-                      muted={!c.print_customer_sheet}
-                    />
-                  ))}
-                </div>
+                <>
+                  {printable.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {printable.map((c) => (
+                        <DocLink
+                          key={c.id}
+                          href={`${base}/customer/${date}/${c.id}`}
+                          excelHref={`${base}/customer/${date}/${c.id}/excel`}
+                          label={`${c.name}（${c.count}${
+                            liveDocs ? ' · 即時' : c.archivedRevision ? ` · r${c.archivedRevision}` : ''
+                          }）`}
+                          title={liveHint ?? c.name}
+                          excelLive={liveDocs}
+                        />
+                      ))}
+                    </div>
+                  )}
+                  {others.length > 0 && (
+                    <div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
+                      <p className="text-xs text-muted-foreground">
+                        預設唔印客戶表（設定未開「需要客戶雪櫃表」）。仍可單份下載；勾「今次匯出」可一次過加入上面「匯出雪櫃／油表」，唔使改客戶設定。
+                      </p>
+                      <ul className="flex flex-col gap-2">
+                        {others.map((c) => {
+                          const checked = extraExportIds.includes(c.id)
+                          const checkId = `extra-export-${date}-${c.id}`
+                          return (
+                            <li key={c.id} className="flex flex-wrap items-center gap-3">
+                              <div className="flex items-center gap-2">
+                                <Checkbox
+                                  id={checkId}
+                                  checked={checked}
+                                  onCheckedChange={(v) => toggleExtra(c.id, v === true)}
+                                />
+                                <Label htmlFor={checkId} className="text-xs font-normal text-muted-foreground">
+                                  今次匯出
+                                </Label>
+                              </div>
+                              <DocLink
+                                href={`${base}/customer/${date}/${c.id}`}
+                                excelHref={`${base}/customer/${date}/${c.id}/excel`}
+                                label={`${c.name}（${c.count}${
+                                  liveDocs ? ' · 即時' : c.archivedRevision ? ` · r${c.archivedRevision}` : ''
+                                }）`}
+                                title={liveHint ?? `${c.name}（預設唔印客戶表）`}
+                                excelLive={liveDocs}
+                                muted={!checked}
+                              />
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}
