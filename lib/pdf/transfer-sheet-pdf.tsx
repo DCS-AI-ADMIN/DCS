@@ -88,6 +88,7 @@ const s = StyleSheet.create({
   noText: { fontSize: 12, fontWeight: 400, textAlign: 'center' },
   cntrText: { fontSize: 16, fontWeight: 400, textAlign: 'center' },
   arrowText: { fontSize: 13, fontWeight: 400, textAlign: 'center' },
+  draftNote: { marginTop: 10, fontSize: 11, fontWeight: 700 },
 })
 
 const W = { no: 28, arrow: 26, cntr: 183 }
@@ -97,14 +98,25 @@ export type CustomerTransferPdfProps = {
   date: string
   customerName: string
   pairs: { laden: string; empty: string }[]
+  /** Draft preview: same layout as confirmed PDF, with (草稿) + note under the table. */
+  draft?: boolean
 }
 
-export function CustomerTransferPdf({ yard, date, customerName, pairs }: CustomerTransferPdfProps) {
+export function CustomerTransferPdf({
+  yard,
+  date,
+  customerName,
+  pairs,
+  draft = false,
+}: CustomerTransferPdfProps) {
   const email = yard.email || `${yard.code.toLowerCase()}@dragoncontainer.com.hk`
   const rows = pairs.filter((p) => p.laden || p.empty)
 
   return (
-    <Document title={`${customerName}過貨資料 ${date} ${yard.code}`} author="港龍貨櫃">
+    <Document
+      title={`${customerName}過貨資料${draft ? '(草稿)' : ''} ${date} ${yard.code}`}
+      author="港龍貨櫃"
+    >
       <Page size="A4" style={s.page}>
         <View style={s.letterhead}>
           <Text style={s.company}>港龍貨櫃服務有限公司</Text>
@@ -123,7 +135,7 @@ export function CustomerTransferPdf({ yard, date, customerName, pairs }: Custome
         </View>
 
         <View style={s.infoBlock}>
-          <Text style={s.subject}>過貨資料</Text>
+          <Text style={s.subject}>{draft ? '過貨資料(草稿)' : '過貨資料'}</Text>
           <View style={s.subjectSpacer} />
           <View style={s.infoLine}>
             <Text style={s.infoLabel}>公司名:</Text>
@@ -171,6 +183,10 @@ export function CustomerTransferPdf({ yard, date, customerName, pairs }: Custome
             </View>
           ))}
         </View>
+
+        {draft ? (
+          <Text style={s.draftNote}>※ 呢份係未確認草稿，正式對外請確認後再用</Text>
+        ) : null}
       </Page>
     </Document>
   )
@@ -211,12 +227,6 @@ export function TransferSheetPdf({
             ※ 本預覽含未確認草稿，正式對外請只用已確認資料
           </Text>
         ) : null}
-        {single?.status === 'draft' ? (
-          <Text style={{ marginTop: 6, fontSize: 11, fontWeight: 700 }}>
-            ※ 呢份係未確認草稿，正式對外請確認後再用
-          </Text>
-        ) : null}
-
         {confirmed.length > 0 ? (
           <View style={{ marginTop: 12 }}>
             {!single ? (

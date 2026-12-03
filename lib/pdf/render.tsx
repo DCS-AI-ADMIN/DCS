@@ -86,11 +86,38 @@ export async function renderTransferSheetPdf(
   if (transfers.length === 0) return null
 
   registerPdfFonts()
-  const buffer = await renderToBuffer(<TransferSheetPdf yard={header} date={date} transfers={transfers} />)
+
+  // Single-transfer preview (含草稿)：同客戶過貨 PDF 版面
   const single = transfers.length === 1 ? transfers[0] : null
-  const displayName = single
-    ? `${pdfFileName([yard, date, `過貨#${single.transfer_no}`, single.customer_name])}.pdf`
-    : `${pdfFileName([yard, date, '過貨表'])}.pdf`
+  if (single) {
+    const pairs = single.pairs
+      .filter((p) => p.laden_container_no || p.empty_container_no)
+      .map((p) => ({
+        laden: p.laden_container_no ?? '',
+        empty: p.empty_container_no ?? '',
+      }))
+    const isDraft = single.status === 'draft'
+    const buffer = await renderToBuffer(
+      <CustomerTransferPdf
+        yard={header}
+        date={date}
+        customerName={single.customer_name}
+        pairs={pairs}
+        draft={isDraft}
+      />,
+    )
+    const displayName = `${pdfFileName([
+      yard,
+      date,
+      `過貨#${single.transfer_no}`,
+      single.customer_name,
+      isDraft ? '草稿' : null,
+    ])}.pdf`
+    return { buffer, displayName, yardHeader: header }
+  }
+
+  const buffer = await renderToBuffer(<TransferSheetPdf yard={header} date={date} transfers={transfers} />)
+  const displayName = `${pdfFileName([yard, date, '過貨表'])}.pdf`
   return { buffer, displayName, yardHeader: header }
 }
 
