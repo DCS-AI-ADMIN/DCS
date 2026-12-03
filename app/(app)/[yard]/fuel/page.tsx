@@ -1,6 +1,7 @@
 import Link from 'next/link'
-import { Badge } from '@/components/ui/badge'
+import { Lock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ClosedBadge } from '@/components/closing/closing-buttons'
 import { DateBar } from '@/components/fridge/date-bar'
 import { OpenDayPanel } from '@/components/fridge/open-day-panel'
 import { FuelSheet } from '@/components/fuel/fuel-sheet'
@@ -37,13 +38,23 @@ export default async function FuelPage({
           <p className="text-sm text-muted-foreground">{yard.name}</p>
           <h1 className="flex items-center gap-3 text-2xl font-bold">
             油表
-            {data.sheet?.status === 'closed' && <Badge variant="secondary">已埋數</Badge>}
+            {data.sheet?.status === 'closed' && (
+              <ClosedBadge yard={yard.code} date={date} canReopen={role === 'admin'} />
+            )}
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <DateBar yard={yard.code} date={date} basePath="fuel" />
           {data.sheet && (
             <>
+              <Button
+                variant="outline"
+                nativeButton={false}
+                render={<Link href={`/${yard.code}/closing?date=${date}`} />}
+              >
+                <Lock className="size-4 text-lock" strokeWidth={2.5} aria-hidden="true" />
+                {data.sheet.status === 'closed' ? '埋數頁' : '埋數'}
+              </Button>
               <Button
                 variant="outline"
                 nativeButton={false}
@@ -62,22 +73,30 @@ export default async function FuelPage({
       {!data.sheet ? (
         <OpenDayPanel yard={yard.code} date={date} lastDate={data.lastDate} canOpen={canOpen} canEdit={writer} />
       ) : (
-        <FuelSheet
-          yard={yard.code}
-          date={date}
-          canEdit={editable}
-          logs={data.logs}
-          balance={data.balance}
-          parties={data.parties}
-          varianceDefault={data.varianceDefault}
-          recentEquipment={data.recentEquipment}
-          recentCompanies={data.recentCompanies}
-          recentSuppliers={data.recentSuppliers}
-          recentRefillTargets={data.recentRefillTargets}
-          defaultCompany={data.defaultCompany}
-          defaultSupplier={data.defaultSupplier}
-          defaultRefillTarget={data.defaultRefillTarget}
-        />
+        <>
+          <FuelSheet
+            yard={yard.code}
+            date={date}
+            canEdit={editable}
+            logs={data.logs}
+            balance={data.balance}
+            parties={data.parties}
+            varianceDefault={data.varianceDefault}
+            recentEquipment={data.recentEquipment}
+            recentCompanies={data.recentCompanies}
+            recentSuppliers={data.recentSuppliers}
+            recentRefillTargets={data.recentRefillTargets}
+            defaultCompany={data.defaultCompany}
+            defaultSupplier={data.defaultSupplier}
+            defaultRefillTarget={data.defaultRefillTarget}
+          />
+          {data.sheet.status === 'closed' && (
+            <p className="text-sm text-muted-foreground">
+              呢日已埋數，油表已鎖定。管理員可喺最近 7 日內重開；改動會連帶更新之後日子嘅油錶／油缸結餘。
+            </p>
+          )}
+          {!writer && <p className="text-sm text-muted-foreground">你嘅帳戶只可以睇。</p>}
+        </>
       )}
     </div>
   )
