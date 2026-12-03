@@ -4,11 +4,13 @@ import { Button } from '@/components/ui/button'
 import { ClosingChecklist } from '@/components/closing/closing-checklist'
 import { CustomerPreviewList } from '@/components/closing/customer-preview'
 import { FinalizeButton, ReopenButton } from '@/components/closing/closing-buttons'
+import { FuelPreview } from '@/components/closing/fuel-preview'
 import { DateBar } from '@/components/fridge/date-bar'
 import { canWrite, requireUser } from '@/lib/auth'
 import { loadClosing } from '@/lib/closing'
 import { ISO_DATE_RE, fmtDate } from '@/lib/dates'
 import { resolveDefaultDate } from '@/lib/fridge'
+import { loadFuelOverview } from '@/lib/fuel'
 import { getYardOrNotFound, yardHasModule } from '@/lib/yard'
 
 export const metadata = { title: '埋數｜港龍貨櫃' }
@@ -26,8 +28,12 @@ export default async function ClosingPage({
   const { date: rawDate } = await searchParams
   const date = rawDate && ISO_DATE_RE.test(rawDate) ? rawDate : await resolveDefaultDate(yard.code)
   const writer = canWrite(role)
+  const showFuel = yardHasModule(yard, 'fuel')
 
-  const data = await loadClosing(yard.code, date, writer)
+  const [data, fuel] = await Promise.all([
+    loadClosing(yard.code, date, writer),
+    showFuel ? loadFuelOverview(yard.code, date) : Promise.resolve(null),
+  ])
   const closed = data.sheet?.status === 'closed'
   const canFinalize = writer && !closed && !!data.check && data.check.blockers.length === 0
 
@@ -46,7 +52,7 @@ export default async function ClosingPage({
           <Button variant="outline" nativeButton={false} render={<Link href={`/${yard.code}/fridge?date=${date}`} />}>
             返雪櫃表
           </Button>
-          {yardHasModule(yard, 'fuel') && (
+          {showFuel && (
             <Button variant="outline" nativeButton={false} render={<Link href={`/${yard.code}/fuel?date=${date}`} />}>
               返油表
             </Button>
@@ -105,6 +111,25 @@ export default async function ClosingPage({
               <CustomerPreviewList customers={data.customers} slots={data.slots} />
             )}
           </section>
+
+          {showFuel && fuel && (
+            <section aria-labelledby="fuel-heading" className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-3">
+                <h2 id="fuel-heading" className="text-lg font-semibold">
+                  油表內容概覽
+                </h2>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  nativeButton={false}
+                  render={<Link href={`/${yard.code}/fuel?date=${date}`} />}
+                >
+                  開油表
+                </Button>
+              </div>
+              <FuelPreview logs={fuel.logs} balance={fuel.balance} />
+            </section>
+          )}
         </>
       )}
     </div>
