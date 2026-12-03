@@ -25,6 +25,8 @@ export async function finalizeClosing(yard: string, date: string): Promise<Actio
   const session = await requireUser()
   if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
   const supabase = await createClient()
+  // Ensure 油缸 < 目標時已自動補順差，再埋數封存 PDF。
+  await supabase.rpc('sync_auto_fuel_variance', { p_yard: yard, p_date: date })
   const { data, error } = await supabase.rpc('finalize_closing', { p_yard: yard, p_date: date })
   if (error) return dbError(error)
 

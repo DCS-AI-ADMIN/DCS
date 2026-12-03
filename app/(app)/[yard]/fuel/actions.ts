@@ -28,6 +28,11 @@ export async function ensureFuelBalance(yard: string, date: string): Promise<Act
   const supabase = await createClient()
   const { error } = await supabase.rpc('ensure_fuel_balance', { p_yard: yard, p_date: date })
   if (error) return dbError(error)
+  const { error: syncError } = await supabase.rpc('sync_auto_fuel_variance', {
+    p_yard: yard,
+    p_date: date,
+  })
+  if (syncError) return dbError(syncError)
   refresh(yard)
   return { ok: '已準備油缸結餘' }
 }

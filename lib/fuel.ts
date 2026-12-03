@@ -17,15 +17,33 @@ function uniqueNames(values: (string | null | undefined)[], limit = 12) {
   return out
 }
 
+const FUEL_LOG_SELECT =
+  'fuel_log_id, fuel_log_no, day_seq, entry_type, meter_delta, tank_delta, company_name, equipment_label, hour_meter, event_time, vehicle_plate, supplier_name, equipment_company, variance_target, variance_base, note, refill_target, affects_tank'
+
+function normalizeFuelLogs(logs: FuelLog[] | null | undefined) {
+  return (logs ?? []).map((l) => ({
+    ...l,
+    refill_target: l.refill_target ?? null,
+    affects_tank: l.affects_tank !== false,
+  }))
+}
+
+/** Best-effort: writers only; no-op when closed / no fuel activity. */
+async function syncFuelVarianceQuiet(yard: string, date: string) {
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('sync_auto_fuel_variance', { p_yard: yard, p_date: date })
+  if (error) console.error('[fuel] sync variance', error.code, error.message)
+}
+
 /** Lightweight day snapshot for 埋數頁油表概覽. */
 export async function loadFuelOverview(yard: string, date: string) {
   const supabase = await createClient()
+  await syncFuelVarianceQuiet(yard, date)
+
   const [{ data: logs }, { data: balance }] = await Promise.all([
     supabase
       .from('fuel_logs')
-      .select(
-        'fuel_log_id, fuel_log_no, day_seq, entry_type, meter_delta, tank_delta, company_name, equipment_label, hour_meter, event_time, vehicle_plate, supplier_name, equipment_company, variance_target, variance_base, note, refill_target, affects_tank',
-      )
+      .select(FUEL_LOG_SELECT)
       .eq('yard_code', yard)
       .eq('business_date', date)
       .order('day_seq')
@@ -38,32 +56,29 @@ export async function loadFuelOverview(yard: string, date: string) {
       .maybeSingle<FuelBalance>(),
   ])
 
-  const logsNormalized = (logs ?? []).map((l) => ({
-    ...l,
-    refill_target: l.refill_target ?? null,
-    affects_tank: l.affects_tank !== false,
-  }))
-
-  return { logs: logsNormalized, balance }
+  return { logs: normalizeFuelLogs(logs), balance }
 }
 
 export async function loadFuelPage(yard: string, date: string) {
   const supabase = await createClient()
   const historyFrom = addDays(date, -30)
 
-  const [{ data: sheet }, { data: logs }, { data: balance }, { data: parties }, varianceDefault, { data: history }] =
+  const { data: sheet } = await supabase
+    .from('daily_sheets')
+    .select('status, operator_name')
+    .eq('yard_code', yard)
+    .eq('business_date', date)
+    .maybeSingle<{ status: 'open' | 'closed'; operator_name: string | null }>()
+
+  if (sheet?.status === 'open') {
+    await syncFuelVarianceQuiet(yard, date)
+  }
+
+  const [{ data: logs }, { data: balance }, { data: parties }, varianceDefault, { data: history }] =
     await Promise.all([
       supabase
-        .from('daily_sheets')
-        .select('status, operator_name')
-        .eq('yard_code', yard)
-        .eq('business_date', date)
-        .maybeSingle<{ status: 'open' | 'closed'; operator_name: string | null }>(),
-      supabase
         .from('fuel_logs')
-        .select(
-          'fuel_log_id, fuel_log_no, day_seq, entry_type, meter_delta, tank_delta, company_name, equipment_label, hour_meter, event_time, vehicle_plate, supplier_name, equipment_company, variance_target, variance_base, note, refill_target, affects_tank',
-        )
+        .select(FUEL_LOG_SELECT)
         .eq('yard_code', yard)
         .eq('business_date', date)
         .order('day_seq')
@@ -169,17 +184,10 @@ export async function loadFuelPage(yard: string, date: string) {
     partyRefillTargets[0] ||
     '大油缸'
 
-  // Older rows may lack new columns before migration; treat as tank-affecting.
-  const logsNormalized = todayLogs.map((l) => ({
-    ...l,
-    refill_target: l.refill_target ?? null,
-    affects_tank: l.affects_tank !== false,
-  }))
-
   return {
     sheet,
     lastDate: lastSheet?.business_date ?? null,
-    logs: logsNormalized,
+    logs: normalizeFuelLogs(todayLogs),
     balance,
     parties: activeParties,
     varianceDefault,
