@@ -215,34 +215,66 @@ export function AppShell({
           <UserMenu user={user} />
         </header>
 
-        <main className={cn('flex-1 px-4 py-6 lg:px-8 lg:pb-8', yardNav.length > 0 && 'pb-24')}>
+        <main
+          className={cn(
+            'flex-1 px-4 py-6 lg:px-8 lg:pb-8',
+            (yardNav.length > 0 || (user.role === 'admin' && settingsActive)) && 'pb-24',
+          )}
+        >
           {children}
         </main>
 
-        {navYard && yardNav.length > 0 && (
+        {user.role === 'admin' && settingsActive ? (
           <nav
-            aria-label="場地功能"
-            className={cn('fixed inset-x-0 bottom-0 z-20 grid border-t bg-card lg:hidden', mobileCols)}
+            aria-label="設定"
+            className="fixed inset-x-0 bottom-0 z-20 flex gap-1 overflow-x-auto border-t bg-card px-2 py-2 lg:hidden"
           >
-            {yardNav.map((item) => {
-              const active = activeSegment === item.segment
+            {SETTINGS_NAV.map((item) => {
+              const active = pathname.startsWith(item.href)
               const Icon = item.icon
               return (
                 <Link
-                  key={item.segment}
-                  href={`/${navYard.code}/${item.segment}`}
+                  key={item.href}
+                  href={item.href}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'flex flex-col items-center gap-1 py-2.5 text-xs',
-                    active ? 'text-primary' : 'text-muted-foreground',
+                    'flex min-w-[4.5rem] flex-col items-center gap-1 rounded-md px-2 py-1.5 text-xs',
+                    active ? 'bg-accent text-primary' : 'text-muted-foreground',
                   )}
                 >
                   <Icon className="size-5" aria-hidden="true" />
-                  {item.label}
+                  <span className="whitespace-nowrap">{item.label}</span>
                 </Link>
               )
             })}
           </nav>
+        ) : (
+          navYard &&
+          yardNav.length > 0 && (
+            <nav
+              aria-label="場地功能"
+              className={cn('fixed inset-x-0 bottom-0 z-20 grid border-t bg-card lg:hidden', mobileCols)}
+            >
+              {yardNav.map((item) => {
+                const active = activeSegment === item.segment
+                const Icon = item.icon
+                return (
+                  <Link
+                    key={item.segment}
+                    href={`/${navYard.code}/${item.segment}`}
+                    aria-current={active ? 'page' : undefined}
+                    className={cn(
+                      'flex flex-col items-center gap-1 py-2.5 text-xs',
+                      active ? 'text-primary' : 'text-muted-foreground',
+                    )}
+                  >
+                    <Icon className="size-5" aria-hidden="true" />
+                    {item.label}
+                  </Link>
+                )
+              })}
+            </nav>
+          )
         )}
       </div>
     </div>
