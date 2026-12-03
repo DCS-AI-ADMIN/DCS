@@ -47,7 +47,7 @@ export function CreateUserForm({ yards }: { yards: YardOption[] }) {
             className="h-10"
           />
           <p id="new-username-hint" className="text-xs text-muted-foreground">
-            3–32 個字元，英文細楷、數字同 . _ -
+            1–32 個字元，英文細楷、數字同 . _ -
           </p>
         </div>
         <div className="flex flex-col gap-2">
