@@ -47,7 +47,9 @@ export async function renderInternalSheetPdf(yard: string, date: string) {
   const buffer = await renderToBuffer(
     <InternalSheetPdf yard={header} date={date} sheet={data.sheet} slots={data.slots} rows={data.rows} />,
   )
-  const displayName = `${pdfFileName([yard, date, '雪櫃表'])}.pdf`
+  // 匯出／下載檔名：雪櫃表_場地_年月日（例如 雪櫃表_K_20260301.pdf）
+  const ymd = date.replace(/-/g, '')
+  const displayName = `${pdfFileName(['雪櫃表', yard, ymd])}.pdf`
   return { buffer, displayName, yardHeader: header }
 }
 

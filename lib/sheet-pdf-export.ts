@@ -1,6 +1,6 @@
 import { buildStoreZip } from '@/lib/zip-store'
 import {
-  sheetBundleDateFolderSegments,
+  exportDateFolderSegments,
   sheetBundleExportRootStorageKey,
 } from '@/lib/pdf-export-paths'
 
@@ -94,14 +94,12 @@ async function buildSheetBundleFiles(
   },
 ): Promise<BuiltFile[]> {
   const q = pdfQuery(opts.live)
-  const folder = sheetBundleDateFolderSegments(date)
+  const folder = exportDateFolderSegments(date)
   const files: BuiltFile[] = []
 
-  const internal = await fetchPdf(
-    `/${yard}/documents/internal/${date}${q}`,
-    `${yard}_${date}_雪櫃表.pdf`,
-  )
-  files.push({ folder, name: internal.name, data: internal.data })
+  const internalName = `雪櫃表_${yard}_${date.replace(/-/g, '')}.pdf`
+  const internal = await fetchPdf(`/${yard}/documents/internal/${date}${q}`, internalName)
+  files.push({ folder, name: internalName, data: internal.data })
 
   for (const customer of opts.customers) {
     const pdf = await fetchPdf(

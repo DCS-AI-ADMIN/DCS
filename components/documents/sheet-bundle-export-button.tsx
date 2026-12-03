@@ -9,7 +9,7 @@ import {
   setStoredDirectoryHandle,
   sheetDirectoryHandleKey,
 } from '@/lib/directory-handle-store'
-import { sheetBundleDateFolderSegments } from '@/lib/pdf-export-paths'
+import { exportDateFolderSegments } from '@/lib/pdf-export-paths'
 import {
   canUseDirectoryPicker,
   downloadBlob,
@@ -38,7 +38,7 @@ export function SheetBundleExportButton({
 }) {
   const [pending, start] = useTransition()
   const [hint, setHint] = useState(() => getRememberedSheetBundleRoot(yard, configuredRoot))
-  const dateFolder = sheetBundleDateFolderSegments(date).join('/')
+  const dateFolder = exportDateFolderSegments(date).join('/')
   const hintLabel = hint || '設定內嘅雪櫃／油表共用資料夾'
   const handleKey = sheetDirectoryHandleKey(yard)
 

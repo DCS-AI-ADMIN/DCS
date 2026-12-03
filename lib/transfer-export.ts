@@ -1,5 +1,5 @@
 import { buildStoreZip } from '@/lib/zip-store'
-import { transferExportRootStorageKey } from '@/lib/pdf-export-paths'
+import { exportDateFolderSegments, transferExportRootStorageKey } from '@/lib/pdf-export-paths'
 
 export type TransferExportCustomer = {
   customerId: string | null
@@ -56,8 +56,12 @@ function fileName(customerName: string, date: string, yard: string) {
 
 type DirHandle = FileSystemDirectoryHandle
 
-async function ensureDir(parent: DirHandle, name: string) {
-  return parent.getDirectoryHandle(name, { create: true })
+async function ensurePath(root: DirHandle, segments: string[]) {
+  let dir = root
+  for (const name of segments) {
+    dir = await dir.getDirectoryHandle(name, { create: true })
+  }
+  return dir
 }
 
 async function writeFile(dir: DirHandle, name: string, data: Uint8Array) {
@@ -73,12 +77,13 @@ export async function exportTransfersToDirectory(
   customers: TransferExportCustomer[],
   root: DirHandle,
 ) {
+  const folder = exportDateFolderSegments(date)
+  const dir = await ensurePath(root, folder)
   for (const customer of customers) {
     const bytes = await fetchPdfBytes(customerPdfUrl(yard, date, customer))
-    const customerDir = await ensureDir(root, customer.customerName)
-    const dateDir = await ensureDir(customerDir, date)
-    await writeFile(dateDir, fileName(customer.customerName, date, yard), bytes)
+    await writeFile(dir, fileName(customer.customerName, date, yard), bytes)
   }
+  return { count: customers.length, folder: folder.join('/') }
 }
 
 export async function exportTransfersAsZip(
@@ -86,15 +91,16 @@ export async function exportTransfersAsZip(
   date: string,
   customers: TransferExportCustomer[],
 ) {
+  const folder = exportDateFolderSegments(date)
   const files: { path: string; data: Uint8Array }[] = []
   for (const customer of customers) {
     const bytes = await fetchPdfBytes(customerPdfUrl(yard, date, customer))
     files.push({
-      path: `${customer.customerName}/${date}/${fileName(customer.customerName, date, yard)}`,
+      path: [...folder, fileName(customer.customerName, date, yard)].join('/'),
       data: bytes,
     })
   }
-  return buildStoreZip(files)
+  return { count: customers.length, folder: folder.join('/'), zip: buildStoreZip(files) }
 }
 
 export function downloadBlob(blob: Blob, name: string) {

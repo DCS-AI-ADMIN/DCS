@@ -32,10 +32,10 @@ export function sheetBundleExportRootStorageKey(yard: string) {
 }
 
 /**
- * Year / month folder segments under the shared sheets root.
+ * Year / month folder segments under an export root (sheets or transfer).
  * Example: 2026-03-01 → ['2026', '03'] — first export of a new month/year creates the folders.
  */
-export function sheetBundleDateFolderSegments(date: string): string[] {
+export function exportDateFolderSegments(date: string): string[] {
   const [year, month] = date.split('-')
   if (!year || !month) return []
   return [year, month]

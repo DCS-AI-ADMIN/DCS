@@ -47,7 +47,7 @@ export function YardPdfPathsForm({
       <input type="hidden" name="code" value={yardCode} />
 
       <p className="text-xs text-muted-foreground">
-        為 {yardName}（{yardCode}）設定本機根目錄。「匯出雪櫃／油表」會寫入共用資料夾入面嘅「年份／月份」子資料夾（例如 2026\03）；新月或新年第一次匯出會自動開資料夾。「匯出過貨表」用過貨路徑。雲端寫唔到你部機，實際寫入仍要喺瀏覽器揀資料夾授權。
+        為 {yardName}（{yardCode}）設定本機根目錄。雪櫃／油表同過貨匯出都會寫入各自根目錄入面嘅「年份／月份」子資料夾（例如 2026\03）；新月或新年第一次匯出會自動開資料夾。雲端寫唔到你部機，實際寫入仍要喺瀏覽器揀資料夾授權。
       </p>
 
       <div className="grid gap-4">
