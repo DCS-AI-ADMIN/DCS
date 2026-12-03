@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { LayoutGrid, LogOut, Users } from 'lucide-react'
+import { LogOut, Settings2 } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,19 +44,17 @@ export function UserMenu({
             ) : null}
           </DropdownMenuLabel>
         </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuItem render={<Link href="/overview" />}>
-            <LayoutGrid aria-hidden="true" />
-            總覽
-          </DropdownMenuItem>
-          {user.role === 'admin' && (
-            <DropdownMenuItem render={<Link href="/settings/users" />}>
-              <Users aria-hidden="true" />
-              用戶管理
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuGroup>
+        {user.role === 'admin' && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem render={<Link href="/settings/yards" />}>
+                <Settings2 aria-hidden="true" />
+                設定
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
