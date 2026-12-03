@@ -11,6 +11,7 @@ import type { YardHeader } from '@/lib/pdf/data'
 
 /** Match legacy 過貨 letterhead sample typography (Noto Sans TC ≈ 微軟正黑體). */
 const INK = '#000000'
+const MUTED = '#757575'
 const HEAD_BG = '#D9D9D9'
 
 const s = StyleSheet.create({
@@ -25,21 +26,22 @@ const s = StyleSheet.create({
   letterhead: { alignItems: 'flex-start', marginBottom: 22 },
   company: { fontSize: 20, fontWeight: 700, textAlign: 'left', lineHeight: 1.25 },
   en: { fontSize: 13, fontWeight: 700, textAlign: 'left', marginTop: 2, lineHeight: 1.25 },
-  address: { fontSize: 10, fontWeight: 400, textAlign: 'left', marginTop: 5, lineHeight: 1.35 },
+  address: { fontSize: 10, fontWeight: 400, textAlign: 'left', marginTop: 5, lineHeight: 1.35, color: MUTED },
   contactLine: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'baseline',
     marginTop: 2,
   },
-  contactText: { fontSize: 10, fontWeight: 400, lineHeight: 1.35 },
+  contactText: { fontSize: 10, fontWeight: 400, lineHeight: 1.35, color: MUTED },
   contactGap: { width: 36 },
   infoBlock: { marginTop: 8, marginBottom: 12 },
-  subject: { fontSize: 16, fontWeight: 700, textAlign: 'center', marginBottom: 10 },
+  subject: { fontSize: 16, fontWeight: 700, textAlign: 'left', marginBottom: 0 },
+  subjectSpacer: { height: 16 },
   infoLine: { flexDirection: 'row', marginBottom: 4, alignItems: 'baseline' },
-  // 場地／公司名／日期：比「過貨資料」大一號（跟樣本）
-  infoLabel: { fontSize: 17, fontWeight: 700 },
-  infoValue: { fontSize: 17, fontWeight: 700, marginLeft: 6 },
+  /** Fixed width so 公司名／場地／日期 values share one start column (like TO/FROM sample). */
+  infoLabel: { width: 58, fontSize: 14, fontWeight: 700, color: MUTED },
+  infoValue: { fontSize: 14, fontWeight: 700, color: INK },
   tableWrap: { width: '100%', borderWidth: 1, borderColor: INK },
   tr: { flexDirection: 'row' },
   headRow: { flexDirection: 'row', backgroundColor: HEAD_BG },
@@ -127,16 +129,17 @@ export function CustomerTransferPdf({ yard, date, customerName, pairs }: Custome
 
         <View style={s.infoBlock}>
           <Text style={s.subject}>過貨資料</Text>
+          <View style={s.subjectSpacer} />
           <View style={s.infoLine}>
-            <Text style={s.infoLabel}>場地 :</Text>
-            <Text style={s.infoValue}>{yard.name}</Text>
-          </View>
-          <View style={s.infoLine}>
-            <Text style={s.infoLabel}>公司名 :</Text>
+            <Text style={s.infoLabel}>公司名:</Text>
             <Text style={s.infoValue}>{customerName}</Text>
           </View>
           <View style={s.infoLine}>
-            <Text style={s.infoLabel}>日期 :</Text>
+            <Text style={s.infoLabel}>場地:</Text>
+            <Text style={s.infoValue}>{yard.name}</Text>
+          </View>
+          <View style={s.infoLine}>
+            <Text style={s.infoLabel}>日期:</Text>
             <Text style={s.infoValue}>{fmtMonthDayZh(date)}</Text>
           </View>
         </View>
