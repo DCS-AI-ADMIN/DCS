@@ -16,6 +16,7 @@ function dbError(error: { code?: string; message: string }): ActionResult {
 function refresh(yard: string) {
   revalidatePath(`/${yard}/closing`)
   revalidatePath(`/${yard}/fridge`)
+  revalidatePath(`/${yard}/fuel`)
   revalidatePath(`/${yard}/documents`)
   revalidatePath(`/${yard}/readings`, 'layout')
 }

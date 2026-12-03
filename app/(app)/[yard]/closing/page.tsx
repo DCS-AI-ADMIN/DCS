@@ -9,7 +9,7 @@ import { canWrite, requireUser } from '@/lib/auth'
 import { loadClosing } from '@/lib/closing'
 import { ISO_DATE_RE, fmtDate } from '@/lib/dates'
 import { resolveDefaultDate } from '@/lib/fridge'
-import { getYardOrNotFound } from '@/lib/yard'
+import { getYardOrNotFound, yardHasModule } from '@/lib/yard'
 
 export const metadata = { title: '埋數｜港龍貨櫃' }
 export const maxDuration = 300
@@ -46,6 +46,11 @@ export default async function ClosingPage({
           <Button variant="outline" nativeButton={false} render={<Link href={`/${yard.code}/fridge?date=${date}`} />}>
             返雪櫃表
           </Button>
+          {yardHasModule(yard, 'fuel') && (
+            <Button variant="outline" nativeButton={false} render={<Link href={`/${yard.code}/fuel?date=${date}`} />}>
+              返油表
+            </Button>
+          )}
         </div>
       </header>
 
@@ -62,7 +67,9 @@ export default async function ClosingPage({
                   <h2 id="check-heading" className="text-lg font-semibold">
                     埋數前檢查
                   </h2>
-                  <p className="text-sm text-muted-foreground">未抄溫度會自動補上；確認後埋數並開下一日。</p>
+                  <p className="text-sm text-muted-foreground">
+                    未抄溫度會自動補上；確認後雪櫃表同油表一併鎖定，並開下一日。
+                  </p>
                 </div>
                 <FinalizeButton yard={yard.code} date={date} disabled={!canFinalize} />
               </div>
@@ -78,7 +85,9 @@ export default async function ClosingPage({
 
           {closed && (
             <div className="flex flex-col gap-3 rounded-md border bg-card p-5 md:flex-row md:items-center md:justify-between">
-              <p className="text-sm text-muted-foreground">呢日已經埋數，雪櫃表同客戶雪櫃表已鎖定。</p>
+              <p className="text-sm text-muted-foreground">
+                呢日已經埋數，雪櫃表、客戶雪櫃表同油表已鎖定。管理員可喺最近 7 日內人手重開修改。
+              </p>
               {role === 'admin' && <ReopenButton yard={yard.code} date={date} />}
             </div>
           )}
