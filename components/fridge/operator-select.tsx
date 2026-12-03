@@ -49,13 +49,13 @@ export function OperatorSelect({
 
   return (
     <div className="flex items-center gap-2">
-      <label htmlFor="sheet-operator" className="flex items-center gap-1.5 text-sm text-muted-foreground">
+      <label htmlFor={`sheet-operator-${yard}-${date}`} className="flex items-center gap-1.5 text-sm text-muted-foreground">
         <UserRound className="size-4" aria-hidden="true" />
         使用者
       </label>
       <Select items={items} value={known ? operatorId : null} onValueChange={change} disabled={pending}>
         <SelectTrigger
-          id="sheet-operator"
+          id={`sheet-operator-${yard}-${date}`}
           className={cn('min-w-32', !operatorName && 'border-destructive text-destructive')}
           aria-invalid={!operatorName}
         >

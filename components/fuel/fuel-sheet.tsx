@@ -104,8 +104,8 @@ export function FuelSheet({
     return {
       openingMeter,
       openingTank,
-      closingMeter: balance?.closing_meter ?? openingMeter + meterDelta,
-      closingTank: balance?.closing_tank ?? openingTank + tankDelta,
+      closingMeter: openingMeter + meterDelta,
+      closingTank: openingTank + tankDelta,
       inTotal,
       outTotal,
       varianceTotal,

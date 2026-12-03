@@ -13,7 +13,7 @@ export default async function OperatorsPage() {
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold">使用者名單</h1>
         <p className="text-pretty text-sm leading-relaxed text-muted-foreground">
-          同事喺雪櫃表上方揀自己個名（唔使密碼），每晚埋數前一定要揀。個名會印喺雪櫃表同油表 PDF，客戶雪櫃表唔會顯示。刪除使用者唔會影響已經記錄咗嘅日子。
+          同事喺雪櫃表或油表上方揀自己個名（唔使密碼），每晚埋數前一定要揀。個名會印喺雪櫃表同油表 PDF，客戶雪櫃表唔會顯示。刪除使用者唔會影響已經記錄咗嘅日子。
         </p>
       </header>
       <OperatorManager operators={operators} />

@@ -150,8 +150,9 @@ export function FuelSheetPdf({
   const openingTank = balance?.opening_tank ?? 0
   const meterDelta = logs.reduce((sum, l) => sum + Number(l.meter_delta), 0)
   const tankDelta = logs.reduce((sum, l) => sum + tankDeltaForBalance(l), 0)
-  const closingMeter = balance?.closing_meter ?? openingMeter + meterDelta
-  const closingTank = balance?.closing_tank ?? openingTank + tankDelta
+  // Always derive from logs so later 入油 after 順差 is never dropped.
+  const closingMeter = openingMeter + meterDelta
+  const closingTank = openingTank + tankDelta
   // 總來油數 includes generator refills; 油缸結餘 only counts affects_tank rows.
   const totalIn = logs.filter((l) => l.entry_type === 'refill').reduce((s, l) => s + Number(l.tank_delta), 0)
   const totalOut = logs.filter((l) => l.entry_type === 'consumption').reduce((s, l) => s + Number(l.meter_delta), 0)

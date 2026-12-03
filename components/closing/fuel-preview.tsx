@@ -36,8 +36,8 @@ export function FuelPreview({
     return {
       openingMeter,
       openingTank,
-      closingMeter: balance?.closing_meter ?? openingMeter + meterDelta,
-      closingTank: balance?.closing_tank ?? openingTank + tankDelta,
+      closingMeter: openingMeter + meterDelta,
+      closingTank: openingTank + tankDelta,
       outTotal: logs.filter((l) => l.entry_type === 'consumption').reduce((s, l) => s + Number(l.meter_delta), 0),
       inTotal: logs.filter((l) => l.entry_type === 'refill').reduce((s, l) => s + Number(l.tank_delta), 0),
       varianceTotal: logs.filter((l) => l.entry_type === 'variance').reduce((s, l) => s + Number(l.tank_delta), 0),

@@ -65,10 +65,10 @@ export async function loadFuelPage(yard: string, date: string) {
 
   const { data: sheet } = await supabase
     .from('daily_sheets')
-    .select('status, operator_name')
+    .select('status, operator_id, operator_name')
     .eq('yard_code', yard)
     .eq('business_date', date)
-    .maybeSingle<{ status: 'open' | 'closed'; operator_name: string | null }>()
+    .maybeSingle<{ status: 'open' | 'closed'; operator_id: string | null; operator_name: string | null }>()
 
   if (sheet?.status === 'open') {
     await syncFuelVarianceQuiet(yard, date)
