@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 type StepId = 'preview' | 'export' | 'photos' | 'whatsapp'
 
 const STEPS: { id: StepId; label: string; hint: string }[] = [
-  { id: 'preview', label: '核對過貨總覽 PDF', hint: '先預覽／列印確認資料' },
+  { id: 'preview', label: '核對客戶過貨 PDF', hint: '先預覽／列印確認資料' },
   { id: 'export', label: '匯出／下載客戶 PDF', hint: '寫入本機總檔或下載 ZIP' },
   { id: 'photos', label: '放入過貨相', hint: '人手放入同一客戶／日期資料夾' },
   { id: 'whatsapp', label: 'WhatsApp 發送', hint: '按客戶發送 PDF＋相' },

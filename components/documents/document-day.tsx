@@ -128,138 +128,136 @@ export function DocumentDay({
               )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <DocLink
-              href={`${base}/internal/${date}`}
-              excelHref={`${base}/internal/${date}/excel`}
-              label={
-                liveDocs
-                  ? '雪櫃表（即時）'
-                  : day.internalRevision
-                    ? `雪櫃表（r${day.internalRevision}）`
-                    : '雪櫃表'
-              }
-              title={liveHint}
-              excelLive={liveDocs}
-              primary
-            />
-            {day.showFuel && <DocLink href={`${base}/fuel/${date}`} label="油表" title={liveHint} />}
-            {day.transferCount > 0 && (
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-2">
               <DocLink
-                href={`${base}/transfers/${date}`}
-                excelHref={`${base}/transfers/${date}/excel`}
-                label={`過貨總覽（內部）`}
+                href={`${base}/internal/${date}`}
+                excelHref={`${base}/internal/${date}/excel`}
+                label={
+                  liveDocs
+                    ? '雪櫃表（即時）'
+                    : day.internalRevision
+                      ? `雪櫃表（r${day.internalRevision}）`
+                      : '雪櫃表'
+                }
                 title={liveHint}
                 excelLive={liveDocs}
+                primary
               />
-            )}
-            <SheetBundleExportButton
-              yard={yard}
-              date={date}
-              live={liveDocs}
-              includeFuel={day.showFuel}
-              configuredRoot={sheetsExportRoot}
-              customers={exportCustomers}
-            />
-            {day.transferCustomers.length > 0 && (
-              <TransferExportButton
+              {day.showFuel && <DocLink href={`${base}/fuel/${date}`} label="油表" title={liveHint} />}
+              <SheetBundleExportButton
                 yard={yard}
                 date={date}
-                configuredRoot={transferExportRoot}
-                customers={day.transferCustomers.map((c) => ({
-                  customerId: c.customerId,
-                  customerName: c.customerName,
-                }))}
+                live={liveDocs}
+                includeFuel={day.showFuel}
+                configuredRoot={sheetsExportRoot}
+                customers={exportCustomers}
               />
+            </div>
+
+            {day.status === 'closed' && (
+              <div className="flex flex-col gap-2">
+                <h3 className="text-xs font-medium text-muted-foreground">客戶雪櫃表</h3>
+                {day.customers.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">當日冇客戶雪櫃記錄。</p>
+                ) : (
+                  <>
+                    {printable.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {printable.map((c) => (
+                          <DocLink
+                            key={c.id}
+                            href={`${base}/customer/${date}/${c.id}`}
+                            excelHref={`${base}/customer/${date}/${c.id}/excel`}
+                            label={`${c.name}（${c.count}${
+                              liveDocs ? ' · 即時' : c.archivedRevision ? ` · r${c.archivedRevision}` : ''
+                            }）`}
+                            title={liveHint ?? c.name}
+                            excelLive={liveDocs}
+                          />
+                        ))}
+                      </div>
+                    )}
+                    {others.length > 0 && (
+                      <div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
+                        <p className="text-xs text-muted-foreground">
+                          呢啲客戶平時唔使客戶表。要今次一齊匯出，勾「今次匯出」即可（唔使改設定）。
+                        </p>
+                        <ul className="flex flex-col gap-2">
+                          {others.map((c) => {
+                            const checked = extraExportIds.includes(c.id)
+                            const checkId = `extra-export-${date}-${c.id}`
+                            return (
+                              <li key={c.id} className="flex flex-wrap items-center gap-3">
+                                <div className="flex items-center gap-2">
+                                  <Checkbox
+                                    id={checkId}
+                                    checked={checked}
+                                    onCheckedChange={(v) => toggleExtra(c.id, v === true)}
+                                  />
+                                  <Label htmlFor={checkId} className="text-xs font-normal text-muted-foreground">
+                                    今次匯出
+                                  </Label>
+                                </div>
+                                <DocLink
+                                  href={`${base}/customer/${date}/${c.id}`}
+                                  excelHref={`${base}/customer/${date}/${c.id}/excel`}
+                                  label={`${c.name}（${c.count}${
+                                    liveDocs ? ' · 即時' : c.archivedRevision ? ` · r${c.archivedRevision}` : ''
+                                  }）`}
+                                  title={liveHint ?? `${c.name}（預設唔印客戶表）`}
+                                  excelLive={liveDocs}
+                                  muted={!checked}
+                                />
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
             )}
           </div>
 
-          {day.transferCount > 0 && day.status === 'closed' && (
-            <TransferCloseoutChecklist yard={yard} date={date} />
-          )}
-
-          {day.transferCustomers.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <h3 className="text-xs font-medium text-muted-foreground">客戶過貨資料</h3>
-              <div className="flex flex-wrap gap-2">
-                {day.transferCustomers.map((c) => {
-                  const slug = c.customerId ?? encodeURIComponent(c.customerName)
-                  return (
-                    <DocLink
-                      key={`${c.customerId ?? c.customerName}`}
-                      href={`${base}/transfers/${date}/${slug}`}
-                      label={`${c.customerName}${
-                        liveDocs ? ' · 即時' : c.archivedRevision ? ` · r${c.archivedRevision}` : ''
-                      }`}
-                      title={liveHint ?? c.customerName}
-                    />
-                  )
-                })}
+          {(day.transferCustomers.length > 0 || (day.transferCount > 0 && day.status === 'closed')) && (
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-xs font-medium text-muted-foreground">客戶過貨資料</h3>
+                {day.transferCustomers.length > 0 && (
+                  <TransferExportButton
+                    yard={yard}
+                    date={date}
+                    configuredRoot={transferExportRoot}
+                    customers={day.transferCustomers.map((c) => ({
+                      customerId: c.customerId,
+                      customerName: c.customerName,
+                    }))}
+                  />
+                )}
               </div>
-            </div>
-          )}
 
-          {day.status === 'closed' && (
-            <div className="flex flex-col gap-2">
-              <h3 className="text-xs font-medium text-muted-foreground">客戶雪櫃表</h3>
-              {day.customers.length === 0 ? (
-                <p className="text-sm text-muted-foreground">當日冇客戶雪櫃記錄。</p>
-              ) : (
-                <>
-                  {printable.length > 0 && (
-                    <div className="flex flex-wrap gap-2">
-                      {printable.map((c) => (
-                        <DocLink
-                          key={c.id}
-                          href={`${base}/customer/${date}/${c.id}`}
-                          excelHref={`${base}/customer/${date}/${c.id}/excel`}
-                          label={`${c.name}（${c.count}${
-                            liveDocs ? ' · 即時' : c.archivedRevision ? ` · r${c.archivedRevision}` : ''
-                          }）`}
-                          title={liveHint ?? c.name}
-                          excelLive={liveDocs}
-                        />
-                      ))}
-                    </div>
-                  )}
-                  {others.length > 0 && (
-                    <div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
-                      <p className="text-xs text-muted-foreground">
-                        呢啲客戶平時唔使客戶表。要今次一齊匯出，勾「今次匯出」即可（唔使改設定）。
-                      </p>
-                      <ul className="flex flex-col gap-2">
-                        {others.map((c) => {
-                          const checked = extraExportIds.includes(c.id)
-                          const checkId = `extra-export-${date}-${c.id}`
-                          return (
-                            <li key={c.id} className="flex flex-wrap items-center gap-3">
-                              <div className="flex items-center gap-2">
-                                <Checkbox
-                                  id={checkId}
-                                  checked={checked}
-                                  onCheckedChange={(v) => toggleExtra(c.id, v === true)}
-                                />
-                                <Label htmlFor={checkId} className="text-xs font-normal text-muted-foreground">
-                                  今次匯出
-                                </Label>
-                              </div>
-                              <DocLink
-                                href={`${base}/customer/${date}/${c.id}`}
-                                excelHref={`${base}/customer/${date}/${c.id}/excel`}
-                                label={`${c.name}（${c.count}${
-                                  liveDocs ? ' · 即時' : c.archivedRevision ? ` · r${c.archivedRevision}` : ''
-                                }）`}
-                                title={liveHint ?? `${c.name}（預設唔印客戶表）`}
-                                excelLive={liveDocs}
-                                muted={!checked}
-                              />
-                            </li>
-                          )
-                        })}
-                      </ul>
-                    </div>
-                  )}
-                </>
+              {day.transferCount > 0 && day.status === 'closed' && (
+                <TransferCloseoutChecklist yard={yard} date={date} />
+              )}
+
+              {day.transferCustomers.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {day.transferCustomers.map((c) => {
+                    const slug = c.customerId ?? encodeURIComponent(c.customerName)
+                    return (
+                      <DocLink
+                        key={`${c.customerId ?? c.customerName}`}
+                        href={`${base}/transfers/${date}/${slug}`}
+                        label={`${c.customerName}${
+                          liveDocs ? ' · 即時' : c.archivedRevision ? ` · r${c.archivedRevision}` : ''
+                        }`}
+                        title={liveHint ?? c.customerName}
+                      />
+                    )
+                  })}
+                </div>
               )}
             </div>
           )}

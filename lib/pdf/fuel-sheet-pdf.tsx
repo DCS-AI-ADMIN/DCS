@@ -12,6 +12,8 @@ import type { YardHeader } from '@/lib/pdf/data'
 
 /** A4 fuel sheet: 8 equal blankable rows; meta/summary right-aligned to table edge. */
 const INK = '#000000'
+/** Same header wash as internal 雪櫃表 PDF. */
+const HEAD_BG = '#e8edf2'
 const COLS = { company: 78, plate: 130, time: 70, use: 78, in: 78, var: 78 }
 const TABLE_W = COLS.company + COLS.plate + COLS.time + COLS.use + COLS.in + COLS.var
 /** Fixed label column so every ":" shares one vertical line (最長：油錶今日結餘). */
@@ -57,6 +59,7 @@ const s = StyleSheet.create({
     borderRightWidth: 1.5,
     borderBottomWidth: 1.5,
     borderColor: INK,
+    backgroundColor: HEAD_BG,
     paddingHorizontal: 3,
     justifyContent: 'center',
     height: 30,
