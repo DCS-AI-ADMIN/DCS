@@ -97,6 +97,18 @@ export function UserRow({
               defaultYard: user.defaultYard,
             }}
           />
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={`email-${user.id}`}>電郵（可選）</Label>
+            <Input
+              id={`email-${user.id}`}
+              name="email"
+              type="email"
+              autoComplete="off"
+              defaultValue={user.email}
+              className="h-10"
+            />
+            <p className="text-xs text-muted-foreground">留空即唔綁定電郵；登入仍用用戶名稱。</p>
+          </div>
           <div className="grid gap-4 md:grid-cols-2">
             <div className="flex flex-col gap-2">
               <Label htmlFor={`pw-${user.id}`}>重設密碼（留空即唔改）</Label>
