@@ -88,8 +88,8 @@ const s = StyleSheet.create({
 })
 
 function displayCompany(log: FuelLog) {
+  if (log.entry_type === 'variance') return ''
   if (log.entry_type === 'refill') return log.supplier_name || log.company_name
-  if (log.entry_type === 'variance') return log.company_name === '系統' ? '' : log.company_name
   return log.company_name
 }
 
@@ -157,8 +157,10 @@ export function FuelSheetPdf({
   const totalOut = logs.filter((l) => l.entry_type === 'consumption').reduce((s, l) => s + Number(l.meter_delta), 0)
   const totalVar = logs.filter((l) => l.entry_type === 'variance').reduce((s, l) => s + Number(l.tank_delta), 0)
 
-  // Table: only 用油／入油. Auto 順差 stays in summary so empty rows stay fully blank.
-  const tableLogs = logs.filter((l) => l.entry_type === 'consumption' || l.entry_type === 'refill')
+  // Table includes auto 順差 as its own row (company / plate / time left blank).
+  const tableLogs = logs.filter(
+    (l) => l.entry_type === 'consumption' || l.entry_type === 'refill' || l.entry_type === 'variance',
+  )
   const rowSlots: (FuelLog | null)[] = Array.from({ length: ROW_COUNT }, (_, i) => tableLogs[i] ?? null)
 
   return (
@@ -183,11 +185,18 @@ export function FuelSheetPdf({
           </View>
           {rowSlots.map((log, i) => {
             const show = Boolean(log && rowHasData(log))
+            const isVar = log?.entry_type === 'variance'
             return (
               <View key={log?.fuel_log_id ?? `pad-${i}`} style={s.tr} wrap={false}>
-                <BodyCell width={COLS.company} text={show && log ? displayCompany(log) : ''} />
-                <BodyCell width={COLS.plate} text={show && log ? formatFuelPlateOrHour(log) : ''} />
-                <BodyCell width={COLS.time} text={show && log ? fmtTimeLoose(log.event_time) : ''} />
+                <BodyCell width={COLS.company} text={show && log && !isVar ? displayCompany(log) : ''} />
+                <BodyCell
+                  width={COLS.plate}
+                  text={show && log && !isVar ? formatFuelPlateOrHour(log) : ''}
+                />
+                <BodyCell
+                  width={COLS.time}
+                  text={show && log && !isVar ? fmtTimeLoose(log.event_time) : ''}
+                />
                 <BodyCell width={COLS.use} text={show && log ? rowQty(log, 'use') : ''} />
                 <BodyCell width={COLS.in} text={show && log ? rowQty(log, 'in') : ''} />
                 <BodyCell width={COLS.var} text={show && log ? rowQty(log, 'var') : ''} />

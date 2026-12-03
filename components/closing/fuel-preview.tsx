@@ -14,6 +14,7 @@ import {
 import { cn } from '@/lib/utils'
 
 function displayCompany(log: FuelLog) {
+  if (log.entry_type === 'variance') return ''
   if (log.entry_type === 'refill') return log.supplier_name || log.company_name
   return log.company_name
 }
@@ -105,9 +106,13 @@ export function FuelPreview({
                       <td className="px-2 py-1.5">
                         <Badge variant="outline">{FUEL_ENTRY_LABELS[log.entry_type]}</Badge>
                       </td>
-                      <td className="px-2 py-1.5">{displayCompany(log)}</td>
-                      <td className="px-2 py-1.5 font-mono text-xs">{formatFuelPlateOrHour(log) || '—'}</td>
-                      <td className="px-2 py-1.5 font-mono text-xs">{log.event_time?.slice(0, 5) || '—'}</td>
+                      <td className="px-2 py-1.5">{log.entry_type === 'variance' ? '' : displayCompany(log)}</td>
+                      <td className="px-2 py-1.5 font-mono text-xs">
+                        {log.entry_type === 'variance' ? '' : formatFuelPlateOrHour(log) || '—'}
+                      </td>
+                      <td className="px-2 py-1.5 font-mono text-xs">
+                        {log.entry_type === 'variance' ? '' : log.event_time?.slice(0, 5) || '—'}
+                      </td>
                       <td className="px-2 py-1.5 text-right font-mono tabular-nums">
                         {log.entry_type === 'consumption' ? formatFuelQty(log.meter_delta) : ''}
                       </td>

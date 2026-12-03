@@ -120,7 +120,9 @@ export function FuelSheet({
         <StatCompact label="結餘油錶" value={totals.closingMeter} />
         <StatCompact label="結餘油缸" value={totals.closingTank} />
         {varianceDefault != null && (
-          <span className="text-xs text-muted-foreground">入油後油缸 &lt; {formatFuelQty(varianceDefault)} 會自動補順差</span>
+          <span className="text-xs text-muted-foreground">
+            油缸 &lt; {formatFuelQty(varianceDefault)} 會自動補順差至目標
+          </span>
         )}
       </div>
 
@@ -183,19 +185,29 @@ export function FuelSheet({
                   <span className="font-mono font-semibold">#{log.day_seq}</span>
                   <Badge variant="outline">{FUEL_ENTRY_LABELS[log.entry_type]}</Badge>
                 </div>
-                <p>{displayCompany(log)}</p>
-                <p className="font-mono text-xs text-muted-foreground">
-                  {[formatFuelPlateOrHour(log), log.event_time?.slice(0, 5)].filter(Boolean).join(' · ') || '—'}
-                </p>
+                {log.entry_type !== 'variance' && <p>{displayCompany(log)}</p>}
+                {log.entry_type !== 'variance' && (
+                  <p className="font-mono text-xs text-muted-foreground">
+                    {[formatFuelPlateOrHour(log), log.event_time?.slice(0, 5)].filter(Boolean).join(' · ') || '—'}
+                  </p>
+                )}
                 <dl className="grid grid-cols-2 gap-2 font-mono tabular-nums">
                   <div>
-                    <dt className="text-xs text-muted-foreground">油錶Δ</dt>
-                    <dd>{formatFuelDelta(log.meter_delta)}</dd>
+                    <dt className="text-xs text-muted-foreground">
+                      {log.entry_type === 'variance' ? '順差' : '油錶Δ'}
+                    </dt>
+                    <dd>
+                      {log.entry_type === 'variance'
+                        ? formatFuelQty(log.tank_delta)
+                        : formatFuelDelta(log.meter_delta)}
+                    </dd>
                   </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">油缸Δ</dt>
-                    <dd>{formatFuelDelta(log.tank_delta)}</dd>
-                  </div>
+                  {log.entry_type !== 'variance' && (
+                    <div>
+                      <dt className="text-xs text-muted-foreground">油缸Δ</dt>
+                      <dd>{formatFuelDelta(log.tank_delta)}</dd>
+                    </div>
+                  )}
                 </dl>
                 <p className="text-muted-foreground">
                   {log.entry_type === 'variance'
@@ -241,9 +253,13 @@ export function FuelSheet({
                     <td className="px-3 py-2">
                       <Badge variant="outline">{FUEL_ENTRY_LABELS[log.entry_type]}</Badge>
                     </td>
-                    <td className="px-3 py-2">{displayCompany(log)}</td>
-                    <td className="px-3 py-2 font-mono text-xs">{formatFuelPlateOrHour(log) || '—'}</td>
-                    <td className="px-3 py-2 font-mono text-xs">{log.event_time?.slice(0, 5) || '—'}</td>
+                    <td className="px-3 py-2">{log.entry_type === 'variance' ? '' : displayCompany(log)}</td>
+                    <td className="px-3 py-2 font-mono text-xs">
+                      {log.entry_type === 'variance' ? '' : formatFuelPlateOrHour(log) || '—'}
+                    </td>
+                    <td className="px-3 py-2 font-mono text-xs">
+                      {log.entry_type === 'variance' ? '' : log.event_time?.slice(0, 5) || '—'}
+                    </td>
                     <td className="px-3 py-2 text-right font-mono tabular-nums">
                       {log.entry_type === 'consumption' ? formatFuelQty(log.meter_delta) : ''}
                     </td>
@@ -319,6 +335,7 @@ export function FuelSheet({
 }
 
 function displayCompany(log: FuelLog) {
+  if (log.entry_type === 'variance') return ''
   if (log.entry_type === 'refill') return log.supplier_name || log.company_name
   return log.company_name
 }
@@ -398,7 +415,7 @@ function AddFuelForm({
       ? `會記 油錶 +${amountNum}／油缸 −${amountNum}`
       : entryType === 'refill' && amountNum != null
         ? affectsTank
-          ? `會記 大油缸 +${amountNum}${varianceDefault != null ? `；結餘 < ${formatFuelQty(varianceDefault)} 自動補順差` : ''}`
+          ? `會記 大油缸 +${amountNum}${varianceDefault != null ? `；結餘 < ${formatFuelQty(varianceDefault)} 自動補至目標` : ''}`
           : `只記錄入油至「${refillTarget.trim() || '入油設備'}」，唔會改大油缸結餘`
         : null
 
@@ -473,7 +490,7 @@ function AddFuelForm({
       <div className="flex flex-col gap-1">
         <h2 className="font-semibold">新增紀錄</h2>
         <p className="text-sm text-muted-foreground">
-          直線輸入；Enter 跳下一欄，最後 Enter 加入。入油揀「大油缸」先會改大油缸結餘同自動補順差；發電機等只作記錄。
+          直線輸入；Enter 跳下一欄，最後 Enter 加入。油缸低於目標會自動補順差；入油揀「大油缸」先會改大油缸結餘，發電機等只作記錄。
         </p>
       </div>
 
