@@ -37,7 +37,7 @@ function defaultReplyTo() {
 }
 
 function kindLabel(kind: EmailDispatch['kind']) {
-  if (kind === 'internal_bundle') return '雪櫃表'
+  if (kind === 'internal_bundle') return '雪櫃表＋油表'
   if (kind === 'customer_transfer') return '過貨資料'
   return '客戶雪櫃表'
 }

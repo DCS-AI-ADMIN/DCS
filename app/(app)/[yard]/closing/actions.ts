@@ -55,7 +55,7 @@ async function autoSendClosingEmails(yard: string, date: string) {
   try {
     const queue = await buildEmailDispatchQueue(yard, date)
     if (queue.planned === 0) {
-      return '（冇可寄電郵：客戶要有電郵，並開「需要客戶雪櫃表」或「過貨可電郵 PDF」）'
+      return '（冇可寄電郵：DCS 雪櫃表＋油表，或已開客戶雪櫃／過貨電郵嘅客戶）'
     }
 
     const send = await sendDayEmailDispatches(yard, date)

@@ -69,7 +69,7 @@ export async function buildEmailDispatchQueue(yard: string, date: string) {
   const archives = await listPdfArchives(yard, date)
   if (archives.length === 0) throw new Error('未有封存 PDF，請先封存')
 
-  const internal = archives.find((a) => a.doc_type === 'internal_fridge' && !a.customer_id)
+  const fuel = archives.find((a) => a.doc_type === 'fuel' && !a.customer_id)
   const customerArchives = archives.filter((a) => a.doc_type === 'customer_fridge' && a.customer_id)
   const transferArchives = archives.filter((a) => a.doc_type === 'cargo_transfer' && a.customer_id)
   const customerIds = [
@@ -79,16 +79,18 @@ export async function buildEmailDispatchQueue(yard: string, date: string) {
     ]),
   ]
 
-  const [{ data: yardRow }, { data: customers }] = await Promise.all([
+  const [{ data: yardRow }, { data: customers }, { data: companyCustomers }] = await Promise.all([
     supabase.from('yards').select('email').eq('code', yard).maybeSingle<{ email: string }>(),
     customerIds.length
       ? supabase
           .from('customers')
-          .select('id, emails, print_customer_sheet, print_transfer_sheet')
+          .select('id, name, short_code, emails, print_customer_sheet, print_transfer_sheet')
           .in('id', customerIds)
           .returns<
             {
               id: string
+              name: string
+              short_code: string | null
               emails: string[]
               print_customer_sheet: boolean
               print_transfer_sheet: boolean
@@ -97,25 +99,52 @@ export async function buildEmailDispatchQueue(yard: string, date: string) {
       : Promise.resolve({
           data: [] as {
             id: string
+            name: string
+            short_code: string | null
             emails: string[]
             print_customer_sheet: boolean
             print_transfer_sheet: boolean
           }[],
         }),
+    // 客戶「公司」(short_code DCS)：每日收內部雪櫃表 + 油表（唔寄客戶雪櫃表）
+    supabase
+      .from('customers')
+      .select('id, name, short_code, emails')
+      .eq('short_code', 'DCS')
+      .eq('is_active', true)
+      .returns<{ id: string; name: string; short_code: string | null; emails: string[] }[]>(),
   ])
 
   type Planned = { kind: DispatchKind; recipient: string; pdf_ids: string[] }
   const planned: Planned[] = []
 
-  for (const email of validEmails(yardRow?.email ? [yardRow.email] : [])) {
-    if (internal) planned.push({ kind: 'internal_bundle', recipient: email, pdf_ids: [internal.id] })
+  function isCompanyCustomer(c: { short_code?: string | null; name?: string | null }) {
+    return (c.short_code ?? '').trim().toUpperCase() === 'DCS' || c.name === '公司'
+  }
+
+  const internal = archives.find((a) => a.doc_type === 'internal_fridge' && !a.customer_id)
+
+  // DCS / 公司：內部雪櫃表（documents/internal）+ 油表
+  const companyPackIds = [...(internal ? [internal.id] : []), ...(fuel ? [fuel.id] : [])]
+  const companyRecipients = new Set<string>([
+    ...validEmails(yardRow?.email ? [yardRow.email] : []),
+    ...(companyCustomers ?? []).flatMap((c) => validEmails(c.emails)),
+  ])
+  if (companyPackIds.length > 0) {
+    for (const email of companyRecipients) {
+      planned.push({ kind: 'internal_bundle', recipient: email, pdf_ids: companyPackIds })
+    }
   }
 
   const customerById = new Map((customers ?? []).map((c) => [c.id, c]))
   for (const archive of customerArchives) {
     const customer = customerById.get(archive.customer_id!)
     if (!customer?.print_customer_sheet) continue
+    // DCS／公司只要內部雪櫃表，唔寄「客戶雪櫃表」
+    if (isCompanyCustomer(customer)) continue
     for (const email of validEmails(customer.emails)) {
+      // 唔好把客戶表重複寄去公司日報同一個收件地址
+      if (companyRecipients.has(email)) continue
       planned.push({ kind: 'customer_sheet', recipient: email, pdf_ids: [archive.id] })
     }
   }

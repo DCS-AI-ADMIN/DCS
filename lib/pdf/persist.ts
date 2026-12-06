@@ -14,8 +14,10 @@ import { yardHasModule } from '@/lib/yard-modules'
 
 const BUCKET = 'pdfs'
 
-function objectPath(yard: string, date: string, displayName: string) {
-  return `${yard}/${date}/${displayName}`
+function objectPath(yard: string, date: string, docType: PdfDocType, customerId: string | null) {
+  // ASCII-only storage keys; human filename stays in display_name.
+  const leaf = customerId ? `${docType}_${customerId}.pdf` : `${docType}.pdf`
+  return `${yard}/${date}/${leaf}`
 }
 
 function logicalPath(objectKey: string) {
@@ -87,7 +89,7 @@ async function uploadAndRecord(args: {
   generatedBy: string | null
 }) {
   const admin = createAdminClient()
-  const key = objectPath(args.yard, args.date, args.displayName)
+  const key = objectPath(args.yard, args.date, args.docType, args.customerId)
   const { error: uploadError } = await admin.storage.from(BUCKET).upload(key, args.buffer, {
     contentType: 'application/pdf',
     upsert: true,
