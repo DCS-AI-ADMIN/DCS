@@ -143,8 +143,7 @@ export async function buildEmailDispatchQueue(yard: string, date: string) {
     // DCS／公司只要內部雪櫃表，唔寄「客戶雪櫃表」
     if (isCompanyCustomer(customer)) continue
     for (const email of validEmails(customer.emails)) {
-      // 唔好把客戶表重複寄去公司日報同一個收件地址
-      if (companyRecipients.has(email)) continue
+      // 即使同公司日報同一電郵（例如測試用 k@…）都要另寄「客戶雪櫃表」
       planned.push({ kind: 'customer_sheet', recipient: email, pdf_ids: [archive.id] })
     }
   }
