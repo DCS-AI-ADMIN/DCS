@@ -1,4 +1,5 @@
 import 'server-only'
+import nodemailer from 'nodemailer'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { downloadPdfArchive, type PdfArchiveMeta } from '@/lib/pdf/archive'
@@ -12,12 +13,33 @@ type SendSummary = {
   configured: boolean
 }
 
+function gmailUser() {
+  return process.env.GMAIL_USER?.trim() || ''
+}
+
+function gmailAppPassword() {
+  return process.env.GMAIL_APP_PASSWORD?.trim() || ''
+}
+
 function mailConfigured() {
-  return Boolean(process.env.RESEND_API_KEY?.trim())
+  return Boolean(gmailUser() && gmailAppPassword())
 }
 
 function mailFrom() {
-  return process.env.MAIL_FROM?.trim() || 'DCS <onboarding@resend.dev>'
+  const user = gmailUser()
+  const configured = process.env.MAIL_FROM?.trim()
+  if (configured) return configured
+  return user ? `DCS <${user}>` : 'DCS <dcs.k.lui@gmail.com>'
+}
+
+function defaultReplyTo() {
+  return process.env.MAIL_REPLY_TO?.trim() || 'k@dragoncontainer.com.hk'
+}
+
+function kindLabel(kind: EmailDispatch['kind']) {
+  if (kind === 'internal_bundle') return '雪櫃表'
+  if (kind === 'customer_transfer') return '過貨資料'
+  return '客戶雪櫃表'
 }
 
 async function loadArchivesById(ids: string[]) {
@@ -32,42 +54,38 @@ async function loadArchivesById(ids: string[]) {
   return new Map((data ?? []).map((row) => [row.id, row]))
 }
 
-async function sendResendEmail(input: {
+async function sendGmailEmail(input: {
   to: string
   subject: string
   replyTo?: string | null
   html: string
   attachments: { filename: string; content: Buffer }[]
 }) {
-  const apiKey = process.env.RESEND_API_KEY?.trim()
-  if (!apiKey) throw new Error('未設定 RESEND_API_KEY')
+  const user = gmailUser()
+  const pass = gmailAppPassword()
+  if (!user || !pass) throw new Error('未設定 GMAIL_USER / GMAIL_APP_PASSWORD')
 
-  const body = {
-    from: mailFrom(),
-    to: [input.to],
-    subject: input.subject,
-    html: input.html,
-    ...(input.replyTo ? { reply_to: input.replyTo } : {}),
-    attachments: input.attachments.map((a) => ({
-      filename: a.filename,
-      content: a.content.toString('base64'),
-    })),
-  }
-
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(body),
+  const transporter = nodemailer.createTransport({
+    service: 'gmail',
+    auth: { user, pass },
   })
 
-  const payload = (await res.json().catch(() => ({}))) as { id?: string; message?: string; name?: string }
-  if (!res.ok) {
-    throw new Error(payload.message || payload.name || `Resend HTTP ${res.status}`)
-  }
-  return payload.id ?? null
+  const replyTo = input.replyTo?.trim() || defaultReplyTo()
+  const info = await transporter.sendMail({
+    from: mailFrom(),
+    to: input.to,
+    bcc: user,
+    replyTo,
+    subject: input.subject,
+    html: input.html,
+    attachments: input.attachments.map((a) => ({
+      filename: a.filename,
+      content: a.content,
+      contentType: 'application/pdf',
+    })),
+  })
+
+  return typeof info.messageId === 'string' ? info.messageId : null
 }
 
 async function sendOneDispatch(
@@ -82,26 +100,31 @@ async function sendOneDispatch(
     const meta = archives.get(pdfId)
     if (!meta) throw new Error(`搵唔到 PDF ${pdfId}`)
     const { buffer, displayName } = await downloadPdfArchive(meta)
-    attachments.push({ filename: displayName.endsWith('.pdf') ? displayName : `${displayName}.pdf`, content: buffer })
+    attachments.push({
+      filename: displayName.endsWith('.pdf') ? displayName : `${displayName}.pdf`,
+      content: buffer,
+    })
   }
   if (attachments.length === 0) throw new Error('冇附件可以寄')
 
-  const kindLabel = row.kind === 'internal_bundle' ? '雪櫃表' : '客戶雪櫃表'
-  const subject = `【港龍貨櫃】${yard} 場 ${fmtDate(date)} ${kindLabel}`
-  const html = `<p>${yard} 場 ${fmtDate(date)} ${kindLabel}，請查收附件。</p>`
+  const label = kindLabel(row.kind)
+  const replyTo = yardEmail?.trim() || defaultReplyTo()
+  const subject = `【港龍貨櫃】${yard} 場 ${fmtDate(date)} ${label}`
+  const html = `<p>${yard} 場 ${fmtDate(date)} ${label}，請查收附件。</p>
+<p>如有查詢，請回覆此電郵或聯絡 <a href="mailto:${replyTo}">${replyTo}</a>。</p>`
 
-  return sendResendEmail({
+  return sendGmailEmail({
     to: row.recipient,
     subject,
-    replyTo: yardEmail,
+    replyTo,
     html,
     attachments,
   })
 }
 
 /**
- * Send pending/failed email_dispatches for a closed day via Resend.
- * No-op with clear error when RESEND_API_KEY is missing.
+ * Send pending/failed email_dispatches for a closed day via Gmail SMTP.
+ * No-op with clear error when Gmail credentials are missing.
  */
 export async function sendDayEmailDispatches(yard: string, date: string): Promise<SendSummary> {
   if (!mailConfigured()) {

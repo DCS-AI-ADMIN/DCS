@@ -69,7 +69,7 @@ export async function sendDayEmails(yard: string, date: string): Promise<ActionR
     const result = await sendDayEmailDispatches(yard, date)
     revalidatePath(`/${yard}/documents`)
     if (!result.configured) {
-      return { error: '未設定 RESEND_API_KEY，唔可以寄信。請喺環境變數設定後再試。' }
+      return { error: '未設定 GMAIL_USER／GMAIL_APP_PASSWORD，唔可以寄信。請喺環境變數設定後再試。' }
     }
     if (result.sent === 0 && result.failed === 0) {
       return { error: '冇待寄／失敗嘅寄件可以送出。請先建立寄件清單。' }
