@@ -1,4 +1,5 @@
 import 'server-only'
+import { fillEstimatedReadingsForDay } from '@/lib/fridge-fill-estimated'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { clearNeedsPdfRegen, type PdfDocType } from '@/lib/pdf/archive'
@@ -117,6 +118,18 @@ export async function persistClosingPdfs(yard: string, date: string, generatedBy
     .select('modules')
     .eq('code', yard)
     .maybeSingle<{ modules: string[] | null }>()
+
+  // 封存前先補空白溫度（Set Point 估算），避免 DCS／內部表寄出空白格
+  try {
+    const fill = await fillEstimatedReadingsForDay(yard, date)
+    if (fill.filled > 0) {
+      console.info('[pdf.persist] filled estimated readings', yard, date, fill)
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    console.error('[pdf.persist] fill estimated failed', yard, date, message)
+    results.errors.push(`fill: ${message}`)
+  }
 
   try {
     const internal = await renderInternalSheetPdf(yard, date)

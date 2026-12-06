@@ -2,6 +2,7 @@ import 'server-only'
 import nodemailer from 'nodemailer'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
+import { assertFridgeSheetCompleteForEmail } from '@/lib/fridge-fill-estimated'
 import { downloadPdfArchive, type PdfArchiveMeta } from '@/lib/pdf/archive'
 import { listEmailDispatches, type EmailDispatch } from '@/lib/mail/dispatch'
 import { fmtDate } from '@/lib/dates'
@@ -144,6 +145,9 @@ export async function sendDayEmailDispatches(yard: string, date: string): Promis
 
   if (!sheet) throw new Error('搵唔到當日雪櫃表')
   if (sheet.status !== 'closed') throw new Error('未埋數唔可以寄信')
+
+  const complete = await assertFridgeSheetCompleteForEmail(yard, date)
+  if (!complete.ok) throw new Error(complete.error)
 
   const rows = (await listEmailDispatches(yard, date)).filter((r) => r.status === 'pending' || r.status === 'failed')
   if (rows.length === 0) return { sent: 0, failed: 0, skipped: 0, configured: true }

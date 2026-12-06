@@ -1,4 +1,5 @@
 import 'server-only'
+import { assertFridgeSheetCompleteForEmail } from '@/lib/fridge-fill-estimated'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { listPdfArchives } from '@/lib/pdf/archive'
@@ -65,6 +66,9 @@ export async function buildEmailDispatchQueue(yard: string, date: string) {
   if (sheetError) throw sheetError
   if (!sheet) throw new Error('搵唔到當日雪櫃表')
   if (sheet.status !== 'closed') throw new Error('未埋數唔可以建立寄件清單')
+
+  const complete = await assertFridgeSheetCompleteForEmail(yard, date)
+  if (!complete.ok) throw new Error(complete.error)
 
   const archives = await listPdfArchives(yard, date)
   if (archives.length === 0) throw new Error('未有封存 PDF，請先封存')
