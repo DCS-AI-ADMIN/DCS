@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { requireUser } from '@/lib/auth'
 import { ISO_DATE_RE } from '@/lib/dates'
 import type { ActionResult } from '@/lib/fridge-types'
+import { buildEmailDispatchQueue } from '@/lib/mail/dispatch'
+import { isMailConfigured, sendDayEmailDispatches } from '@/lib/mail/send'
 import { persistClosingPdfs } from '@/lib/pdf/persist'
 import { createClient } from '@/lib/supabase/server'
 
@@ -41,8 +43,32 @@ export async function finalizeClosing(yard: string, date: string): Promise<Actio
     }
   }
 
+  const mailNote = await autoSendClosingEmails(yard, date)
   refresh(yard)
-  return { ok: '已埋數', next: String(data) }
+  return { ok: `已埋數${mailNote}`, next: String(data) }
+}
+
+/** Queue + send for customers with emails + print flags; yard email gets internal PDF. */
+async function autoSendClosingEmails(yard: string, date: string) {
+  if (!isMailConfigured()) return '（未設定 Gmail，略過寄信）'
+
+  try {
+    const queue = await buildEmailDispatchQueue(yard, date)
+    if (queue.planned === 0) {
+      return '（冇可寄電郵：客戶要有電郵，並開「需要客戶雪櫃表」或「過貨可電郵 PDF」）'
+    }
+
+    const send = await sendDayEmailDispatches(yard, date)
+    if (!send.configured) return '（未設定 Gmail，略過寄信）'
+    if (send.sent === 0 && send.failed === 0) return '（寄件清單已建立，但冇待寄）'
+    if (send.failed > 0 && send.sent === 0) return `（電郵全部失敗 ${send.failed} 封，可去文件庫重寄）`
+    if (send.failed > 0) return `（已寄電郵 ${send.sent} 封，失敗 ${send.failed} 封）`
+    return `（已寄電郵 ${send.sent} 封）`
+  } catch (err) {
+    const message = err instanceof Error ? err.message : '寄信失敗'
+    console.error('[closing] auto email failed', yard, date, message)
+    return `（電郵失敗：${message}）`
+  }
 }
 
 export async function reopenDay(yard: string, date: string): Promise<ActionResult> {

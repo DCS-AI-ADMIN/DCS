@@ -30,7 +30,8 @@ export function FinalizeButton({ yard, date, disabled }: { yard: string; date: s
         return
       }
       setOpen(false)
-      toast.success(`${fmtDate(date)} 已埋數，已開 ${res.next ? fmtDate(res.next) : '下一日'}`)
+      const nextLabel = res.next ? fmtDate(res.next) : '下一日'
+      toast.success(`${fmtDate(date)} ${res.ok ?? '已埋數'}，已開 ${nextLabel}`)
       router.push(`/${yard}/fridge?date=${res.next ?? date}`)
     })
 
@@ -45,8 +46,8 @@ export function FinalizeButton({ yard, date, disabled }: { yard: string; date: s
           <DialogHeader>
             <DialogTitle>確認埋 {fmtDate(date)} 嘅數？</DialogTitle>
             <DialogDescription>
-              埋數之後呢日嘅雪櫃表同油表會鎖定，未抄嘅溫度會自動補上，並開下一日。只有管理員可以喺最近
-              7 日內人手重開。
+              埋數之後呢日嘅雪櫃表同油表會鎖定，未抄嘅溫度會自動補上，並開下一日。已設定電郵嘅客戶雪櫃表／過貨
+              PDF 會自動寄出（回覆去公司電郵）。只有管理員可以喺最近 7 日內人手重開。
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

@@ -94,7 +94,7 @@ export function CustomerForm({
         <Field id={`${p}-fax`} label="傳真">
           <Input id={`${p}-fax`} name="fax" type="tel" defaultValue={customer?.fax ?? ''} className="h-10" />
         </Field>
-        <Field id={`${p}-emails`} label="電郵（可以用逗號分隔多個）">
+        <Field id={`${p}-emails`} label="電郵（埋數後自動寄；可用逗號分隔多個）">
           <Input
             id={`${p}-emails`}
             name="emails"
@@ -136,11 +136,16 @@ export function CustomerForm({
       </fieldset>
 
       <div className="flex flex-wrap gap-x-8 gap-y-3">
-        <Toggle id={`${p}-print`} name="print_customer_sheet" label="需要客戶雪櫃表" defaultChecked={customer?.print_customer_sheet} />
+        <Toggle
+          id={`${p}-print`}
+          name="print_customer_sheet"
+          label="需要客戶雪櫃表（埋數後電郵）"
+          defaultChecked={customer?.print_customer_sheet}
+        />
         <Toggle
           id={`${p}-print-transfer`}
           name="print_transfer_sheet"
-          label="過貨可電郵 PDF"
+          label="過貨可電郵 PDF（埋數後電郵）"
           defaultChecked={customer?.print_transfer_sheet}
         />
         <Toggle id={`${p}-vip`} name="is_vip" label="VIP" checked={isVip} onCheckedChange={setIsVip} />

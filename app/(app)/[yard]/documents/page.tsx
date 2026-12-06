@@ -169,7 +169,7 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
         </span>
         <h1 className="text-2xl font-bold text-balance">PDF 文件庫</h1>
         <p className="text-sm text-muted-foreground">
-          埋數後封存 PDF；可下載同寄件。
+          埋數後會封存 PDF，並自動寄畀已開電郵設定嘅客戶。文件庫可重寄失敗／補寄。
           {!mailReady && role === 'admin' ? ' 寄信需設定 GMAIL_USER／GMAIL_APP_PASSWORD。' : ''}
         </p>
       </header>
