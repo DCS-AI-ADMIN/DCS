@@ -5,8 +5,14 @@ import { createClient } from '@/lib/supabase/server'
 import { assertFridgeSheetCompleteForEmail } from '@/lib/fridge-fill-estimated'
 import { downloadPdfArchive, type PdfArchiveMeta } from '@/lib/pdf/archive'
 import { listEmailDispatches, type EmailDispatch } from '@/lib/mail/dispatch'
-import { isEnvMailConfigured, resolveMailSender, type MailSender } from '@/lib/mail/credentials'
+import {
+  isEnvMailConfigured,
+  resolveLoginEmail,
+  resolveMailSender,
+  type MailSender,
+} from '@/lib/mail/credentials'
 import { fmtDate } from '@/lib/dates'
+import { normalizeEmail } from '@/lib/username'
 
 type SendSummary = {
   sent: number
@@ -42,6 +48,7 @@ async function sendGmailEmail(
   sender: MailSender,
   input: {
     to: string
+    cc?: string | null
     subject: string
     replyTo?: string | null
     html: string
@@ -59,9 +66,16 @@ async function sendGmailEmail(
   })
 
   const replyTo = input.replyTo?.trim() || defaultReplyTo()
+  const toNorm = normalizeEmail(input.to)
+  const ccNorm = input.cc ? normalizeEmail(input.cc) : ''
+  // CC 登入電郵；若同收件人／寄件 SMTP 帳號則略過，避免重複
+  const cc =
+    ccNorm && ccNorm !== toNorm && ccNorm !== normalizeEmail(sender.user) ? ccNorm : undefined
+
   const info = await transporter.sendMail({
     from: sender.from,
     to: input.to,
+    ...(cc ? { cc } : {}),
     bcc: sender.user,
     replyTo,
     subject: input.subject,
@@ -83,6 +97,7 @@ async function sendOneDispatch(
   yardEmail: string | null,
   archives: Map<string, PdfArchiveMeta>,
   sender: MailSender,
+  loginCc: string | null,
 ) {
   const attachments: { filename: string; content: Buffer }[] = []
   for (const pdfId of row.pdf_ids) {
@@ -104,6 +119,7 @@ async function sendOneDispatch(
 
   return sendGmailEmail(sender, {
     to: row.recipient,
+    cc: loginCc,
     subject,
     replyTo,
     html,
@@ -124,6 +140,7 @@ export async function sendDayEmailDispatches(
   if (!sender) {
     return { sent: 0, failed: 0, skipped: 0, configured: false }
   }
+  const loginCc = await resolveLoginEmail(actingUserId)
 
   const supabase = await createClient()
   const [{ data: sheet }, { data: yardRow }] = await Promise.all([
@@ -154,7 +171,15 @@ export async function sendDayEmailDispatches(
 
   for (const row of rows) {
     try {
-      const providerId = await sendOneDispatch(yard, date, row, yardRow?.email ?? null, archives, sender)
+      const providerId = await sendOneDispatch(
+        yard,
+        date,
+        row,
+        yardRow?.email ?? null,
+        archives,
+        sender,
+        loginCc,
+      )
       const { error } = await admin
         .from('email_dispatches')
         .update({

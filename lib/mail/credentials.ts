@@ -70,3 +70,14 @@ export async function resolveMailSender(userId: string | null | undefined): Prom
 export function isEnvMailConfigured() {
   return Boolean(envSender())
 }
+
+/** User's DCS「登入電郵」(auth email), or null if placeholder / missing. */
+export async function resolveLoginEmail(userId: string | null | undefined) {
+  if (!userId) return null
+  const admin = createAdminClient()
+  const { data: auth } = await admin.auth.admin.getUserById(userId)
+  const raw = auth.user?.email ?? ''
+  if (!raw || isPlaceholderEmail(raw)) return null
+  const email = normalizeEmail(raw)
+  return email || null
+}
