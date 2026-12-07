@@ -75,8 +75,8 @@ export function PoCell({
         }
       }}
       className={cn(
-        'min-w-0 rounded-md border bg-background px-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:border-transparent disabled:bg-transparent',
-        compact ? 'h-8' : 'h-10 w-full',
+        'min-w-0 max-w-full rounded-md border bg-background px-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:border-transparent disabled:bg-transparent',
+        compact ? 'h-8 w-full' : 'h-10 w-full',
         saving && 'opacity-70',
         dirty && !error && 'border-amber-500/60',
         error && 'border-destructive',

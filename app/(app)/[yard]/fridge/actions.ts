@@ -5,7 +5,7 @@ import { requireUser } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { CONTAINER_NO_HINT, isValidContainerNo, normalizeContainerNo } from '@/lib/container-no'
-import { fmtTime, hkToday, ISO_DATE_RE, slotKey } from '@/lib/dates'
+import { fmtDate, fmtTime, hkToday, ISO_DATE_RE, slotKey } from '@/lib/dates'
 import { estimatesForMissingSlot } from '@/lib/fridge-estimate'
 import { loadFridgeSheet } from '@/lib/fridge'
 import { NEW_CUSTOMER, STATUS_ORDER, type ActionResult, type ReadingStatus } from '@/lib/fridge-types'
@@ -638,16 +638,71 @@ export async function savePo(input: {
   po: string
   date: string
 }): Promise<ActionResult> {
-  await requireUser()
+  const session = await requireUser()
   if (!UUID_RE.test(input.logId) || !ISO_DATE_RE.test(input.date)) return { error: '資料唔齊。' }
   const po = input.po.trim().slice(0, 60)
   const supabase = await createClient()
-  const { error } = await supabase.rpc('save_log_po', {
-    p_log_id: input.logId,
-    p_po: po,
-    p_date: input.date,
-  })
+
+  const { data: log } = await supabase
+    .from('internal_fridge_logs')
+    .select('yard_code, customer_id, entry_date, exit_date, custom_fields')
+    .eq('id', input.logId)
+    .maybeSingle<{
+      yard_code: string
+      customer_id: string
+      entry_date: string
+      exit_date: string | null
+      custom_fields: Record<string, unknown> | null
+    }>()
+  if (!log) return { error: '搵唔到呢隻櫃。' }
+  if (log.yard_code !== input.yard) return { error: '場地唔啱。' }
+
+  const { data: allowed } = await supabase.rpc('can_write_yard', { p_yard: log.yard_code })
+  if (!allowed) return { error: '你冇權限修改呢個場。' }
+
+  const { data: sheet } = await supabase
+    .from('daily_sheets')
+    .select('status')
+    .eq('yard_code', log.yard_code)
+    .eq('business_date', input.date)
+    .maybeSingle<{ status: 'open' | 'closed' }>()
+  if (!sheet) return { error: `${fmtDate(input.date)} 未開日` }
+  if (sheet.status === 'closed' && session.role !== 'admin') {
+    return { error: `${fmtDate(input.date)} 已經埋數，只有管理員可以改 P.O` }
+  }
+  if (input.date < log.entry_date || (log.exit_date != null && input.date > log.exit_date)) {
+    return { error: `呢隻櫃喺 ${fmtDate(input.date)} 唔在場` }
+  }
+
+  const fields: Record<string, unknown> = { ...(log.custom_fields ?? {}) }
+  if (po) fields.po = po
+  else delete fields.po
+
+  const { data: updated, error } = await supabase
+    .from('internal_fridge_logs')
+    .update({ custom_fields: fields, updated_at: new Date().toISOString(), updated_by: session.user.id })
+    .eq('id', input.logId)
+    .select('id')
+    .maybeSingle<{ id: string }>()
   if (error) return dbError(error)
+  if (!updated) return { error: '你冇權限修改呢個場。' }
+
+  if (sheet.status === 'closed') {
+    const { error: rebuildError } = await supabase.rpc('rebuild_customer_fridge_logs', {
+      p_yard: log.yard_code,
+      p_date: input.date,
+      p_customer_id: log.customer_id,
+    })
+    if (rebuildError && rebuildError.code !== 'PGRST202' && rebuildError.code !== '42883') {
+      console.error('[fridge] rebuild after po', rebuildError.code, rebuildError.message)
+    }
+    await supabase
+      .from('daily_sheets')
+      .update({ needs_pdf_regen: true })
+      .eq('yard_code', log.yard_code)
+      .eq('business_date', input.date)
+  }
+
   refresh(input.yard)
   revalidatePath(`/${input.yard}/documents`)
   return { ok: 'saved' }
