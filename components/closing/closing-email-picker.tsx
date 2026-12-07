@@ -6,13 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import type { ClosingDispatchItem } from '@/app/(app)/[yard]/closing/actions'
 import { sendSelectedClosingEmails } from '@/app/(app)/[yard]/closing/actions'
-import type { DispatchKind } from '@/lib/mail/dispatch'
-
-const KIND_LABEL: Record<DispatchKind, string> = {
-  internal_bundle: '雪櫃表＋油表',
-  customer_sheet: '客戶雪櫃表',
-  customer_transfer: '過貨資料',
-}
+import { DISPATCH_KIND_LABEL } from '@/lib/mail/dispatch'
 
 /** Inline picker body (used inside the 埋數 dialog — not a nested Dialog). */
 export function ClosingEmailPickerBody({
@@ -73,6 +67,7 @@ export function ClosingEmailPickerBody({
         {items.map((item) => {
           const checked = selected.has(item.id)
           const id = `closing-mail-${item.id}`
+          const kindLabel = item.label || DISPATCH_KIND_LABEL[item.kind] || item.kind
           return (
             <li key={item.id}>
               <label
@@ -87,7 +82,7 @@ export function ClosingEmailPickerBody({
                   className="mt-0.5"
                 />
                 <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="font-medium">{KIND_LABEL[item.kind]}</span>
+                  <span className="font-medium">{kindLabel}</span>
                   <span className="truncate font-mono text-xs text-muted-foreground">{item.recipient}</span>
                   <span className="text-xs text-muted-foreground">附件 PDF × {item.pdfCount}</span>
                 </span>

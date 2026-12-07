@@ -4,7 +4,11 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { assertFridgeSheetCompleteForEmail } from '@/lib/fridge-fill-estimated'
 import { downloadPdfArchive, type PdfArchiveMeta } from '@/lib/pdf/archive'
-import { listEmailDispatches, type EmailDispatch } from '@/lib/mail/dispatch'
+import {
+  DISPATCH_KIND_LABEL,
+  listEmailDispatches,
+  type EmailDispatch,
+} from '@/lib/mail/dispatch'
 import {
   isEnvMailConfigured,
   resolveLoginEmail,
@@ -27,9 +31,7 @@ function defaultReplyTo() {
 }
 
 function kindLabel(kind: EmailDispatch['kind']) {
-  if (kind === 'internal_bundle') return '雪櫃表＋油表'
-  if (kind === 'customer_transfer') return '過貨資料'
-  return '客戶雪櫃表'
+  return DISPATCH_KIND_LABEL[kind] ?? kind
 }
 
 async function loadArchivesById(ids: string[]) {

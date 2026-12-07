@@ -5,6 +5,7 @@ import { requireUser } from '@/lib/auth'
 import { ISO_DATE_RE } from '@/lib/dates'
 import type { ActionResult } from '@/lib/fridge-types'
 import {
+  DISPATCH_KIND_LABEL,
   buildEmailDispatchQueue,
   listEmailDispatches,
   type DispatchKind,
@@ -18,6 +19,9 @@ export type ClosingDispatchItem = {
   kind: DispatchKind
   recipient: string
   pdfCount: number
+  /** Display label, e.g. 雪櫃表 / 油表 / 客戶雪櫃表 · ABC */
+  label: string
+  customerId: string | null
 }
 
 function dbError(error: { code?: string; message: string }): ActionResult {
@@ -105,14 +109,36 @@ async function prepareClosingEmailQueue(yard: string, date: string, actingUserId
       }
     }
     const rows = await listEmailDispatches(yard, date)
-    const dispatches = rows
-      .filter((r) => r.status === 'pending' || r.status === 'failed')
-      .map((r) => ({
+    const pending = rows.filter((r) => r.status === 'pending' || r.status === 'failed')
+    const customerIds = [
+      ...new Set(pending.map((r) => r.customer_id).filter((id): id is string => Boolean(id))),
+    ]
+    const nameById = new Map<string, string>()
+    if (customerIds.length) {
+      const supabase = await createClient()
+      const { data: customers } = await supabase
+        .from('customers')
+        .select('id, name, short_code')
+        .in('id', customerIds)
+        .returns<{ id: string; name: string; short_code: string | null }[]>()
+      for (const c of customers ?? []) {
+        const tag = (c.short_code ?? '').trim() || c.name
+        nameById.set(c.id, tag)
+      }
+    }
+
+    const dispatches: ClosingDispatchItem[] = pending.map((r) => {
+      const base = DISPATCH_KIND_LABEL[r.kind] ?? r.kind
+      const cust = r.customer_id ? nameById.get(r.customer_id) : null
+      return {
         id: r.id,
         kind: r.kind,
         recipient: r.recipient,
         pdfCount: r.pdf_ids.length,
-      }))
+        label: cust ? `${base} · ${cust}` : base,
+        customerId: r.customer_id,
+      }
+    })
     if (dispatches.length === 0) {
       return {
         dispatches,

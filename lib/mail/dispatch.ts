@@ -5,7 +5,13 @@ import { createClient } from '@/lib/supabase/server'
 import { listPdfArchives } from '@/lib/pdf/archive'
 import { EMAIL_RE } from '@/lib/username'
 
-export type DispatchKind = 'internal_bundle' | 'customer_sheet' | 'customer_transfer'
+export type DispatchKind =
+  | 'internal_bundle' // legacy
+  | 'internal_fridge'
+  | 'fuel'
+  | 'customer_sheet'
+  | 'customer_transfer'
+
 export type DispatchStatus = 'pending' | 'sent' | 'failed'
 
 export type EmailDispatch = {
@@ -16,6 +22,15 @@ export type EmailDispatch = {
   status: DispatchStatus
   error: string | null
   sent_at: string | null
+  customer_id: string | null
+}
+
+export const DISPATCH_KIND_LABEL: Record<DispatchKind, string> = {
+  internal_bundle: '雪櫃表＋油表',
+  internal_fridge: '雪櫃表',
+  fuel: '油表',
+  customer_sheet: '客戶雪櫃表',
+  customer_transfer: '過貨資料',
 }
 
 function normalizeRecipient(raw: string) {
@@ -34,11 +49,15 @@ function validEmails(list: string[] | null | undefined) {
   return out
 }
 
+function dispatchKey(kind: DispatchKind, recipient: string, customerId: string | null) {
+  return `${kind}::${recipient}::${customerId ?? ''}`
+}
+
 export async function listEmailDispatches(yard: string, date: string) {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('email_dispatches')
-    .select('id, kind, recipient, pdf_ids, status, error, sent_at')
+    .select('id, kind, recipient, pdf_ids, status, error, sent_at, customer_id')
     .eq('yard_code', yard)
     .eq('business_date', date)
     .order('kind')
@@ -53,7 +72,9 @@ export async function listEmailDispatches(yard: string, date: string) {
 
 /**
  * Build / refresh pending email_dispatches for a closed day from archived PDFs.
- * Leaves already-sent rows alone; refreshes pending/failed with current pdf_ids.
+ * Leaves already-sent rows alone unless resetSent; refreshes pending/failed with current pdf_ids.
+ * Customer sheets/transfers stay one row per customer (not merged by shared email).
+ * Yard fridge and fuel are separate rows.
  */
 export async function buildEmailDispatchQueue(
   yard: string,
@@ -79,6 +100,7 @@ export async function buildEmailDispatchQueue(
   if (archives.length === 0) throw new Error('未有封存 PDF，請先封存')
 
   const fuel = archives.find((a) => a.doc_type === 'fuel' && !a.customer_id)
+  const internal = archives.find((a) => a.doc_type === 'internal_fridge' && !a.customer_id)
   const customerArchives = archives.filter((a) => a.doc_type === 'customer_fridge' && a.customer_id)
   const transferArchives = archives.filter((a) => a.doc_type === 'cargo_transfer' && a.customer_id)
   const customerIds = [
@@ -115,7 +137,6 @@ export async function buildEmailDispatchQueue(
             print_transfer_sheet: boolean
           }[],
         }),
-    // 客戶「公司」(short_code DCS)：每日收內部雪櫃表 + 油表（唔寄客戶雪櫃表）
     supabase
       .from('customers')
       .select('id, name, short_code, emails')
@@ -124,24 +145,42 @@ export async function buildEmailDispatchQueue(
       .returns<{ id: string; name: string; short_code: string | null; emails: string[] }[]>(),
   ])
 
-  type Planned = { kind: DispatchKind; recipient: string; pdf_ids: string[] }
+  type Planned = {
+    kind: DispatchKind
+    recipient: string
+    pdf_ids: string[]
+    customer_id: string | null
+  }
   const planned: Planned[] = []
 
   function isCompanyCustomer(c: { short_code?: string | null; name?: string | null }) {
     return (c.short_code ?? '').trim().toUpperCase() === 'DCS' || c.name === '公司'
   }
 
-  const internal = archives.find((a) => a.doc_type === 'internal_fridge' && !a.customer_id)
-
-  // DCS / 公司：內部雪櫃表（documents/internal）+ 油表
-  const companyPackIds = [...(internal ? [internal.id] : []), ...(fuel ? [fuel.id] : [])]
   const companyRecipients = new Set<string>([
     ...validEmails(yardRow?.email ? [yardRow.email] : []),
     ...(companyCustomers ?? []).flatMap((c) => validEmails(c.emails)),
   ])
-  if (companyPackIds.length > 0) {
+
+  // 雪櫃表、油表分開排隊，方便只重寄其中一份
+  if (internal) {
     for (const email of companyRecipients) {
-      planned.push({ kind: 'internal_bundle', recipient: email, pdf_ids: companyPackIds })
+      planned.push({
+        kind: 'internal_fridge',
+        recipient: email,
+        pdf_ids: [internal.id],
+        customer_id: null,
+      })
+    }
+  }
+  if (fuel) {
+    for (const email of companyRecipients) {
+      planned.push({
+        kind: 'fuel',
+        recipient: email,
+        pdf_ids: [fuel.id],
+        customer_id: null,
+      })
     }
   }
 
@@ -149,20 +188,27 @@ export async function buildEmailDispatchQueue(
   for (const archive of customerArchives) {
     const customer = customerById.get(archive.customer_id!)
     if (!customer?.print_customer_sheet) continue
-    // DCS／公司只要內部雪櫃表，唔寄「客戶雪櫃表」
     if (isCompanyCustomer(customer)) continue
     for (const email of validEmails(customer.emails)) {
-      // 即使同公司日報同一電郵（例如測試用 k@…）都要另寄「客戶雪櫃表」
-      planned.push({ kind: 'customer_sheet', recipient: email, pdf_ids: [archive.id] })
+      planned.push({
+        kind: 'customer_sheet',
+        recipient: email,
+        pdf_ids: [archive.id],
+        customer_id: customer.id,
+      })
     }
   }
 
   for (const archive of transferArchives) {
     const customer = customerById.get(archive.customer_id!)
-    // Opt-in: only queue when 過貨可電郵 PDF is on (optional email)
     if (!customer?.print_transfer_sheet) continue
     for (const email of validEmails(customer.emails)) {
-      planned.push({ kind: 'customer_transfer', recipient: email, pdf_ids: [archive.id] })
+      planned.push({
+        kind: 'customer_transfer',
+        recipient: email,
+        pdf_ids: [archive.id],
+        customer_id: customer.id,
+      })
     }
   }
 
@@ -170,30 +216,34 @@ export async function buildEmailDispatchQueue(
     return { created: 0, refreshed: 0, skippedSent: 0, planned: 0 }
   }
 
-  // Merge same kind+recipient (e.g. shared email across customers) into one dispatch with multiple PDFs
-  const merged = new Map<string, Planned>()
+  // Deduplicate identical planned rows only (same kind+recipient+customer)
+  const deduped = new Map<string, Planned>()
   for (const row of planned) {
-    const key = `${row.kind}::${row.recipient}`
-    const prev = merged.get(key)
-    if (prev) {
-      const ids = new Set([...prev.pdf_ids, ...row.pdf_ids])
-      merged.set(key, { ...prev, pdf_ids: [...ids] })
-    } else {
-      merged.set(key, row)
-    }
+    deduped.set(dispatchKey(row.kind, row.recipient, row.customer_id), row)
   }
-  const mergedPlanned = [...merged.values()]
+  const mergedPlanned = [...deduped.values()]
 
   const existing = await listEmailDispatches(yard, date)
-  const byKey = new Map(existing.map((row) => [`${row.kind}::${row.recipient}`, row]))
+  const byKey = new Map(
+    existing.map((row) => [dispatchKey(row.kind, row.recipient, row.customer_id ?? null), row]),
+  )
 
   const admin = createAdminClient()
+
+  // Always drop legacy combined packs — replaced by separate internal_fridge / fuel rows
+  await admin
+    .from('email_dispatches')
+    .delete()
+    .eq('yard_code', yard)
+    .eq('business_date', date)
+    .eq('kind', 'internal_bundle')
+
   let created = 0
   let refreshed = 0
   let skippedSent = 0
 
   for (const row of mergedPlanned) {
-    const key = `${row.kind}::${row.recipient}`
+    const key = dispatchKey(row.kind, row.recipient, row.customer_id)
     const prev = byKey.get(key)
     if (prev?.status === 'sent' && !resetSent) {
       skippedSent += 1
@@ -205,6 +255,7 @@ export async function buildEmailDispatchQueue(
         .from('email_dispatches')
         .update({
           pdf_ids: row.pdf_ids,
+          customer_id: row.customer_id,
           status: 'pending',
           error: null,
           provider_id: null,
@@ -222,6 +273,7 @@ export async function buildEmailDispatchQueue(
       kind: row.kind,
       recipient: row.recipient,
       pdf_ids: row.pdf_ids,
+      customer_id: row.customer_id,
       status: 'pending',
     })
     if (error) throw error

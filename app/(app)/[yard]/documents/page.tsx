@@ -70,7 +70,7 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
     closedDates.length
       ? supabase
           .from('email_dispatches')
-          .select('id, kind, recipient, pdf_ids, status, error, sent_at, business_date')
+          .select('id, kind, recipient, pdf_ids, status, error, sent_at, customer_id, business_date')
           .eq('yard_code', yard.code)
           .in('business_date', closedDates)
           .returns<(EmailDispatch & { business_date: string })[]>()

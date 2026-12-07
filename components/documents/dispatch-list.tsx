@@ -1,11 +1,5 @@
 import { Badge } from '@/components/ui/badge'
-import type { EmailDispatch } from '@/lib/mail/dispatch'
-
-const KIND_LABEL: Record<EmailDispatch['kind'], string> = {
-  internal_bundle: '雪櫃表',
-  customer_sheet: '客戶雪櫃表',
-  customer_transfer: '過貨資料',
-}
+import { DISPATCH_KIND_LABEL, type EmailDispatch } from '@/lib/mail/dispatch'
 
 const STATUS_LABEL: Record<EmailDispatch['status'], string> = {
   pending: '待寄',
@@ -25,7 +19,7 @@ export function DispatchList({ rows }: { rows: EmailDispatch[] }) {
             key={row.id}
             className="flex flex-wrap items-center gap-2 rounded-md border bg-background/60 px-3 py-2 text-sm"
           >
-            <Badge variant="outline">{KIND_LABEL[row.kind]}</Badge>
+            <Badge variant="outline">{DISPATCH_KIND_LABEL[row.kind] ?? row.kind}</Badge>
             <StatusBadge status={row.status} />
             <span className="font-mono text-xs sm:text-sm">{row.recipient}</span>
             <span className="text-xs text-muted-foreground">PDF {row.pdf_ids.length}</span>
