@@ -12,6 +12,7 @@ const nextConfig = {
     '/[yard]/documents': ['./fonts/**'],
   },
   experimental: {
+    agentUpgrade: 'security',
     serverActions: {
       bodySizeLimit: '8mb',
     },
