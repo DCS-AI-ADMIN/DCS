@@ -113,7 +113,7 @@ async function sendOneDispatch(
 
 /**
  * Send pending/failed email_dispatches for a closed day via Gmail SMTP.
- * Uses the acting user's stored email login password when available; else GMAIL_* env.
+ * Uses the acting user's stored Gmail App Password when available; else GMAIL_* env.
  */
 export async function sendDayEmailDispatches(
   yard: string,

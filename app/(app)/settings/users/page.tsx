@@ -53,7 +53,7 @@ export default async function UsersPage() {
         <h1 className="text-2xl font-bold">用戶管理</h1>
         <p className="text-sm leading-relaxed text-muted-foreground">
           管理員可以睇同改全部場；員工可以喺分配咗嘅場輸入紀錄；只讀只可以睇。每位用戶可設定
-          寄件電郵＋該電郵登入密碼；埋數／寄件會用呢組寄出（未設定則用系統 GMAIL 環境變數）。
+          Gmail 寄件電郵＋16 位 App Password；埋數／寄件會用呢組寄出（未設定則用系統 GMAIL 環境變數）。
         </p>
       </header>
 

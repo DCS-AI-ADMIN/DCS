@@ -20,9 +20,9 @@ export type ManagedUser = {
   defaultYard: string | null
   isActive: boolean
   lastSignInAt: string | null
-  /** Has encrypted mailbox password for outbound PDF mail. */
+  /** Has encrypted Gmail App Password for outbound PDF mail. */
   hasMailSmtp: boolean
-  /** Mailbox used for SMTP (may differ from DCS login email). */
+  /** Google account used for SMTP (may differ from DCS login email). */
   smtpEmail: string
 }
 
@@ -116,22 +116,24 @@ export function UserRow({
           </div>
           <div className="grid gap-4 md:grid-cols-2">
             <div className="flex flex-col gap-2">
-              <Label htmlFor={`smtp-email-${user.id}`}>寄件電郵</Label>
+              <Label htmlFor={`smtp-email-${user.id}`}>寄件電郵（Gmail／Google）</Label>
               <Input
                 id={`smtp-email-${user.id}`}
                 name="smtp_email"
                 type="email"
                 autoComplete="off"
                 defaultValue={user.smtpEmail}
-                placeholder="例如 k@dragoncontainer.com.hk"
+                placeholder="例如 dcs.k.lui@gmail.com"
                 className="h-10"
               />
-              <p className="text-xs text-muted-foreground">用嚟 SMTP 寄出雪櫃表／油表／客戶表嘅電郵帳號。</p>
+              <p className="text-xs text-muted-foreground">
+                要填產生 App Password 嗰個 Google 帳號。公司郵箱（如 k@…）通常唔得。
+              </p>
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor={`smtp-${user.id}`}>
-                寄件電郵密碼
-                {user.hasMailSmtp ? '（已設定；留空即唔改）' : '（該電郵登入密碼）'}
+                寄件 App Password
+                {user.hasMailSmtp ? '（已設定；留空即唔改）' : ''}
               </Label>
               <Input
                 id={`smtp-${user.id}`}
@@ -139,10 +141,10 @@ export function UserRow({
                 type="password"
                 autoComplete="new-password"
                 className="h-10"
-                placeholder={user.hasMailSmtp ? '••••••••' : '電郵登入密碼'}
+                placeholder={user.hasMailSmtp ? '••••••••••••••••' : 'abcd efgh ijkl mnop'}
               />
               <p className="text-xs text-muted-foreground">
-                填呢個電郵嘅登入密碼（唔使應用程式密碼）。埋數／寄件會用呢組寄出。
+                必須係完整 16 位「應用程式密碼」，唔好填登入密碼。埋數／寄件會用呢組寄出。
               </p>
             </div>
           </div>

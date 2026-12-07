@@ -51,7 +51,7 @@ export async function finalizeClosing(yard: string, date: string): Promise<Actio
 /** Queue + send for customers with emails + print flags; yard email gets internal PDF. */
 async function autoSendClosingEmails(yard: string, date: string, actingUserId: string) {
   if (!(await isMailConfigured(actingUserId))) {
-    return '（未設定用戶寄件電郵密碼／Gmail 環境變數，略過寄信）'
+    return '（未設定用戶寄件 App Password／Gmail 環境變數，略過寄信）'
   }
 
   try {
@@ -61,7 +61,7 @@ async function autoSendClosingEmails(yard: string, date: string, actingUserId: s
     }
 
     const send = await sendDayEmailDispatches(yard, date, actingUserId)
-    if (!send.configured) return '（未設定用戶寄件電郵密碼／Gmail 環境變數，略過寄信）'
+    if (!send.configured) return '（未設定用戶寄件 App Password／Gmail 環境變數，略過寄信）'
     if (send.sent === 0 && send.failed === 0) return '（寄件清單已建立，但冇待寄）'
     if (send.failed > 0 && send.sent === 0) return `（電郵全部失敗 ${send.failed} 封，可去文件庫重寄）`
     if (send.failed > 0) return `（已寄電郵 ${send.sent} 封，失敗 ${send.failed} 封）`

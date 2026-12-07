@@ -4,23 +4,27 @@ import { encryptSecret } from '@/lib/crypto/secret'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { EMAIL_RE, normalizeEmail } from '@/lib/username'
 
-/** Trim only — email login passwords may contain spaces. */
-export function normalizeSmtpPassword(raw: string) {
-  return String(raw ?? '').trim()
+/** Normalize Gmail App Password (spaces optional). */
+export function normalizeSmtpAppPassword(raw: string) {
+  return String(raw ?? '').replace(/\s+/g, '').trim()
 }
 
-/** Accept normal mailbox login password (not Google App Password). */
-export function assertSmtpPassword(raw: string) {
-  const pass = normalizeSmtpPassword(raw)
-  if (!pass) throw new Error('寄件電郵密碼唔可以留空')
-  if (pass.length < 4) throw new Error('寄件電郵密碼太短。')
+/** Gmail App Passwords are 16 letters/digits (often shown as xxxx xxxx xxxx xxxx). */
+export function assertSmtpAppPassword(raw: string) {
+  const pass = normalizeSmtpAppPassword(raw)
+  if (!pass) throw new Error('寄件 App Password 唔可以留空')
+  if (!/^[a-zA-Z0-9]{16}$/.test(pass)) {
+    throw new Error(
+      '請貼上完整 16 位 Gmail「應用程式密碼」（可連空格，例如 abcd efgh ijkl mnop）。唔好填登入密碼。',
+    )
+  }
   return pass
 }
 
 export function assertSmtpEmail(raw: string) {
   const email = normalizeEmail(raw)
   if (!email || !EMAIL_RE.test(email)) {
-    throw new Error('寄件電郵格式唔啱。')
+    throw new Error('寄件電郵格式唔啱。請用產生 App Password 嗰個 Google／Gmail 電郵。')
   }
   return email
 }
@@ -32,7 +36,7 @@ export async function upsertUserMailSmtp(
   updatedBy: string | null,
 ) {
   const smtpEmail = assertSmtpEmail(input.smtpEmail)
-  const pass = assertSmtpPassword(input.appPassword)
+  const pass = assertSmtpAppPassword(input.appPassword)
   const cipher = encryptSecret(pass)
   const { error } = await admin.from('profile_mail_secrets').upsert(
     {
@@ -61,7 +65,7 @@ export async function updateUserMailSmtpEmail(
     .eq('user_id', userId)
     .maybeSingle()
   if (!existing) {
-    throw new Error('未有寄件電郵密碼；請一併填寫電郵登入密碼。')
+    throw new Error('未有寄件 App Password；請一併填寫 16 位應用程式密碼。')
   }
   const { error } = await admin
     .from('profile_mail_secrets')
@@ -93,6 +97,3 @@ export async function getUserMailSmtpMeta(userIds: string[]) {
     ]),
   )
 }
-
-/** @deprecated use normalizeSmtpPassword */
-export const normalizeSmtpAppPassword = normalizeSmtpPassword
