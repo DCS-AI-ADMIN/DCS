@@ -6,12 +6,10 @@ import { ISO_DATE_RE } from '@/lib/dates'
 import type { ActionResult } from '@/lib/fridge-types'
 import {
   buildEmailDispatchQueue,
-  expandDispatchesForPicker,
-  listEmailDispatches,
+  listEmailPickerItems,
   type DispatchKind,
 } from '@/lib/mail/dispatch'
 import { isMailConfigured, sendDayEmailDispatches } from '@/lib/mail/send'
-import type { PdfDocType } from '@/lib/pdf/archive'
 import { persistClosingPdfs } from '@/lib/pdf/persist'
 import { createClient } from '@/lib/supabase/server'
 
@@ -109,49 +107,7 @@ async function prepareClosingEmailQueue(yard: string, date: string, actingUserId
         mailNote: '冇可寄電郵（未有收件人或未開客戶／DCS 電郵設定）。',
       }
     }
-    const rows = await listEmailDispatches(yard, date)
-    const pending = rows.filter((r) => r.status === 'pending' || r.status === 'failed')
-    const customerIds = [
-      ...new Set(pending.map((r) => r.customer_id).filter((id): id is string => Boolean(id))),
-    ]
-    const pdfIds = [...new Set(pending.flatMap((r) => r.pdf_ids))]
-    const nameById = new Map<string, string>()
-    const archivesById = new Map<string, { id: string; doc_type: PdfDocType }>()
-    const supabase = await createClient()
-    if (customerIds.length) {
-      const { data: customers } = await supabase
-        .from('customers')
-        .select('id, name, short_code')
-        .in('id', customerIds)
-        .returns<{ id: string; name: string; short_code: string | null }[]>()
-      for (const c of customers ?? []) {
-        const tag = (c.short_code ?? '').trim() || c.name
-        nameById.set(c.id, tag)
-      }
-    }
-    if (pdfIds.length) {
-      // Prefer user-scoped read; fall back to admin so picker can still split bundles.
-      const { data: pdfs, error: pdfErr } = await supabase
-        .from('pdf_documents')
-        .select('id, doc_type')
-        .in('id', pdfIds)
-        .returns<{ id: string; doc_type: PdfDocType }[]>()
-      if (pdfErr) console.error('[closing] pdf meta lookup failed', pdfErr.message)
-      for (const pdf of pdfs ?? []) archivesById.set(pdf.id, pdf)
-      if (archivesById.size < pdfIds.length) {
-        const { createAdminClient } = await import('@/lib/supabase/admin')
-        const admin = createAdminClient()
-        const missing = pdfIds.filter((id) => !archivesById.has(id))
-        const { data: adminPdfs } = await admin
-          .from('pdf_documents')
-          .select('id, doc_type')
-          .in('id', missing)
-          .returns<{ id: string; doc_type: PdfDocType }[]>()
-        for (const pdf of adminPdfs ?? []) archivesById.set(pdf.id, pdf)
-      }
-    }
-
-    const dispatches = expandDispatchesForPicker(pending, archivesById, nameById)
+    const dispatches = await listEmailPickerItems(yard, date)
     if (dispatches.length === 0) {
       return {
         dispatches,

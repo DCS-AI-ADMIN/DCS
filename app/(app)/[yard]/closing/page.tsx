@@ -77,7 +77,13 @@ export default async function ClosingPage({
                     未抄溫度會自動補上；確認後雪櫃表同油表一併鎖定，並開下一日。
                   </p>
                 </div>
-                <FinalizeButton yard={yard.code} date={date} disabled={!canFinalize} />
+                <FinalizeButton
+                  yard={yard.code}
+                  date={date}
+                  disabled={!canFinalize}
+                  includeFuel={showFuel}
+                  customers={data.customers.map((c) => ({ id: c.id, name: c.name }))}
+                />
               </div>
               {data.checkError ? (
                 <p role="alert" className="text-sm text-destructive">

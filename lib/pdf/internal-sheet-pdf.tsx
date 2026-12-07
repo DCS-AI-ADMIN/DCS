@@ -19,11 +19,8 @@ const RULE = '#9aa3ad'
 const HEAD_BG = '#e8edf2'
 const ALERT = '#b42318'
 const ROWS_PER_PAGE = 25
-/** 櫃號收窄約 3 字元，空間撥畀入場；入場／離場長字串靠縮字唔拉高行. */
-const W = { idx: 18, container: 78, customer: 66, entry: 68, setPoint: 44, exit: 50, remark: 60 }
-/** Narrower than the old flex columns so P.O can sit before 備註. */
-const TEMP_W = 32
-const PO_MIN = 64
+/** 櫃號收窄約 3 字元，空間撥畀入場；入場／離場長字串靠縮字唔拉高行. P.O 同備註一樣寬. */
+const W = { idx: 18, container: 78, customer: 66, entry: 68, setPoint: 44, exit: 50, remark: 60, po: 60 }
 /** A4 landscape width minus the page's horizontal padding. */
 const PAGE_INNER = 841.89 - 40
 const MOMENT_FS = 9
@@ -83,15 +80,14 @@ function fitFontSize(text: string, colWidth: number, base: number, em: number, m
 }
 
 function columnWidths(slotCount: number) {
-  const fixed = W.idx + W.container + W.customer + W.entry + W.setPoint + W.exit + W.remark
-  const slots = Math.max(slotCount, 0)
-  let temp = TEMP_W
-  let po = PAGE_INNER - fixed - slots * temp
-  if (po < PO_MIN && slots > 0) {
-    po = PO_MIN
-    temp = Math.max(24, (PAGE_INNER - fixed - po) / slots)
-  }
-  return { temp, po: Math.max(PO_MIN, po) }
+  const fixed = W.idx + W.container + W.customer + W.entry + W.setPoint + W.exit + W.remark + W.po
+  const slots = Math.max(slotCount, 1)
+  return { temp: (PAGE_INNER - fixed) / slots, po: W.po }
+}
+
+/** One line so a long value shrinks instead of raising the row. */
+function oneLine(text: string) {
+  return text.replace(/ /g, '\u00a0')
 }
 
 function chunkRows<T>(rows: T[], size: number) {
@@ -196,7 +192,7 @@ export function InternalSheetPdf({
               return (
                 <View key={row.id} style={s.tr} wrap={false}>
                   <BodyCell width={W.idx} text={String(rowNo)} center />
-                  <BodyCell width={W.container} text={row.container_no} bold />
+                  <BodyCell width={W.container} text={row.container_no} bold center />
                   <BodyCell width={W.customer} text={row.customer_name} center />
                   <BodyCell
                     width={W.entry}
@@ -207,17 +203,18 @@ export function InternalSheetPdf({
                   <BodyCell width={W.setPoint} text={row.set_point === null ? '' : row.set_point.toFixed(1)} center />
                   {slots.map((slot) => {
                     const r = cellDisplay(row, slot, date)
+                    const text = oneLine(r.text)
                     return (
                       <View key={slot.slot_time} style={[s.cell, { width: cols.temp }]}>
                         <Text
                           style={[
                             s.center,
-                            { fontSize: fitFontSize(r.text, cols.temp, 8, 0.55, 5.5) },
+                            { fontSize: fitFontSize(text, cols.temp, 8, 0.55, 5.5) },
                             r.alert ? s.alert : {},
                           ]}
                           wrap={false}
                         >
-                          {r.text}
+                          {text}
                         </Text>
                       </View>
                     )
@@ -229,10 +226,10 @@ export function InternalSheetPdf({
                     fontSize={momentFontSize(exitText, W.exit)}
                   />
                   <BodyCell
-                    width={cols.po}
-                    text={row.po ?? ''}
+                    width={W.po}
+                    text={oneLine(row.po ?? '')}
                     center
-                    fontSize={fitFontSize(row.po ?? '', cols.po, 8, 0.56, 4)}
+                    fontSize={fitFontSize(row.po ?? '', W.po, 8, 0.56, 3.5)}
                   />
                   <BodyCell
                     width={W.remark}

@@ -269,4 +269,10 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* App shell is the viewport. Page content scrolls inside <main>, not the document. */
+  html:has(.app-shell),
+  html:has(.app-shell) body {
+    height: 100%;
+    overflow: hidden;
+  }
 }

@@ -413,6 +413,48 @@ function classifyBundlePdf(
   return index % 2 === 0 ? 'internal_fridge' : 'fuel'
 }
 
+/** Rows the 埋數 / 文件庫 picker can show, including already-sent mail so it can be chosen again. */
+export async function listEmailPickerItems(yard: string, date: string) {
+  const rows = await listEmailDispatches(yard, date)
+  const visible = rows.filter((r) => r.status === 'pending' || r.status === 'failed' || r.status === 'sent')
+  const customerIds = [...new Set(visible.map((r) => r.customer_id).filter((id): id is string => Boolean(id)))]
+  const pdfIds = [...new Set(visible.flatMap((r) => r.pdf_ids))]
+  const nameById = new Map<string, string>()
+  const archivesById = new Map<string, { id: string; doc_type: PdfArchiveMeta['doc_type'] }>()
+  const supabase = await createClient()
+  if (customerIds.length) {
+    const { data: customers } = await supabase
+      .from('customers')
+      .select('id, name, short_code')
+      .in('id', customerIds)
+      .returns<{ id: string; name: string; short_code: string | null }[]>()
+    for (const c of customers ?? []) {
+      const tag = (c.short_code ?? '').trim() || c.name
+      nameById.set(c.id, tag)
+    }
+  }
+  if (pdfIds.length) {
+    const { data: pdfs, error: pdfErr } = await supabase
+      .from('pdf_documents')
+      .select('id, doc_type')
+      .in('id', pdfIds)
+      .returns<{ id: string; doc_type: PdfArchiveMeta['doc_type'] }[]>()
+    if (pdfErr) console.error('[mail.dispatch] pdf meta lookup failed', pdfErr.message)
+    for (const pdf of pdfs ?? []) archivesById.set(pdf.id, pdf)
+    if (archivesById.size < pdfIds.length) {
+      const admin = createAdminClient()
+      const missing = pdfIds.filter((id) => !archivesById.has(id))
+      const { data: adminPdfs } = await admin
+        .from('pdf_documents')
+        .select('id, doc_type')
+        .in('id', missing)
+        .returns<{ id: string; doc_type: PdfArchiveMeta['doc_type'] }[]>()
+      for (const pdf of adminPdfs ?? []) archivesById.set(pdf.id, pdf)
+    }
+  }
+  return expandDispatchesForPicker(visible, archivesById, nameById)
+}
+
 /** Turn DB rows into picker rows; legacy 雪櫃表＋油表 always becomes separate checkboxes. */
 export function expandDispatchesForPicker(
   rows: EmailDispatch[],

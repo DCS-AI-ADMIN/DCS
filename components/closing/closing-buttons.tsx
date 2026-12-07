@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useRef, useState, useTransition } from 'react'
+import { useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { Lock, LockOpen } from 'lucide-react'
+import { Download, Lock, LockOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { ClosingEmailPickerBody } from '@/components/closing/closing-email-picker'
+import { EmailPickerDialog } from '@/components/mail/email-picker-dialog'
 import {
   finalizeClosing,
   refreshAfterClosing,
@@ -22,26 +22,48 @@ import {
   type ClosingDispatchItem,
 } from '@/app/(app)/[yard]/closing/actions'
 import { fmtDate } from '@/lib/dates'
+import { saveSheetBundleLocally, type SheetBundleCustomer } from '@/lib/sheet-pdf-export'
 
-export function FinalizeButton({ yard, date, disabled }: { yard: string; date: string; disabled: boolean }) {
+export function FinalizeButton({
+  yard,
+  date,
+  disabled,
+  includeFuel,
+  customers,
+}: {
+  yard: string
+  date: string
+  disabled: boolean
+  includeFuel: boolean
+  customers: SheetBundleCustomer[]
+}) {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [mailOpen, setMailOpen] = useState(false)
   const [pending, start] = useTransition()
+  const [downloading, startDownload] = useTransition()
   const [dispatches, setDispatches] = useState<ClosingDispatchItem[]>([])
   const [mailNote, setMailNote] = useState<string | null>(null)
   const [nextDate, setNextDate] = useState<string | null>(null)
   const finishing = useRef(false)
   const router = useRouter()
 
-  // Prevent background scroll while mail overlay is up
-  useEffect(() => {
-    if (!mailOpen) return
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = prev
-    }
-  }, [mailOpen])
+  const downloadBundle = () =>
+    startDownload(async () => {
+      try {
+        const saved = await saveSheetBundleLocally(yard, date, {
+          live: false,
+          includeFuel,
+          customers,
+        })
+        toast.success(
+          saved.mode === 'directory'
+            ? `已寫入 ${saved.count} 份到「${saved.folderName}/${saved.folder}」（雪櫃表、客戶雪櫃表${includeFuel ? '、油表' : ''}）`
+            : `已下載 ${saved.count} 份（雪櫃表、客戶雪櫃表${includeFuel ? '、油表' : ''}）`,
+        )
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : '下載失敗')
+      }
+    })
 
   const reset = () => {
     setDispatches([])
@@ -79,6 +101,7 @@ export function FinalizeButton({ yard, date, disabled }: { yard: string; date: s
       // Close confirm dialog first, then show a separate overlay (avoids Dialog dismiss race)
       setConfirmOpen(false)
       setMailOpen(true)
+      downloadBundle()
     })
 
   return (
@@ -100,8 +123,8 @@ export function FinalizeButton({ yard, date, disabled }: { yard: string; date: s
           <DialogHeader>
             <DialogTitle>確認埋 {fmtDate(date)} 嘅數？</DialogTitle>
             <DialogDescription>
-              埋數之後呢日嘅雪櫃表同油表會鎖定，未抄嘅溫度會自動補上，並開下一日。確認後會列出可寄電郵畀你勾選。員工可以喺最近
-              7 日內重開修改。
+              埋數之後呢日嘅雪櫃表{includeFuel ? '同油表' : ''}會鎖定，未抄嘅溫度會自動補上，並開下一日。確認後會一齊下載雪櫃表、
+              {includeFuel ? '油表同' : ''}客戶雪櫃表，再列出可寄電郵畀你勾選。員工可以喺最近 7 日內重開修改。
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -113,50 +136,22 @@ export function FinalizeButton({ yard, date, disabled }: { yard: string; date: s
         </DialogContent>
       </Dialog>
 
-      {mailOpen && (
-        <div
-          className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 p-4 sm:items-center"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="closing-mail-title"
-        >
-          <div className="flex max-h-[85vh] w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-lg border bg-background p-5 shadow-lg">
-            <div className="flex flex-col gap-1">
-              <h2 id="closing-mail-title" className="text-lg font-semibold">
-                選擇要寄出嘅電郵
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                {dispatches.length > 0
-                  ? '預設全部勾選。可按「取消全部」再自行揀；未勾選嘅可稍後喺文件庫寄出。'
-                  : '而家冇可勾選嘅寄件項目。'}
-              </p>
-            </div>
-
-            {mailNote && (
-              <p className="rounded-md border border-dashed bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
-                {mailNote}
-              </p>
-            )}
-
-            {dispatches.length > 0 ? (
-              <ClosingEmailPickerBody
-                yard={yard}
-                date={date}
-                items={dispatches}
-                onDone={() => {
-                  void finishAndGo(nextDate)
-                }}
-              />
-            ) : (
-              <div className="flex justify-end">
-                <Button type="button" onClick={() => void finishAndGo(nextDate)}>
-                  繼續
-                </Button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      <EmailPickerDialog
+        open={mailOpen}
+        items={dispatches}
+        note={mailNote}
+        yard={yard}
+        date={date}
+        onFinished={() => {
+          void finishAndGo(nextDate)
+        }}
+        extra={
+          <Button type="button" variant="outline" size="sm" onClick={downloadBundle} disabled={downloading}>
+            <Download className="size-4" aria-hidden="true" />
+            {downloading ? '下載中…' : includeFuel ? '再下載雪櫃／油表／客戶表' : '再下載雪櫃／客戶表'}
+          </Button>
+        }
+      />
     </>
   )
 }

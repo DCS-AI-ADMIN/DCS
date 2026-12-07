@@ -213,10 +213,13 @@ export async function sendDayEmailDispatches(
   const complete = await assertFridgeSheetCompleteForEmail(yard, date)
   if (!complete.ok) throw new Error(complete.error)
 
-  const pendingRows = (await listEmailDispatches(yard, date)).filter(
-    (r) => r.status === 'pending' || r.status === 'failed',
-  )
-  const rowById = new Map(pendingRows.map((r) => [r.id, r]))
+  const allRows = await listEmailDispatches(yard, date)
+  const pendingRows = allRows.filter((r) => r.status === 'pending' || r.status === 'failed')
+  // A picker can resend a row that was already sent. Bulk send still skips those.
+  const selectable = opts?.onlyIds?.length
+    ? allRows.filter((r) => r.status === 'pending' || r.status === 'failed' || r.status === 'sent')
+    : pendingRows
+  const rowById = new Map(selectable.map((r) => [r.id, r]))
 
   // Resolve picker ids (including legacy bundle parts like `${id}::fuel`)
   type Part = 'internal_fridge' | 'fuel'
