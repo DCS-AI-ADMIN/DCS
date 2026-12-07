@@ -30,8 +30,63 @@ function defaultReplyTo() {
   return process.env.MAIL_REPLY_TO?.trim() || 'k@dragoncontainer.com.hk'
 }
 
-function kindLabel(kind: EmailDispatch['kind']) {
-  return DISPATCH_KIND_LABEL[kind] ?? kind
+const COMPANY_PACK_KINDS = new Set<EmailDispatch['kind']>([
+  'internal_fridge',
+  'fuel',
+  'internal_bundle',
+])
+
+type SendUnit = {
+  rows: EmailDispatch[]
+  recipient: string
+  label: string
+  pdfIds: string[]
+}
+
+/** Same recipient 雪櫃表＋油表 → one email with both PDFs; otherwise one row = one email. */
+function buildSendUnits(rows: EmailDispatch[]): SendUnit[] {
+  const packs: EmailDispatch[] = []
+  const others: EmailDispatch[] = []
+  for (const row of rows) {
+    if (COMPANY_PACK_KINDS.has(row.kind)) packs.push(row)
+    else others.push(row)
+  }
+
+  const units: SendUnit[] = []
+  const byRecipient = new Map<string, EmailDispatch[]>()
+  for (const row of packs) {
+    const list = byRecipient.get(row.recipient) ?? []
+    list.push(row)
+    byRecipient.set(row.recipient, list)
+  }
+
+  for (const [recipient, group] of byRecipient) {
+    const kinds = new Set(group.map((r) => r.kind))
+    const hasFridge = kinds.has('internal_fridge') || kinds.has('internal_bundle')
+    const hasFuel = kinds.has('fuel') || kinds.has('internal_bundle')
+    let label: string
+    if (hasFridge && hasFuel) label = DISPATCH_KIND_LABEL.internal_bundle
+    else if (hasFuel) label = DISPATCH_KIND_LABEL.fuel
+    else label = DISPATCH_KIND_LABEL.internal_fridge
+
+    units.push({
+      rows: group,
+      recipient,
+      label,
+      pdfIds: [...new Set(group.flatMap((r) => r.pdf_ids))],
+    })
+  }
+
+  for (const row of others) {
+    units.push({
+      rows: [row],
+      recipient: row.recipient,
+      label: DISPATCH_KIND_LABEL[row.kind] ?? row.kind,
+      pdfIds: row.pdf_ids,
+    })
+  }
+
+  return units
 }
 
 async function loadArchivesById(ids: string[]) {
@@ -92,17 +147,17 @@ async function sendGmailEmail(
   return typeof info.messageId === 'string' ? info.messageId : null
 }
 
-async function sendOneDispatch(
+async function sendOneUnit(
   yard: string,
   date: string,
-  row: EmailDispatch,
+  unit: SendUnit,
   yardEmail: string | null,
   archives: Map<string, PdfArchiveMeta>,
   sender: MailSender,
   loginCc: string | null,
 ) {
   const attachments: { filename: string; content: Buffer }[] = []
-  for (const pdfId of row.pdf_ids) {
+  for (const pdfId of unit.pdfIds) {
     const meta = archives.get(pdfId)
     if (!meta) throw new Error(`搵唔到 PDF ${pdfId}`)
     const { buffer, displayName } = await downloadPdfArchive(meta)
@@ -113,14 +168,13 @@ async function sendOneDispatch(
   }
   if (attachments.length === 0) throw new Error('冇附件可以寄')
 
-  const label = kindLabel(row.kind)
   const replyTo = yardEmail?.trim() || defaultReplyTo()
-  const subject = `【港龍貨櫃】${yard} 場 ${fmtDate(date)} ${label}`
-  const html = `<p>${yard} 場 ${fmtDate(date)} ${label}，請查收附件。</p>
+  const subject = `【港龍貨櫃】${yard} 場 ${fmtDate(date)} ${unit.label}`
+  const html = `<p>${yard} 場 ${fmtDate(date)} ${unit.label}，請查收附件。</p>
 <p>如有查詢，請回覆此電郵或聯絡 <a href="mailto:${replyTo}">${replyTo}</a>。</p>`
 
   return sendGmailEmail(sender, {
-    to: row.recipient,
+    to: unit.recipient,
     cc: loginCc,
     subject,
     replyTo,
@@ -168,19 +222,21 @@ export async function sendDayEmailDispatches(
     .filter((r) => (onlyIds ? onlyIds.has(r.id) : true))
   if (rows.length === 0) return { sent: 0, failed: 0, skipped: 0, configured: true, senderSource: sender.source }
 
-  const pdfIds = [...new Set(rows.flatMap((r) => r.pdf_ids))]
+  const units = buildSendUnits(rows)
+  const pdfIds = [...new Set(units.flatMap((u) => u.pdfIds))]
   const archives = await loadArchivesById(pdfIds)
   const admin = createAdminClient()
 
   let sent = 0
   let failed = 0
 
-  for (const row of rows) {
+  for (const unit of units) {
+    const rowIds = unit.rows.map((r) => r.id)
     try {
-      const providerId = await sendOneDispatch(
+      const providerId = await sendOneUnit(
         yard,
         date,
-        row,
+        unit,
         yardRow?.email ?? null,
         archives,
         sender,
@@ -194,12 +250,12 @@ export async function sendDayEmailDispatches(
           error: null,
           sent_at: new Date().toISOString(),
         })
-        .eq('id', row.id)
+        .in('id', rowIds)
       if (error) throw error
       sent += 1
     } catch (err) {
       const message = err instanceof Error ? err.message : '寄信失敗'
-      console.error('[mail.send] dispatch failed', row.id, message)
+      console.error('[mail.send] dispatch failed', rowIds.join(','), message)
       await admin
         .from('email_dispatches')
         .update({
@@ -208,7 +264,7 @@ export async function sendDayEmailDispatches(
           provider_id: null,
           sent_at: null,
         })
-        .eq('id', row.id)
+        .in('id', rowIds)
       failed += 1
     }
   }
