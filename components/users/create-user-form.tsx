@@ -51,11 +51,11 @@ export function CreateUserForm({ yards }: { yards: YardOption[] }) {
           </p>
         </div>
         <div className="flex flex-col gap-2">
-          <Label htmlFor="new-email">電郵（可選）</Label>
+          <Label htmlFor="new-email">電郵（可選；有 App Password 時用作寄件人）</Label>
           <Input id="new-email" name="email" type="email" autoComplete="off" className="h-10" />
         </div>
         <div className="flex flex-col gap-2">
-          <Label htmlFor="new-password">初始密碼（最少 8 個字元）</Label>
+          <Label htmlFor="new-password">初始登入密碼（最少 8 個字元）</Label>
           <Input
             id="new-password"
             name="password"
@@ -64,6 +64,20 @@ export function CreateUserForm({ yards }: { yards: YardOption[] }) {
             autoComplete="new-password"
             className="h-10"
           />
+        </div>
+        <div className="flex flex-col gap-2 md:col-span-2">
+          <Label htmlFor="new-smtp">寄件 App Password（可選）</Label>
+          <Input
+            id="new-smtp"
+            name="smtp_app_password"
+            type="password"
+            autoComplete="new-password"
+            className="h-10"
+            placeholder="Gmail 應用程式密碼（唔係登入密碼）"
+          />
+          <p className="text-xs text-muted-foreground">
+            填咗之後，呢個用戶寄雪櫃表／油表／客戶雪櫃表會用上面電郵作為寄件人。
+          </p>
         </div>
       </div>
       <UserFields idPrefix="new" yards={yards} />

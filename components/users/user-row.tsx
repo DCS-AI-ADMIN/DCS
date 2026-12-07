@@ -20,6 +20,8 @@ export type ManagedUser = {
   defaultYard: string | null
   isActive: boolean
   lastSignInAt: string | null
+  /** Has encrypted Gmail App Password for outbound PDF mail. */
+  hasMailSmtp: boolean
 }
 
 const ROLE_LABELS = { admin: '管理員', staff: '員工', readonly: '只讀' } as const
@@ -66,6 +68,7 @@ export function UserRow({
           <Badge variant="outline" className="font-mono">
             {yardsLabel}
           </Badge>
+          {user.hasMailSmtp && <Badge variant="outline">可寄件</Badge>}
           {!user.isActive && <Badge variant="destructive">已停用</Badge>}
           <Button
             variant="outline"
@@ -98,7 +101,7 @@ export function UserRow({
             }}
           />
           <div className="flex flex-col gap-2">
-            <Label htmlFor={`email-${user.id}`}>電郵（可選）</Label>
+            <Label htmlFor={`email-${user.id}`}>電郵（可選；有 App Password 時用作寄件人）</Label>
             <Input
               id={`email-${user.id}`}
               name="email"
@@ -109,9 +112,32 @@ export function UserRow({
             />
             <p className="text-xs text-muted-foreground">留空即唔綁定電郵；登入仍用用戶名稱。</p>
           </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={`smtp-${user.id}`}>
+              寄件 App Password
+              {user.hasMailSmtp ? '（已設定；留空即唔改）' : '（Gmail 應用程式密碼）'}
+            </Label>
+            <Input
+              id={`smtp-${user.id}`}
+              name="smtp_app_password"
+              type="password"
+              autoComplete="new-password"
+              className="h-10"
+              placeholder={user.hasMailSmtp ? '••••••••••••••••' : '16 位 Gmail App Password'}
+            />
+            <p className="text-xs text-muted-foreground">
+              唔好填登入密碼。用 Google「應用程式密碼」。呢個用戶撳埋數／寄件時，會用呢組電郵寄雪櫃表、油表、客戶雪櫃表。
+            </p>
+            {user.hasMailSmtp && (
+              <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                <input type="checkbox" name="clear_smtp_app_password" value="on" className="size-4" />
+                清除已儲存嘅寄件 App Password
+              </label>
+            )}
+          </div>
           <div className="grid gap-4 md:grid-cols-2">
             <div className="flex flex-col gap-2">
-              <Label htmlFor={`pw-${user.id}`}>重設密碼（留空即唔改）</Label>
+              <Label htmlFor={`pw-${user.id}`}>重設登入密碼（留空即唔改）</Label>
               <Input
                 id={`pw-${user.id}`}
                 name="new_password"

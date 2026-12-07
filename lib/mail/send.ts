@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { assertFridgeSheetCompleteForEmail } from '@/lib/fridge-fill-estimated'
 import { downloadPdfArchive, type PdfArchiveMeta } from '@/lib/pdf/archive'
 import { listEmailDispatches, type EmailDispatch } from '@/lib/mail/dispatch'
+import { isEnvMailConfigured, resolveMailSender, type MailSender } from '@/lib/mail/credentials'
 import { fmtDate } from '@/lib/dates'
 
 type SendSummary = {
@@ -12,25 +13,7 @@ type SendSummary = {
   failed: number
   skipped: number
   configured: boolean
-}
-
-function gmailUser() {
-  return process.env.GMAIL_USER?.trim() || ''
-}
-
-function gmailAppPassword() {
-  return process.env.GMAIL_APP_PASSWORD?.trim() || ''
-}
-
-function mailConfigured() {
-  return Boolean(gmailUser() && gmailAppPassword())
-}
-
-function mailFrom() {
-  const user = gmailUser()
-  const configured = process.env.MAIL_FROM?.trim()
-  if (configured) return configured
-  return user ? `DCS <${user}>` : 'DCS <dcs.k.lui@gmail.com>'
+  senderSource?: MailSender['source']
 }
 
 function defaultReplyTo() {
@@ -55,27 +38,26 @@ async function loadArchivesById(ids: string[]) {
   return new Map((data ?? []).map((row) => [row.id, row]))
 }
 
-async function sendGmailEmail(input: {
-  to: string
-  subject: string
-  replyTo?: string | null
-  html: string
-  attachments: { filename: string; content: Buffer }[]
-}) {
-  const user = gmailUser()
-  const pass = gmailAppPassword()
-  if (!user || !pass) throw new Error('未設定 GMAIL_USER / GMAIL_APP_PASSWORD')
-
+async function sendGmailEmail(
+  sender: MailSender,
+  input: {
+    to: string
+    subject: string
+    replyTo?: string | null
+    html: string
+    attachments: { filename: string; content: Buffer }[]
+  },
+) {
   const transporter = nodemailer.createTransport({
     service: 'gmail',
-    auth: { user, pass },
+    auth: { user: sender.user, pass: sender.pass },
   })
 
   const replyTo = input.replyTo?.trim() || defaultReplyTo()
   const info = await transporter.sendMail({
-    from: mailFrom(),
+    from: sender.from,
     to: input.to,
-    bcc: user,
+    bcc: sender.user,
     replyTo,
     subject: input.subject,
     html: input.html,
@@ -95,6 +77,7 @@ async function sendOneDispatch(
   row: EmailDispatch,
   yardEmail: string | null,
   archives: Map<string, PdfArchiveMeta>,
+  sender: MailSender,
 ) {
   const attachments: { filename: string; content: Buffer }[] = []
   for (const pdfId of row.pdf_ids) {
@@ -114,7 +97,7 @@ async function sendOneDispatch(
   const html = `<p>${yard} 場 ${fmtDate(date)} ${label}，請查收附件。</p>
 <p>如有查詢，請回覆此電郵或聯絡 <a href="mailto:${replyTo}">${replyTo}</a>。</p>`
 
-  return sendGmailEmail({
+  return sendGmailEmail(sender, {
     to: row.recipient,
     subject,
     replyTo,
@@ -125,10 +108,15 @@ async function sendOneDispatch(
 
 /**
  * Send pending/failed email_dispatches for a closed day via Gmail SMTP.
- * No-op with clear error when Gmail credentials are missing.
+ * Uses the acting user's stored App Password when available; else GMAIL_* env.
  */
-export async function sendDayEmailDispatches(yard: string, date: string): Promise<SendSummary> {
-  if (!mailConfigured()) {
+export async function sendDayEmailDispatches(
+  yard: string,
+  date: string,
+  actingUserId?: string | null,
+): Promise<SendSummary> {
+  const sender = await resolveMailSender(actingUserId)
+  if (!sender) {
     return { sent: 0, failed: 0, skipped: 0, configured: false }
   }
 
@@ -150,7 +138,7 @@ export async function sendDayEmailDispatches(yard: string, date: string): Promis
   if (!complete.ok) throw new Error(complete.error)
 
   const rows = (await listEmailDispatches(yard, date)).filter((r) => r.status === 'pending' || r.status === 'failed')
-  if (rows.length === 0) return { sent: 0, failed: 0, skipped: 0, configured: true }
+  if (rows.length === 0) return { sent: 0, failed: 0, skipped: 0, configured: true, senderSource: sender.source }
 
   const pdfIds = [...new Set(rows.flatMap((r) => r.pdf_ids))]
   const archives = await loadArchivesById(pdfIds)
@@ -161,7 +149,7 @@ export async function sendDayEmailDispatches(yard: string, date: string): Promis
 
   for (const row of rows) {
     try {
-      const providerId = await sendOneDispatch(yard, date, row, yardRow?.email ?? null, archives)
+      const providerId = await sendOneDispatch(yard, date, row, yardRow?.email ?? null, archives, sender)
       const { error } = await admin
         .from('email_dispatches')
         .update({
@@ -189,9 +177,14 @@ export async function sendDayEmailDispatches(yard: string, date: string): Promis
     }
   }
 
-  return { sent, failed, skipped: 0, configured: true }
+  return { sent, failed, skipped: 0, configured: true, senderSource: sender.source }
 }
 
-export function isMailConfigured() {
-  return mailConfigured()
+/** True when env fallback exists, or when a specific user has SMTP configured. */
+export async function isMailConfigured(actingUserId?: string | null) {
+  if (actingUserId) {
+    const sender = await resolveMailSender(actingUserId)
+    return Boolean(sender)
+  }
+  return isEnvMailConfigured()
 }

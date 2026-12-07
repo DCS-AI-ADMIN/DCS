@@ -43,14 +43,16 @@ export async function finalizeClosing(yard: string, date: string): Promise<Actio
     }
   }
 
-  const mailNote = await autoSendClosingEmails(yard, date)
+  const mailNote = await autoSendClosingEmails(yard, date, session.user.id)
   refresh(yard)
   return { ok: `已埋數${mailNote}`, next: String(data) }
 }
 
 /** Queue + send for customers with emails + print flags; yard email gets internal PDF. */
-async function autoSendClosingEmails(yard: string, date: string) {
-  if (!isMailConfigured()) return '（未設定 Gmail，略過寄信）'
+async function autoSendClosingEmails(yard: string, date: string, actingUserId: string) {
+  if (!(await isMailConfigured(actingUserId))) {
+    return '（未設定用戶寄件 App Password／Gmail 環境變數，略過寄信）'
+  }
 
   try {
     const queue = await buildEmailDispatchQueue(yard, date)
@@ -58,8 +60,8 @@ async function autoSendClosingEmails(yard: string, date: string) {
       return '（冇可寄電郵：DCS 雪櫃表＋油表，或已開客戶雪櫃／過貨電郵嘅客戶）'
     }
 
-    const send = await sendDayEmailDispatches(yard, date)
-    if (!send.configured) return '（未設定 Gmail，略過寄信）'
+    const send = await sendDayEmailDispatches(yard, date, actingUserId)
+    if (!send.configured) return '（未設定用戶寄件 App Password／Gmail 環境變數，略過寄信）'
     if (send.sent === 0 && send.failed === 0) return '（寄件清單已建立，但冇待寄）'
     if (send.failed > 0 && send.sent === 0) return `（電郵全部失敗 ${send.failed} 封，可去文件庫重寄）`
     if (send.failed > 0) return `（已寄電郵 ${send.sent} 封，失敗 ${send.failed} 封）`

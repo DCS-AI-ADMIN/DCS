@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { requireRole, type AppRole } from '@/lib/auth'
+import { clearUserMailSmtp, normalizeSmtpAppPassword, upsertUserMailSmtp } from '@/lib/mail/user-smtp'
 import { createAdminClient } from '@/lib/supabase/admin'
 import {
   EMAIL_RE,
@@ -33,10 +34,11 @@ async function parseCommon(formData: FormData) {
 }
 
 export async function createUser(_prev: UserFormState, formData: FormData): Promise<UserFormState> {
-  await requireRole('admin')
+  const session = await requireRole('admin')
   const username = normalizeUsername(formData.get('username'))
   const emailInput = normalizeEmail(formData.get('email'))
   const password = String(formData.get('password') ?? '')
+  const smtpAppPassword = normalizeSmtpAppPassword(String(formData.get('smtp_app_password') ?? ''))
   const { displayName, role, yardCodes, defaultYard, admin } = await parseCommon(formData)
 
   if (!USERNAME_RE.test(username)) return { error: USERNAME_HINT }
@@ -47,6 +49,9 @@ export async function createUser(_prev: UserFormState, formData: FormData): Prom
   if (!ROLES.includes(role)) return { error: '請揀角色。' }
   if (password.length < 8) return { error: '初始密碼最少 8 個字元。' }
   if (role !== 'admin' && yardCodes.length === 0) return { error: '員工同只讀帳號最少要分配一個場。' }
+  if (smtpAppPassword && !emailInput) {
+    return { error: '要設定寄件 App Password，請先填電郵（會用作寄件人）。' }
+  }
 
   const { data: taken } = await admin
     .from('profiles')
@@ -55,7 +60,7 @@ export async function createUser(_prev: UserFormState, formData: FormData): Prom
     .maybeSingle()
   if (taken) return { error: '呢個用戶名稱已經有人用。' }
 
-  const { error } = await admin.auth.admin.createUser({
+  const { data: created, error } = await admin.auth.admin.createUser({
     email: emailInput || placeholderEmail(username),
     password,
     email_confirm: true,
@@ -80,6 +85,15 @@ export async function createUser(_prev: UserFormState, formData: FormData): Prom
     return { error: '建立帳號失敗，請再試。' }
   }
 
+  if (smtpAppPassword && created.user?.id) {
+    try {
+      await upsertUserMailSmtp(admin, created.user.id, smtpAppPassword, session.user.id)
+    } catch (err) {
+      console.error('[users] smtp save failed', err)
+      return { error: '用戶已建立，但寄件 App Password 儲存失敗，請再編輯儲存。' }
+    }
+  }
+
   revalidatePath('/settings/users')
   return { ok: `已建立 ${displayName}` }
 }
@@ -90,6 +104,8 @@ export async function updateUser(_prev: UserFormState, formData: FormData): Prom
   const isActive = formData.get('is_active') === 'on'
   const newPassword = String(formData.get('new_password') ?? '')
   const emailInput = normalizeEmail(formData.get('email'))
+  const smtpAppPassword = normalizeSmtpAppPassword(String(formData.get('smtp_app_password') ?? ''))
+  const clearSmtp = formData.get('clear_smtp_app_password') === 'on'
   const { displayName, role, yardCodes, defaultYard, admin } = await parseCommon(formData)
 
   if (!userId) return { error: '缺少用戶。' }
@@ -100,6 +116,9 @@ export async function updateUser(_prev: UserFormState, formData: FormData): Prom
     return { error: '電郵格式唔啱，只可以用英文字母、數字同 . _ - + 符號；冇電郵可以留空。' }
   }
   if (newPassword && newPassword.length < 8) return { error: '新密碼最少 8 個字元。' }
+  if (smtpAppPassword && !emailInput) {
+    return { error: '要設定寄件 App Password，請先填電郵（會用作寄件人）。' }
+  }
 
   if (userId === session.user.id && (role !== 'admin' || !isActive)) {
     return { error: '唔可以降低或者停用自己嘅管理員帳號。' }
@@ -152,6 +171,17 @@ export async function updateUser(_prev: UserFormState, formData: FormData): Prom
   if (profileError) {
     console.error('[users] profile update failed', profileError.code)
     return { error: '更新資料失敗，請再試。' }
+  }
+
+  try {
+    if (clearSmtp || !emailInput) {
+      await clearUserMailSmtp(admin, userId)
+    } else if (smtpAppPassword) {
+      await upsertUserMailSmtp(admin, userId, smtpAppPassword, session.user.id)
+    }
+  } catch (err) {
+    console.error('[users] smtp update failed', err)
+    return { error: err instanceof Error ? err.message : '寄件 App Password 儲存失敗。' }
   }
 
   revalidatePath('/settings/users')

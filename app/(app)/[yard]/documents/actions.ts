@@ -66,10 +66,13 @@ export async function sendDayEmails(yard: string, date: string): Promise<ActionR
   if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
 
   try {
-    const result = await sendDayEmailDispatches(yard, date)
+    const result = await sendDayEmailDispatches(yard, date, session.user.id)
     revalidatePath(`/${yard}/documents`)
     if (!result.configured) {
-      return { error: '未設定 GMAIL_USER／GMAIL_APP_PASSWORD，唔可以寄信。請喺環境變數設定後再試。' }
+      return {
+        error:
+          '未設定寄件電郵密碼。請喺用戶管理為自己嘅電郵填 Gmail App Password，或設定 GMAIL_USER／GMAIL_APP_PASSWORD。',
+      }
     }
     if (result.sent === 0 && result.failed === 0) {
       return { error: '冇待寄／失敗嘅寄件可以送出。請先建立寄件清單。' }
