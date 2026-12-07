@@ -38,27 +38,36 @@ export async function finalizeClosing(
   yard: string,
   date: string,
 ): Promise<
-  ActionResult & { next?: string; dispatches?: ClosingDispatchItem[]; mailNote?: string }
+  ActionResult & {
+    next?: string
+    dispatches?: ClosingDispatchItem[]
+    mailNote?: string
+    showMailPicker?: boolean
+  }
 > {
   const session = await requireUser()
   if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
   const supabase = await createClient()
-  // Ensure 油缸 < 目標時已自動補順差，再埋數封存 PDF。
   await supabase.rpc('sync_auto_fuel_variance', { p_yard: yard, p_date: date })
   const { data, error } = await supabase.rpc('finalize_closing', { p_yard: yard, p_date: date })
   if (error) return dbError(error)
 
-  // Await so serverless doesn't freeze mid-upload.
   const persist = await persistClosingPdfs(yard, date, session.user.id)
-  if (persist.errors.length) {
-    console.error('[closing] pdf persist partial', yard, date, persist)
+  const wrotePdf =
+    persist.internal || persist.customers > 0 || persist.fuel || persist.transfer
+  if (persist.errors.length && !wrotePdf) {
+    console.error('[closing] pdf persist failed', yard, date, persist)
     refresh(yard)
     return {
-      ok: `已埋數，但 PDF 封存未完成（${persist.errors[0]}）。請去文件庫重新封存。`,
+      ok: `已埋數，但 PDF 封存失敗（${persist.errors[0]}）。請去文件庫重新封存。`,
       next: String(data),
       dispatches: [],
-      mailNote: `PDF 封存未完成：${persist.errors[0]}`,
+      showMailPicker: true,
+      mailNote: `PDF 封存失敗：${persist.errors[0]}。暫時冇附件可寄。`,
     }
+  }
+  if (persist.errors.length) {
+    console.error('[closing] pdf persist partial', yard, date, persist)
   }
 
   const prepared = await prepareClosingEmailQueue(yard, date, session.user.id)
@@ -68,20 +77,22 @@ export async function finalizeClosing(
     next: String(data),
     dispatches: prepared.dispatches,
     mailNote: prepared.mailNote,
+    // Always open mail step after close so user sees list or the reason it's empty
+    showMailPicker: true,
   }
 }
 
-/** Build pending queue after close; return items for the picker (no send yet). */
+/** Build pending queue after close; reset previously-sent rows so picker can show them again. */
 async function prepareClosingEmailQueue(yard: string, date: string, actingUserId: string) {
   if (!(await isMailConfigured(actingUserId))) {
     return {
       dispatches: [] as ClosingDispatchItem[],
-      mailNote: '未設定寄件 App Password／Gmail，略過寄件清單。可稍後喺用戶管理設定後去文件庫寄。',
+      mailNote: '未設定寄件 App Password／Gmail，略過寄件。可稍後喺用戶管理設定後去文件庫寄。',
     }
   }
 
   try {
-    const queue = await buildEmailDispatchQueue(yard, date)
+    const queue = await buildEmailDispatchQueue(yard, date, { resetSent: true })
     if (queue.planned === 0) {
       return {
         dispatches: [] as ClosingDispatchItem[],
@@ -100,7 +111,7 @@ async function prepareClosingEmailQueue(yard: string, date: string, actingUserId
     if (dispatches.length === 0) {
       return {
         dispatches,
-        mailNote: '寄件清單已建立但冇待寄項目（可能已全部寄出）。',
+        mailNote: '寄件清單建立後仍然冇待寄項目。',
       }
     }
     return { dispatches, mailNote: undefined as string | undefined }
@@ -114,7 +125,6 @@ async function prepareClosingEmailQueue(yard: string, date: string, actingUserId
   }
 }
 
-/** Send only the dispatches the user checked in the 埋數 mail picker. */
 export async function sendSelectedClosingEmails(
   yard: string,
   date: string,

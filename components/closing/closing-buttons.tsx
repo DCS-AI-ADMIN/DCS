@@ -27,6 +27,7 @@ export function FinalizeButton({ yard, date, disabled }: { yard: string; date: s
   const [step, setStep] = useState<'confirm' | 'emails'>('confirm')
   const [pending, start] = useTransition()
   const [dispatches, setDispatches] = useState<ClosingDispatchItem[]>([])
+  const [mailNote, setMailNote] = useState<string | null>(null)
   const [nextDate, setNextDate] = useState<string | null>(null)
   const finishing = useRef(false)
   const router = useRouter()
@@ -34,6 +35,7 @@ export function FinalizeButton({ yard, date, disabled }: { yard: string; date: s
   const resetDialog = () => {
     setStep('confirm')
     setDispatches([])
+    setMailNote(null)
     setNextDate(null)
     finishing.current = false
   }
@@ -56,9 +58,10 @@ export function FinalizeButton({ yard, date, disabled }: { yard: string; date: s
         return
       }
       setNextDate(res.next ?? null)
-      const list = res.dispatches ?? []
-      if (list.length > 0) {
-        setDispatches(list)
+      setDispatches(res.dispatches ?? [])
+      setMailNote(res.mailNote ?? null)
+      // Always show mail step after successful close (list or empty reason)
+      if (res.showMailPicker !== false) {
         setStep('emails')
         return
       }
@@ -117,15 +120,30 @@ export function FinalizeButton({ yard, date, disabled }: { yard: string; date: s
               <DialogHeader>
                 <DialogTitle>選擇要寄出嘅電郵</DialogTitle>
                 <DialogDescription>
-                  預設全部勾選。可按「取消全部」再自行揀；未勾選嘅可稍後喺文件庫寄出。
+                  {dispatches.length > 0
+                    ? '預設全部勾選。可按「取消全部」再自行揀；未勾選嘅可稍後喺文件庫寄出。'
+                    : '而家冇可勾選嘅寄件項目。'}
                 </DialogDescription>
               </DialogHeader>
-              <ClosingEmailPickerBody
-                yard={yard}
-                date={date}
-                items={dispatches}
-                onDone={() => goNext(nextDate)}
-              />
+              {mailNote && (
+                <p className="rounded-md border border-dashed bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+                  {mailNote}
+                </p>
+              )}
+              {dispatches.length > 0 ? (
+                <ClosingEmailPickerBody
+                  yard={yard}
+                  date={date}
+                  items={dispatches}
+                  onDone={() => goNext(nextDate)}
+                />
+              ) : (
+                <DialogFooter>
+                  <Button type="button" onClick={() => goNext(nextDate)}>
+                    繼續
+                  </Button>
+                </DialogFooter>
+              )}
             </>
           )}
         </DialogContent>

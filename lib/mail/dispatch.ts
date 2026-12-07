@@ -55,7 +55,11 @@ export async function listEmailDispatches(yard: string, date: string) {
  * Build / refresh pending email_dispatches for a closed day from archived PDFs.
  * Leaves already-sent rows alone; refreshes pending/failed with current pdf_ids.
  */
-export async function buildEmailDispatchQueue(yard: string, date: string) {
+export async function buildEmailDispatchQueue(
+  yard: string,
+  date: string,
+  opts?: { resetSent?: boolean },
+) {
   const supabase = await createClient()
   const { data: sheet, error: sheetError } = await supabase
     .from('daily_sheets')
@@ -69,6 +73,7 @@ export async function buildEmailDispatchQueue(yard: string, date: string) {
 
   const complete = await assertFridgeSheetCompleteForEmail(yard, date)
   if (!complete.ok) throw new Error(complete.error)
+  const resetSent = Boolean(opts?.resetSent)
 
   const archives = await listPdfArchives(yard, date)
   if (archives.length === 0) throw new Error('未有封存 PDF，請先封存')
@@ -190,7 +195,7 @@ export async function buildEmailDispatchQueue(yard: string, date: string) {
   for (const row of mergedPlanned) {
     const key = `${row.kind}::${row.recipient}`
     const prev = byKey.get(key)
-    if (prev?.status === 'sent') {
+    if (prev?.status === 'sent' && !resetSent) {
       skippedSent += 1
       continue
     }
