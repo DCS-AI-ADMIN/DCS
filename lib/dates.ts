@@ -12,6 +12,11 @@ export function addDays(iso: string, n: number) {
   return d.toISOString().slice(0, 10)
 }
 
+/** Closed days staff may reopen: today and the previous 7 calendar days (HK). */
+export function canReopenDate(iso: string) {
+  return iso >= addDays(hkToday(), -7)
+}
+
 export function fmtDate(iso: string) {
   const [y, m, d] = iso.split('-')
   return `${d}/${m}/${y}`

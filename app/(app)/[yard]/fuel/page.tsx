@@ -7,7 +7,7 @@ import { OpenDayPanel } from '@/components/fridge/open-day-panel'
 import { OperatorSelect } from '@/components/fridge/operator-select'
 import { FuelSheet } from '@/components/fuel/fuel-sheet'
 import { canWrite, requireUser } from '@/lib/auth'
-import { addDays, hkToday, ISO_DATE_RE } from '@/lib/dates'
+import { addDays, canReopenDate, hkToday, ISO_DATE_RE } from '@/lib/dates'
 import { resolveDefaultDate } from '@/lib/fridge'
 import { loadFuelPage } from '@/lib/fuel'
 import { getOperators } from '@/lib/operators'
@@ -42,7 +42,7 @@ export default async function FuelPage({
           <h1 className="flex items-center gap-3 text-2xl font-bold">
             油表
             {data.sheet?.status === 'closed' && (
-              <ClosedBadge yard={yard.code} date={date} canReopen={role === 'admin'} />
+              <ClosedBadge yard={yard.code} date={date} canReopen={writer && canReopenDate(date)} />
             )}
           </h1>
         </div>
@@ -115,7 +115,7 @@ export default async function FuelPage({
           />
           {data.sheet.status === 'closed' && (
             <p className="text-sm text-muted-foreground">
-              呢日已埋數，油表已鎖定。管理員可喺最近 7 日內重開；改動會連帶更新之後日子嘅油錶／油缸結餘。
+              呢日已埋數，油表已鎖定。員工可喺最近 7 日內重開；改動會連帶更新之後日子嘅油錶／油缸結餘。
             </p>
           )}
           {!writer && <p className="text-sm text-muted-foreground">你嘅帳戶只可以睇。</p>}

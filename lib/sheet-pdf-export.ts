@@ -1,3 +1,4 @@
+import { exportFileName } from '@/lib/export-file-name'
 import { buildStoreZip } from '@/lib/zip-store'
 import {
   exportDateFolderSegments,
@@ -97,20 +98,20 @@ async function buildSheetBundleFiles(
   const folder = exportDateFolderSegments(date)
   const files: BuiltFile[] = []
 
-  const internalName = `雪櫃表_${yard}_${date}.pdf`
+  const internalName = exportFileName({ type: '雪櫃表', yard, date }, 'pdf')
   const internal = await fetchPdf(`/${yard}/documents/internal/${date}${q}`, internalName)
   files.push({ folder, name: internalName, data: internal.data })
 
   for (const customer of opts.customers) {
     const pdf = await fetchPdf(
       `/${yard}/documents/customer/${date}/${customer.id}${q}`,
-      `${customer.name}_${yard}_${date}.pdf`,
+      exportFileName({ customer: customer.name, type: '雪櫃表', yard, date }, 'pdf'),
     )
     files.push({ folder, name: pdf.name, data: pdf.data })
   }
 
   if (opts.includeFuel) {
-    const fuelName = `油表_${yard}_${date}.pdf`
+    const fuelName = exportFileName({ type: '油表', yard, date }, 'pdf')
     const fuel = await fetchPdf(`/${yard}/documents/fuel/${date}${q}`, fuelName)
     files.push({ folder, name: fuelName, data: fuel.data })
   }

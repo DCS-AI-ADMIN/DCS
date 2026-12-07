@@ -8,7 +8,7 @@ import { FuelPreview } from '@/components/closing/fuel-preview'
 import { DateBar } from '@/components/fridge/date-bar'
 import { canWrite, requireUser } from '@/lib/auth'
 import { loadClosing } from '@/lib/closing'
-import { ISO_DATE_RE, fmtDate } from '@/lib/dates'
+import { canReopenDate, ISO_DATE_RE, fmtDate } from '@/lib/dates'
 import { resolveDefaultDate } from '@/lib/fridge'
 import { loadFuelOverview } from '@/lib/fuel'
 import { getYardOrNotFound, yardHasModule } from '@/lib/yard'
@@ -92,9 +92,9 @@ export default async function ClosingPage({
           {closed && (
             <div className="flex flex-col gap-3 rounded-md border bg-card p-5 md:flex-row md:items-center md:justify-between">
               <p className="text-sm text-muted-foreground">
-                呢日已經埋數，雪櫃表、客戶雪櫃表同油表已鎖定。管理員可喺最近 7 日內人手重開修改。
+                呢日已經埋數，雪櫃表、客戶雪櫃表同油表已鎖定。員工可喺最近 7 日內重開修改。
               </p>
-              {role === 'admin' && <ReopenButton yard={yard.code} date={date} />}
+              {writer && canReopenDate(date) && <ReopenButton yard={yard.code} date={date} />}
             </div>
           )}
 

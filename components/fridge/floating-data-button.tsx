@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { generateFloatingData } from '@/app/(app)/[yard]/fridge/actions'
 import { slotKey } from '@/lib/dates'
+import { estimateFromSetPoint } from '@/lib/fridge-estimate'
 import type { FridgeRow, SheetSlot } from '@/lib/fridge-types'
 
 function fmtTime(iso: string) {
@@ -16,8 +17,6 @@ function fmtTime(iso: string) {
   const m = String(d.getMinutes()).padStart(2, '0')
   return `${h}:${m}`
 }
-
-const OFFSETS = [-0.5, -0.4, -0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3, 0.4, 0.5]
 
 export function FloatingDataButton({
   yard,
@@ -68,13 +67,10 @@ export function FloatingDataButton({
         // Keep manual input intact (numeric values, non-normal status, confirmed normal); only fill unentered (null/blank) or existing estimated fields
         if (hasManualReading) continue
 
-        const offset = OFFSETS[Math.floor(Math.random() * OFFSETS.length)]
-        const estValue = Math.round((row.set_point + offset) * 10) / 10
-
         items.push({
           logId: row.id,
           slot: s.slot_time,
-          value: estValue,
+          value: estimateFromSetPoint(row.set_point),
         })
       }
     }

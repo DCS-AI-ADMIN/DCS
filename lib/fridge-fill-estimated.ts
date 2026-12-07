@@ -1,16 +1,10 @@
 import 'server-only'
 import { slotKey } from '@/lib/dates'
+import { estimateFromSetPoint } from '@/lib/fridge-estimate'
 import { isReadingRecorded, isSlotMissing, slotCellKind } from '@/lib/fridge-eligibility'
 import type { FridgeRow, Reading, SheetSlot } from '@/lib/fridge-types'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
-
-const OFFSETS = [-0.5, -0.4, -0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3, 0.4, 0.5]
-
-function estimatedValue(setPoint: number) {
-  const offset = OFFSETS[Math.floor(Math.random() * OFFSETS.length)]!
-  return Math.round((setPoint + offset) * 10) / 10
-}
 
 async function loadSheetForFill(yard: string, date: string) {
   const admin = createAdminClient()
@@ -174,7 +168,7 @@ export async function fillEstimatedReadingsForDay(yard: string, date: string) {
         yard_code: yard,
         business_date: date,
         slot_time: slot.slot_time,
-        value: estimatedValue(Number(row.set_point)),
+        value: estimateFromSetPoint(Number(row.set_point)),
         status: 'normal',
         is_estimated: true,
         recorded_at: now,

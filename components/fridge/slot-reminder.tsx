@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useRef, useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Bell, BellRing, CheckCheck, ListOrdered } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -52,6 +53,7 @@ export function SlotReminder({
   const [target, setTarget] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
   const announced = useRef<string | null>(null)
+  const router = useRouter()
 
   useEffect(() => {
     setNow(hkNow())
@@ -93,7 +95,10 @@ export function SlotReminder({
     startTransition(async () => {
       const res = await confirmSlotNormal(yard, date, slot)
       if (res.error) toast.error(res.error)
-      else toast.success(res.ok)
+      else {
+        toast.success(res.ok)
+        router.refresh()
+      }
       setTarget(null)
     })
   }
@@ -226,14 +231,14 @@ export function SlotReminder({
           <DialogHeader>
             <DialogTitle>確認 {target} 全部正常？</DialogTitle>
             <DialogDescription>
-              {target ? `${targetList.length} 隻未抄嘅櫃會記錄為你已巡查、運作正常。` : ''}
-              已經抄咗嘅櫃唔會改。之後見到有異常，可以照樣喺格入面改。
+              {target ? `${targetList.length} 隻未抄嘅櫃會按 Set Point 填入自動數據。` : ''}
+              未到時段、入場前同離場後保持空白。已經抄咗嘅櫃唔會改。
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>取消</DialogClose>
             <Button disabled={pending} onClick={() => target && runConfirm(target)}>
-              {pending ? '確認中…' : '確認全部正常'}
+              {pending ? '填入中…' : '確認並填入自動數據'}
             </Button>
           </DialogFooter>
         </DialogContent>
