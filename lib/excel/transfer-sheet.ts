@@ -1,6 +1,6 @@
 import 'server-only'
 import { spreadsheetXml } from '@/lib/excel/response'
-import { pdfFileName } from '@/lib/pdf/data'
+import { exportFileName } from '@/lib/export-file-name'
 import { loadTransfersPage } from '@/lib/transfers'
 import {
   CONTAINER_TYPE_LABELS,
@@ -49,6 +49,6 @@ export async function buildTransferSheetExcel(yard: string, date: string) {
   }
 
   const xml = spreadsheetXml('過貨表', headers, rows)
-  const displayName = `${pdfFileName([yard, date, '過貨表'])}.xls`
+  const displayName = exportFileName({ type: '過貨表', yard, date }, 'xls')
   return { xml, displayName }
 }

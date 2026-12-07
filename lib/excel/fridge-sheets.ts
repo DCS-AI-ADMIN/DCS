@@ -1,8 +1,9 @@
 import 'server-only'
-import { fmtDate, fmtTime, hkDateOf, slotKey } from '@/lib/dates'
+import { fmtDate, fmtTime, slotKey } from '@/lib/dates'
 import { loadFridgeSheet, sortFridgeRowsByEntry } from '@/lib/fridge'
 import { STATUS_LABELS, entryTimeLabel, type Reading } from '@/lib/fridge-types'
-import { customerReadingText, loadCustomerSheet, pdfFileName } from '@/lib/pdf/data'
+import { exportFileName } from '@/lib/export-file-name'
+import { customerReadingText, loadCustomerSheet } from '@/lib/pdf/data'
 import { spreadsheetXml } from '@/lib/excel/response'
 
 function readingCell(reading: Reading | undefined, forced: string | null) {
@@ -14,11 +15,11 @@ function readingCell(reading: Reading | undefined, forced: string | null) {
   return value ? `${value} ${label}` : label
 }
 
-function moment(date: string, at: string | null, label: string | null, sheetDate: string) {
+/** Time column only: 11:50. Date stays in its own column, never prefixed here. */
+function clock(at: string | null, label: string | null) {
   if (label) return label
   if (!at) return ''
-  const day = hkDateOf(at)
-  return day === sheetDate ? fmtTime(at) : `${fmtDate(day).slice(0, 5)} ${fmtTime(at)}`
+  return fmtTime(at)
 }
 
 export async function buildInternalFridgeExcel(yard: string, date: string) {
@@ -42,16 +43,16 @@ export async function buildInternalFridgeExcel(yard: string, date: string) {
     i + 1,
     row.customer_name,
     row.container_no,
-    entryTimeLabel(row) || moment(row.entry_date, row.entry_at, null, date),
-    row.entry_date,
+    entryTimeLabel(row) || clock(row.entry_at, null),
+    fmtDate(row.declared_entry_date ?? row.entry_date),
     row.set_point === null ? '' : row.set_point,
     ...data.slots.map((slot) => readingCell(row.readings[slotKey(slot.slot_time)], slot.forced_label)),
-    moment(row.exit_date ?? date, row.exit_at, row.exit_label, date),
+    clock(row.exit_at, row.exit_label),
     row.po ?? '',
   ])
 
   const xml = spreadsheetXml('雪櫃表', headers, rows)
-  const displayName = `${pdfFileName([yard, date, '雪櫃表'])}.xls`
+  const displayName = exportFileName({ type: '雪櫃表', yard, date }, 'xls')
   return { xml, displayName }
 }
 
@@ -83,6 +84,9 @@ export async function buildCustomerFridgeExcel(yard: string, date: string, custo
   ])
 
   const xml = spreadsheetXml('客戶雪櫃表', headers, rows)
-  const displayName = `${pdfFileName([sheet.customer.name, yard, date])}.xls`
+  const displayName = exportFileName(
+    { customer: sheet.customer.name, type: '雪櫃表', yard, date },
+    'xls',
+  )
   return { xml, displayName }
 }

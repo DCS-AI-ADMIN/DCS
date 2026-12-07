@@ -15,7 +15,7 @@ import { OperatorSelect } from '@/components/fridge/operator-select'
 import { getOperators } from '@/lib/operators'
 import { SlotReminder } from '@/components/fridge/slot-reminder'
 import { canWrite, requireUser } from '@/lib/auth'
-import { hkDateOf, ISO_DATE_RE } from '@/lib/dates'
+import { canReopenDate, hkDateOf, ISO_DATE_RE } from '@/lib/dates'
 import { missingContainersBySlot } from '@/lib/fridge-eligibility'
 import { loadFridgeSheet, resolveDefaultDate } from '@/lib/fridge'
 import { getYardOrNotFound } from '@/lib/yard'
@@ -37,6 +37,7 @@ export default async function FridgePage({
   const [data, operators] = await Promise.all([loadFridgeSheet(yard.code, date), getOperators()])
   const writer = canWrite(role)
   const editable = writer && data.sheet?.status === 'open'
+  const reclose = Boolean(data.sheet?.status === 'open' && data.sheet.needs_pdf_regen && writer)
   const onSite = data.rows.filter((r) => r.exit_date !== date).length
   const exitedToday = data.rows.length - onSite
   const newToday = data.rows.filter((r) => r.isNewToday).length
@@ -53,7 +54,19 @@ export default async function FridgePage({
           <h1 className="flex items-center gap-3 text-2xl font-bold">
             雪櫃表
             {data.sheet?.status === 'closed' && (
-              <ClosedBadge yard={yard.code} date={date} canReopen={role === 'admin'} />
+              <ClosedBadge yard={yard.code} date={date} canReopen={writer && canReopenDate(date)} />
+            )}
+            {reclose && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="font-medium"
+                nativeButton={false}
+                render={<Link href={`/${yard.code}/closing?date=${date}`} />}
+              >
+                <Lock className="size-4 text-lock" strokeWidth={2.5} aria-hidden="true" />
+                再埋數
+              </Button>
             )}
             {data.sheet?.business_status === 'CLOSED' && <Badge variant="destructive">全日休息</Badge>}
             {data.sheet?.business_status === 'SHORTENED' && (
@@ -84,7 +97,7 @@ export default async function FridgePage({
               earlyCloseReason={data.sheet?.early_close_reason ?? null}
             />
           )}
-          {data.sheet && (
+          {data.sheet && !reclose && (
             <Button variant="outline" nativeButton={false} render={<Link href={`/${yard.code}/closing?date=${date}`} />}>
               <Lock className="size-4 text-lock" strokeWidth={2.5} aria-hidden="true" />
               {data.sheet.status === 'closed' ? '客戶雪櫃表' : '埋數'}

@@ -5,7 +5,9 @@ import { requireUser } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { CONTAINER_NO_HINT, isValidContainerNo, normalizeContainerNo } from '@/lib/container-no'
-import { ISO_DATE_RE, slotKey } from '@/lib/dates'
+import { fmtTime, hkToday, ISO_DATE_RE, slotKey } from '@/lib/dates'
+import { estimatesForMissingSlot } from '@/lib/fridge-estimate'
+import { loadFridgeSheet } from '@/lib/fridge'
 import { NEW_CUSTOMER, STATUS_ORDER, type ActionResult, type ReadingStatus } from '@/lib/fridge-types'
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -516,12 +518,51 @@ export async function confirmSlotNormal(yard: string, date: string, slot: string
   await requireUser()
   if (!ISO_DATE_RE.test(date) || !TIME_RE.test(slot)) return { error: '資料唔齊。' }
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('confirm_slot_normal', { p_yard: yard, p_date: date, p_slot: slot })
-  if (error) return dbError(error)
-  refresh(yard)
-  revalidatePath(`/${yard}/readings`)
-  const count = Number(data ?? 0)
-  return { ok: count > 0 ? `${slot} 已確認 ${count} 隻櫃正常` : `${slot} 冇未抄嘅櫃` }
+  const blocked = await requireWritableOpenSheet(supabase, yard, date)
+  if (blocked) return blocked
+
+  const today = hkToday()
+  const now = fmtTime(new Date().toISOString())
+  if (date > today || (date === today && slot > now)) {
+    return { error: `未到 ${slot}，唔可以預先填入。` }
+  }
+
+  const { data: day, error: dayError } = await supabase
+    .from('daily_sheets')
+    .select('closed_all_day, typhoon, typhoon_off_time')
+    .eq('yard_code', yard)
+    .eq('business_date', date)
+    .maybeSingle<{ closed_all_day: boolean; typhoon: 'none' | 'partial' | 'full'; typhoon_off_time: string | null }>()
+  if (dayError) return dbError(dayError)
+  if (
+    day?.closed_all_day ||
+    day?.typhoon === 'full' ||
+    (day?.typhoon === 'partial' && day.typhoon_off_time != null && slot >= slotKey(day.typhoon_off_time))
+  ) {
+    return { error: '呢個時段唔使抄溫。' }
+  }
+
+  const sheet = await loadFridgeSheet(yard, date)
+  if (!sheet.sheet) return { error: '搵唔到當日雪櫃表。' }
+  const sheetSlot = sheet.slots.find((s) => slotKey(s.slot_time) === slot)
+  if (!sheetSlot) return { error: '冇呢個抄溫時段。' }
+  if (sheetSlot.forced_label) return { error: `${slot} 已標「${sheetSlot.forced_label}」，唔使抄溫。` }
+
+  const { items, skippedNoSetPoint } = estimatesForMissingSlot(sheet.rows, sheetSlot, date)
+  if (!items.length) {
+    return {
+      ok:
+        skippedNoSetPoint > 0
+          ? `${slot} 有 ${skippedNoSetPoint} 隻櫃未有 Set Point，保持空白。`
+          : `${slot} 冇未抄嘅櫃`,
+    }
+  }
+
+  const filled = await generateFloatingData(yard, date, items)
+  if (filled.error) return filled
+  if (filled.ok?.includes('未有覆蓋')) return filled
+  const extra = skippedNoSetPoint > 0 ? ` ${skippedNoSetPoint} 隻未有 Set Point，保持空白。` : ''
+  return { ok: `${slot} 已為未抄櫃填入自動數據。${extra}` }
 }
 
 export async function updateSetPoint(logId: string, setPoint: number | null): Promise<ActionResult> {

@@ -1,3 +1,4 @@
+import { exportFileName } from '@/lib/export-file-name'
 import { buildStoreZip } from '@/lib/zip-store'
 import { exportDateFolderSegments, transferExportRootStorageKey } from '@/lib/pdf-export-paths'
 
@@ -51,7 +52,7 @@ function customerPdfUrl(yard: string, date: string, customer: TransferExportCust
 }
 
 function fileName(customerName: string, date: string, yard: string) {
-  return `${customerName}過貨資料 ${date} ${yard}.pdf`
+  return exportFileName({ customer: customerName, type: '過貨資料', yard, date }, 'pdf')
 }
 
 type DirHandle = FileSystemDirectoryHandle

@@ -2,10 +2,10 @@ import 'server-only'
 import { renderToBuffer } from '@react-pdf/renderer'
 import { loadFridgeSheet } from '@/lib/fridge'
 import { loadFuelPage } from '@/lib/fuel'
+import { exportFileName } from '@/lib/export-file-name'
 import {
   loadCustomerSheet,
   loadYardHeader,
-  pdfFileName,
   type CustomerHeader,
   type YardHeader,
 } from '@/lib/pdf/data'
@@ -35,7 +35,10 @@ export async function renderCustomerSheetPdf(yard: string, date: string, custome
       rows={sheet.rows}
     />,
   )
-  const displayName = `${pdfFileName([sheet.customer.name, yard, date])}.pdf`
+  const displayName = exportFileName(
+    { customer: sheet.customer.name, type: '雪櫃表', yard, date },
+    'pdf',
+  )
   return { buffer, displayName, yardHeader: header, customer: sheet.customer }
 }
 
@@ -47,8 +50,7 @@ export async function renderInternalSheetPdf(yard: string, date: string) {
   const buffer = await renderToBuffer(
     <InternalSheetPdf yard={header} date={date} sheet={data.sheet} slots={data.slots} rows={data.rows} />,
   )
-  // 匯出／下載檔名：雪櫃表_場地_年-月-日（例如 雪櫃表_K_2026-03-01.pdf）
-  const displayName = `${pdfFileName(['雪櫃表', yard, date])}.pdf`
+  const displayName = exportFileName({ type: '雪櫃表', yard, date }, 'pdf')
   return { buffer, displayName, yardHeader: header }
 }
 
@@ -67,8 +69,7 @@ export async function renderFuelSheetPdf(yard: string, date: string) {
       operatorName={data.sheet.operator_name}
     />,
   )
-  // 匯出／下載檔名：油表_場地_年-月-日（例如 油表_K_2026-03-01.pdf）
-  const displayName = `${pdfFileName(['油表', yard, date])}.pdf`
+  const displayName = exportFileName({ type: '油表', yard, date }, 'pdf')
   return { buffer, displayName, yardHeader: header }
 }
 
@@ -106,18 +107,21 @@ export async function renderTransferSheetPdf(
         draft={isDraft}
       />,
     )
-    const displayName = `${pdfFileName([
-      yard,
-      date,
-      `過貨#${single.transfer_no}`,
-      single.customer_name,
-      isDraft ? '草稿' : null,
-    ])}.pdf`
+    const displayName = exportFileName(
+      {
+        customer: single.customer_name,
+        type: '過貨資料',
+        yard,
+        date,
+        extra: isDraft ? '草稿' : null,
+      },
+      'pdf',
+    )
     return { buffer, displayName, yardHeader: header }
   }
 
   const buffer = await renderToBuffer(<TransferSheetPdf yard={header} date={date} transfers={transfers} />)
-  const displayName = `${pdfFileName([yard, date, '過貨表'])}.pdf`
+  const displayName = exportFileName({ type: '過貨表', yard, date }, 'pdf')
   return { buffer, displayName, yardHeader: header }
 }
 
@@ -138,7 +142,10 @@ export async function renderCustomerTransferPdf(
       pairs={group.pairs}
     />,
   )
-  const displayName = `${group.customerName}過貨資料 ${date} ${yard}.pdf`
+  const displayName = exportFileName(
+    { customer: group.customerName, type: '過貨資料', yard, date },
+    'pdf',
+  )
   return {
     buffer,
     displayName,

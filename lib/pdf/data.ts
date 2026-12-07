@@ -193,10 +193,3 @@ export function customerReadingText(value: CustomerReading | string | undefined)
   if (typeof value === 'string') return value
   return value.display ?? ''
 }
-
-export function pdfFileName(parts: (string | null | undefined)[]) {
-  return parts
-    .filter(Boolean)
-    .join('_')
-    .replace(/[\\/:*?"<>|\s]+/g, '-')
-}

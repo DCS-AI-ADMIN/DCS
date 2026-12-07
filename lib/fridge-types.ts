@@ -85,6 +85,8 @@ export type CustomerOption = { id: string; name: string }
 
 export type SheetInfo = {
   status: 'open' | 'closed'
+  /** True after a closed day is reopened, until it is closed again. */
+  needs_pdf_regen?: boolean
   opening_fridge_count: number
   is_holiday: boolean
   business_status: 'NORMAL' | 'SHORTENED' | 'CLOSED'

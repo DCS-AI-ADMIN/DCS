@@ -100,8 +100,8 @@ export function FinalizeButton({ yard, date, disabled }: { yard: string; date: s
           <DialogHeader>
             <DialogTitle>確認埋 {fmtDate(date)} 嘅數？</DialogTitle>
             <DialogDescription>
-              埋數之後呢日嘅雪櫃表同油表會鎖定，未抄嘅溫度會自動補上，並開下一日。確認後會列出可寄電郵畀你勾選。只有管理員可以喺最近
-              7 日內人手重開。
+              埋數之後呢日嘅雪櫃表同油表會鎖定，未抄嘅溫度會自動補上，並開下一日。確認後會列出可寄電郵畀你勾選。員工可以喺最近
+              7 日內重開修改。
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

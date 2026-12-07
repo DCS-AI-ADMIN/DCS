@@ -5,14 +5,15 @@ import {
   DATE_MODE_LABELS,
   type CargoTransfer,
 } from '@/lib/transfer-types'
-import { fmtMonthDayZh } from '@/lib/pdf/legacy-format'
+import { fmtDate, fmtWeekday } from '@/lib/dates'
 import { PDF_FONT } from '@/lib/pdf/fonts'
 import type { YardHeader } from '@/lib/pdf/data'
 
 /** Match legacy 過貨 letterhead sample typography (Noto Sans TC ≈ 微軟正黑體). */
 const INK = '#000000'
 const MUTED = '#757575'
-const HEAD_BG = '#D9D9D9'
+/** Same header wash as 雪櫃表 PDF. */
+const HEAD_BG = '#e8edf2'
 
 const s = StyleSheet.create({
   page: {
@@ -123,8 +124,6 @@ export function CustomerTransferPdf({
           <Text style={s.en}>DRAGON CONTAINER SERVICES LTD.</Text>
           {yard.address ? <Text style={s.address}>{yard.address}</Text> : null}
           <View style={s.contactLine}>
-            <Text style={s.contactText}>http:// www.dragoncontainer.com</Text>
-            <View style={s.contactGap} />
             <Text style={s.contactText}>E-mail : {email}</Text>
           </View>
           <View style={s.contactLine}>
@@ -147,7 +146,9 @@ export function CustomerTransferPdf({
           </View>
           <View style={s.infoLine}>
             <Text style={s.infoLabel}>日期:</Text>
-            <Text style={s.infoValue}>{fmtMonthDayZh(date)}</Text>
+            <Text style={s.infoValue}>
+              {fmtDate(date)}（{fmtWeekday(date)}）
+            </Text>
           </View>
         </View>
 
