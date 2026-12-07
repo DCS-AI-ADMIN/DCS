@@ -139,7 +139,7 @@ export async function createDraftTransfer(input: {
   const pairs = Array.from({ length: quantity }, (_, i) => ({
     transfer_id: transfer.transfer_id,
     pair_no: i + 1,
-    freeze_choice: 'freeze' as FreezeOption,
+    ...(containerType === 'steel' ? {} : { freeze_choice: 'freeze' as FreezeOption }),
   }))
   const { error: pairError } = await supabase.from('cargo_transfer_pairs').insert(pairs)
   if (pairError) {
@@ -162,7 +162,6 @@ export async function saveTransferPair(input: {
 }): Promise<ActionResult> {
   await requireUser()
   if (!UUID_RE.test(input.pairId)) return { error: '配對無效。' }
-  if (!['freeze', 'no_freeze'].includes(input.freezeChoice)) return { error: '打凍設定唔啱。' }
   if (input.ladenFridgeLogId && !UUID_RE.test(input.ladenFridgeLogId)) return { error: '原重櫃無效。' }
   if (input.setPoint !== null && (input.setPoint < -40 || input.setPoint > 40)) {
     return { error: 'Set Point 要喺 -40 至 40 之間。' }
@@ -180,15 +179,22 @@ export async function saveTransferPair(input: {
 
   const { data: pair } = await supabase
     .from('cargo_transfer_pairs')
-    .select('id, transfer_id, cargo_transfers!inner(status, yard_code, transfer_date)')
+    .select('id, transfer_id, cargo_transfers!inner(status, yard_code, transfer_date, container_type)')
     .eq('id', input.pairId)
     .maybeSingle<{
       id: string
       transfer_id: string
-      cargo_transfers: { status: string; yard_code: string; transfer_date: string }
+      cargo_transfers: {
+        status: string
+        yard_code: string
+        transfer_date: string
+        container_type: TransferContainerType
+      }
     }>()
   if (!pair || pair.cargo_transfers.yard_code !== input.yard) return { error: '搵唔到配對。' }
   if (pair.cargo_transfers.status !== 'draft') return { error: '已確認嘅過貨表唔可以改。' }
+  const steel = pair.cargo_transfers.container_type === 'steel'
+  if (!steel && !['freeze', 'no_freeze'].includes(input.freezeChoice)) return { error: '打凍設定唔啱。' }
   const gate = await requireOpenSheet(supabase, input.yard, pair.cargo_transfers.transfer_date)
   if (gate) return gate
 
@@ -198,8 +204,8 @@ export async function saveTransferPair(input: {
       laden_fridge_log_id: input.ladenFridgeLogId,
       laden_container_no: ladenNo,
       empty_container_no: empty || null,
-      freeze_choice: input.freezeChoice,
-      set_point: input.freezeChoice === 'freeze' ? input.setPoint : null,
+      freeze_choice: steel ? null : input.freezeChoice,
+      set_point: !steel && input.freezeChoice === 'freeze' ? input.setPoint : null,
     })
     .eq('id', input.pairId)
   if (error) return dbError(error)
@@ -321,7 +327,7 @@ export async function adjustTransferQuantity(
   const supabase = await createClient()
   const { data: transfer, error: findError } = await supabase
     .from('cargo_transfers')
-    .select('transfer_id, status, yard_code, quantity, transfer_date')
+    .select('transfer_id, status, yard_code, quantity, transfer_date, container_type')
     .eq('transfer_id', transferId)
     .maybeSingle<{
       transfer_id: string
@@ -329,6 +335,7 @@ export async function adjustTransferQuantity(
       yard_code: string
       quantity: number
       transfer_date: string
+      container_type: TransferContainerType
     }>()
   if (findError) return dbError(findError)
   if (!transfer || transfer.yard_code !== yard) return { error: '搵唔到過貨表。' }
@@ -351,7 +358,7 @@ export async function adjustTransferQuantity(
     const toAdd = Array.from({ length: nextQty - current.length }, (_, i) => ({
       transfer_id: transferId,
       pair_no: start + i,
-      freeze_choice: 'freeze' as FreezeOption,
+      ...(transfer.container_type === 'steel' ? {} : { freeze_choice: 'freeze' as FreezeOption }),
     }))
     const { error } = await supabase.from('cargo_transfer_pairs').insert(toAdd)
     if (error) return dbError(error)
