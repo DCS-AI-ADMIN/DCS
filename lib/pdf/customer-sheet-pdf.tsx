@@ -11,7 +11,7 @@ const HEAD_BG = '#e8edf2'
 const ROWS_PER_PAGE = 30
 
 /** Keep a whole token on one line. Script breaks (e.g. "*" vs letters) must not gain a hyphen. */
-const noHyphen = (word: string) => [{ string: word, hyphen: null as const }]
+const noHyphen = (word: string) => [{ string: word, hyphen: null }]
 
 /** Shrink so the string stays inside the column. em is the glyph width relative to font size. */
 function fitFontSize(text: string, colWidth: number, base: number, em: number) {
