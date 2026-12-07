@@ -20,7 +20,7 @@ export function registerPdfFonts() {
   // a private container number is split after "*" and the hyphen showed up as "*-".
   Font.registerHyphenationCallback((word) => {
     if (/[\u3000-\u9fff\uff00-\uffef]/.test(word)) {
-      return Array.from(word).map((string) => ({ string, hyphen: null as const }))
+      return Array.from(word).map((string) => ({ string, hyphen: null }))
     }
     return [{ string: word, hyphen: null }]
   })
