@@ -57,7 +57,7 @@ export async function finalizeClosing(
     persist.internal || persist.customers > 0 || persist.fuel || persist.transfer
   if (persist.errors.length && !wrotePdf) {
     console.error('[closing] pdf persist failed', yard, date, persist)
-    refresh(yard)
+    // Do NOT revalidatePath here — it remounts the closing page and kills the mail picker dialog.
     return {
       ok: `已埋數，但 PDF 封存失敗（${persist.errors[0]}）。請去文件庫重新封存。`,
       next: String(data),
@@ -71,15 +71,20 @@ export async function finalizeClosing(
   }
 
   const prepared = await prepareClosingEmailQueue(yard, date, session.user.id)
-  refresh(yard)
+  // Defer revalidatePath until after the client finishes the mail picker (see refreshAfterClosing).
   return {
     ok: prepared.dispatches.length > 0 ? '已埋數，請勾選要寄嘅電郵' : '已埋數',
     next: String(data),
     dispatches: prepared.dispatches,
     mailNote: prepared.mailNote,
-    // Always open mail step after close so user sees list or the reason it's empty
     showMailPicker: true,
   }
+}
+
+/** Call after mail picker finishes so UI refresh does not dismiss the dialog mid-step. */
+export async function refreshAfterClosing(yard: string): Promise<void> {
+  await requireUser()
+  refresh(yard)
 }
 
 /** Build pending queue after close; reset previously-sent rows so picker can show them again. */
