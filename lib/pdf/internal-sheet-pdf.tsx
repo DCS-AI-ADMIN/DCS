@@ -21,7 +21,11 @@ const ALERT = '#b42318'
 const ROWS_PER_PAGE = 25
 /** 櫃號收窄約 3 字元，空間撥畀入場；入場／離場長字串靠縮字唔拉高行. */
 const W = { idx: 18, container: 78, customer: 66, entry: 68, setPoint: 44, exit: 50, remark: 60 }
-const TEMP_MIN = 22
+/** Narrower than the old flex columns so P.O can sit before 備註. */
+const TEMP_W = 32
+const PO_MIN = 64
+/** A4 landscape width minus the page's horizontal padding. */
+const PAGE_INNER = 841.89 - 40
 const MOMENT_FS = 9
 const MOMENT_FS_MIN = 6
 
@@ -54,6 +58,7 @@ const s = StyleSheet.create({
     paddingVertical: 2.5,
     paddingHorizontal: 1.5,
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   center: { textAlign: 'center' },
   alert: { color: ALERT, fontWeight: 700 },
@@ -67,6 +72,26 @@ function momentFontSize(text: string, colWidth: number) {
   const needed = text.length * MOMENT_FS * 0.55
   if (needed <= avail) return MOMENT_FS
   return Math.max(MOMENT_FS_MIN, Math.round((avail / (text.length * 0.55)) * 10) / 10)
+}
+
+/** Shrink so a whole P.O or temperature stays inside its column. */
+function fitFontSize(text: string, colWidth: number, base: number, em: number, min: number) {
+  if (!text) return base
+  const avail = Math.max(8, colWidth - 4)
+  if (text.length * base * em <= avail) return base
+  return Math.max(min, Math.floor((avail / (text.length * em)) * 10) / 10)
+}
+
+function columnWidths(slotCount: number) {
+  const fixed = W.idx + W.container + W.customer + W.entry + W.setPoint + W.exit + W.remark
+  const slots = Math.max(slotCount, 0)
+  let temp = TEMP_W
+  let po = PAGE_INNER - fixed - slots * temp
+  if (po < PO_MIN && slots > 0) {
+    po = PO_MIN
+    temp = Math.max(24, (PAGE_INNER - fixed - po) / slots)
+  }
+  return { temp, po: Math.max(PO_MIN, po) }
 }
 
 function chunkRows<T>(rows: T[], size: number) {
@@ -119,6 +144,7 @@ export function InternalSheetPdf({
   const newToday = rows.filter((r) => r.isNewToday).length
   const pages = chunkRows(rows, ROWS_PER_PAGE)
   const totalPages = pages.length
+  const cols = columnWidths(slots.length)
 
   return (
     <Document title={`雪櫃表 ${yard.code} ${date}`} author="港龍貨櫃">
@@ -154,11 +180,12 @@ export function InternalSheetPdf({
               <HeadCell width={W.entry} text="入場" />
               <HeadCell width={W.setPoint} text="SET POINT" fontSize={7} />
               {slots.map((slot) => (
-                <View key={slot.slot_time} style={[s.cell, { flex: 1, minWidth: TEMP_MIN }]}>
+                <View key={slot.slot_time} style={[s.cell, { width: cols.temp }]}>
                   <Text style={[s.center, { fontSize: 7 }]}>{slot.label || slotKey(slot.slot_time)}</Text>
                 </View>
               ))}
               <HeadCell width={W.exit} text="離場" />
+              <HeadCell width={cols.po} text="P.O" fontSize={8} />
               <HeadCell width={W.remark} text="備註" />
             </View>
 
@@ -181,8 +208,15 @@ export function InternalSheetPdf({
                   {slots.map((slot) => {
                     const r = cellDisplay(row, slot, date)
                     return (
-                      <View key={slot.slot_time} style={[s.cell, { flex: 1, minWidth: TEMP_MIN }]}>
-                        <Text style={[s.center, { fontSize: 8 }, r.alert ? s.alert : {}]} wrap={false}>
+                      <View key={slot.slot_time} style={[s.cell, { width: cols.temp }]}>
+                        <Text
+                          style={[
+                            s.center,
+                            { fontSize: fitFontSize(r.text, cols.temp, 8, 0.55, 5.5) },
+                            r.alert ? s.alert : {},
+                          ]}
+                          wrap={false}
+                        >
                           {r.text}
                         </Text>
                       </View>
@@ -193,6 +227,12 @@ export function InternalSheetPdf({
                     text={exitText}
                     center
                     fontSize={momentFontSize(exitText, W.exit)}
+                  />
+                  <BodyCell
+                    width={cols.po}
+                    text={row.po ?? ''}
+                    center
+                    fontSize={fitFontSize(row.po ?? '', cols.po, 8, 0.56, 4)}
                   />
                   <BodyCell
                     width={W.remark}
