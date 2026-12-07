@@ -66,29 +66,27 @@ export function CreateUserForm({ yards }: { yards: YardOption[] }) {
           />
         </div>
         <div className="flex flex-col gap-2">
-          <Label htmlFor="new-smtp-email">寄件電郵（Gmail／Google，可選）</Label>
+          <Label htmlFor="new-smtp-email">寄件電郵（可選）</Label>
           <Input
             id="new-smtp-email"
             name="smtp_email"
             type="email"
             autoComplete="off"
             className="h-10"
-            placeholder="例如 dcs.k.lui@gmail.com"
+            placeholder="例如 k@dragoncontainer.com.hk"
           />
         </div>
         <div className="flex flex-col gap-2">
-          <Label htmlFor="new-smtp">寄件 App Password（可選）</Label>
+          <Label htmlFor="new-smtp">寄件電郵密碼（可選）</Label>
           <Input
             id="new-smtp"
             name="smtp_app_password"
             type="password"
             autoComplete="new-password"
             className="h-10"
-            placeholder="abcd efgh ijkl mnop"
+            placeholder="該電郵登入密碼"
           />
-          <p className="text-xs text-muted-foreground">
-            完整 16 位應用程式密碼；寄件電郵要係產生呢組密碼嘅 Google 帳號。
-          </p>
+          <p className="text-xs text-muted-foreground">填寄件電郵嘅登入密碼；唔使應用程式密碼。</p>
         </div>
       </div>
       <UserFields idPrefix="new" yards={yards} />

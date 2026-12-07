@@ -26,7 +26,7 @@ export async function listUsersWithMailSmtp(userIds: string[]) {
 }
 
 /**
- * Prefer the acting user's stored SMTP Gmail + App Password;
+ * Prefer the acting user's stored SMTP email + login password;
  * fall back to shared GMAIL_* env (legacy / emergency).
  */
 export async function resolveMailSender(userId: string | null | undefined): Promise<MailSender | null> {
@@ -47,7 +47,7 @@ export async function resolveMailSender(userId: string | null | undefined): Prom
 
     if (secret?.smtp_password_cipher && smtpEmail) {
       try {
-        const pass = decryptSecret(secret.smtp_password_cipher).replace(/\s+/g, '')
+        const pass = decryptSecret(secret.smtp_password_cipher).trim()
         if (pass) {
           const display =
             (auth.user?.user_metadata?.display_name as string | undefined)?.trim() || 'DCS'

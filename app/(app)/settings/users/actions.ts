@@ -59,7 +59,7 @@ export async function createUser(_prev: UserFormState, formData: FormData): Prom
   if (password.length < 8) return { error: '初始密碼最少 8 個字元。' }
   if (role !== 'admin' && yardCodes.length === 0) return { error: '員工同只讀帳號最少要分配一個場。' }
   if (smtpAppPassword && !(smtpEmailInput || emailInput)) {
-    return { error: '要設定寄件 App Password，請先填「寄件電郵」（Google／Gmail 帳號）。' }
+    return { error: '要設定寄件電郵密碼，請先填「寄件電郵」。' }
   }
 
   const { data: taken } = await admin
@@ -108,7 +108,7 @@ export async function createUser(_prev: UserFormState, formData: FormData): Prom
         error:
           err instanceof Error
             ? `用戶已建立，但寄件設定失敗：${err.message}`
-            : '用戶已建立，但寄件 App Password 儲存失敗，請再編輯儲存。',
+            : '用戶已建立，但寄件電郵密碼儲存失敗，請再編輯儲存。',
       }
     }
   }
@@ -206,7 +206,7 @@ export async function updateUser(_prev: UserFormState, formData: FormData): Prom
         smtpEmail = normalizeEmail(existingSmtp?.smtp_email ?? '')
       }
       if (!smtpEmail) {
-        return { error: '要設定寄件 App Password，請先填「寄件電郵」（Google／Gmail 帳號）。' }
+        return { error: '要設定寄件電郵密碼，請先填「寄件電郵」。' }
       }
       await upsertUserMailSmtp(
         admin,
@@ -219,7 +219,7 @@ export async function updateUser(_prev: UserFormState, formData: FormData): Prom
     }
   } catch (err) {
     console.error('[users] smtp update failed', err)
-    return { error: err instanceof Error ? err.message : '寄件 App Password 儲存失敗。' }
+    return { error: err instanceof Error ? err.message : '寄件電郵密碼儲存失敗。' }
   }
 
   revalidatePath('/settings/users')

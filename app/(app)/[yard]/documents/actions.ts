@@ -71,7 +71,7 @@ export async function sendDayEmails(yard: string, date: string): Promise<ActionR
     if (!result.configured) {
       return {
         error:
-          '未設定寄件電郵密碼。請喺用戶管理為自己嘅電郵填 Gmail App Password，或設定 GMAIL_USER／GMAIL_APP_PASSWORD。',
+          '未設定寄件電郵密碼。請喺用戶管理填寄件電郵同登入密碼，或設定 GMAIL_USER／GMAIL_APP_PASSWORD。',
       }
     }
     if (result.sent === 0 && result.failed === 0) {

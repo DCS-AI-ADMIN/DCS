@@ -171,7 +171,7 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
         <p className="text-sm text-muted-foreground">
           埋數後會封存 PDF，並自動寄畀已開電郵設定嘅客戶。文件庫可重寄失敗／補寄。
           {!mailReady && session.role === 'admin'
-            ? ' 寄信需喺用戶管理填 Gmail App Password，或設定 GMAIL_USER／GMAIL_APP_PASSWORD。'
+            ? ' 寄信需喺用戶管理填寄件電郵同登入密碼，或設定 GMAIL_USER／GMAIL_APP_PASSWORD。'
             : ''}
         </p>
       </header>

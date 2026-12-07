@@ -48,8 +48,13 @@ async function sendGmailEmail(
     attachments: { filename: string; content: Buffer }[]
   },
 ) {
+  const host = process.env.SMTP_HOST?.trim() || 'smtp.gmail.com'
+  const port = Number(process.env.SMTP_PORT?.trim() || '465')
+  const secure = process.env.SMTP_SECURE?.trim() !== 'false'
   const transporter = nodemailer.createTransport({
-    service: 'gmail',
+    host,
+    port: Number.isFinite(port) ? port : 465,
+    secure,
     auth: { user: sender.user, pass: sender.pass },
   })
 
@@ -108,7 +113,7 @@ async function sendOneDispatch(
 
 /**
  * Send pending/failed email_dispatches for a closed day via Gmail SMTP.
- * Uses the acting user's stored App Password when available; else GMAIL_* env.
+ * Uses the acting user's stored email login password when available; else GMAIL_* env.
  */
 export async function sendDayEmailDispatches(
   yard: string,
