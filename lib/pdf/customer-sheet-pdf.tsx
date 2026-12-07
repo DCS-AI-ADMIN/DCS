@@ -74,7 +74,7 @@ export function CustomerSheetPdf({
   ].filter(Boolean)
   const showPo = customer.po_required
   const pages = chunkRows(rows, ROWS_PER_PAGE)
-  const metaW = { entry: 54, set: 36, exit: 54 }
+  const metaW = { entry: 78, set: 36, exit: 54 }
 
   return (
     <Document title={`${customer.short_code ?? customer.name} ${date}`} author="港龍貨櫃">
@@ -120,7 +120,7 @@ export function CustomerSheetPdf({
                 </View>
               ) : null}
               <View style={[s.cell, { width: metaW.entry }]}>
-                <Text style={s.center}>入場日期</Text>
+                <Text style={s.center}>入場</Text>
               </View>
               <View style={[s.cell, { width: metaW.exit }]}>
                 <Text style={s.center}>離場時間</Text>
@@ -138,6 +138,7 @@ export function CustomerSheetPdf({
             {pageRows.map((row, i) => {
               const rowNo = pageIndex * ROWS_PER_PAGE + i + 1
               const exitText = row.exit_time_display || row.exit_display || ''
+              const entryText = row.entry_pdf || row.entry_display || ''
               const containerW = showPo ? 68 : 78
               const poW = 46
               const po = row.po ?? ''
@@ -165,7 +166,13 @@ export function CustomerSheetPdf({
                     </View>
                   ) : null}
                   <View style={[s.cell, { width: metaW.entry }]}>
-                    <Text style={[s.center, { fontSize: 8 }]}>{row.entry_display ?? ''}</Text>
+                    <Text
+                      hyphenationCallback={noHyphen}
+                      wrap={false}
+                      style={[s.center, { fontSize: fitFontSize(entryText, metaW.entry, 8, 0.72) }]}
+                    >
+                      {entryText}
+                    </Text>
                   </View>
                   <View style={[s.cell, { width: metaW.exit }]}>
                     <Text style={[s.center, { fontSize: 8 }]}>{exitText}</Text>

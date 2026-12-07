@@ -12,6 +12,7 @@ import {
 } from '@/lib/fridge-types'
 import { PDF_FONT } from '@/lib/pdf/fonts'
 import type { YardHeader } from '@/lib/pdf/data'
+import { comparePdfEntry, fmtPdfEntry } from '@/lib/pdf/legacy-format'
 
 const INK = '#1f2328'
 const MUTED = '#5b6470'
@@ -20,7 +21,7 @@ const HEAD_BG = '#e8edf2'
 const ALERT = '#b42318'
 const ROWS_PER_PAGE = 25
 /** 櫃號收窄約 3 字元，空間撥畀入場；入場／離場長字串靠縮字唔拉高行. P.O 同備註一樣寬. */
-const W = { idx: 18, container: 78, customer: 66, entry: 68, setPoint: 44, exit: 50, remark: 60, po: 60 }
+const W = { idx: 18, container: 78, customer: 66, entry: 82, setPoint: 44, exit: 50, remark: 60, po: 60 }
 /** A4 landscape width minus the page's horizontal padding. */
 const PAGE_INNER = 841.89 - 40
 const MOMENT_FS = 9
@@ -60,6 +61,15 @@ const s = StyleSheet.create({
   center: { textAlign: 'center' },
   alert: { color: ALERT, fontWeight: 700 },
 })
+
+/** CJK is about 1em; digits and colon are narrower. Keep 12月07日14:30 on one line. */
+function entryFontSize(text: string, colWidth: number) {
+  if (!text) return 8
+  let units = 0
+  for (const ch of text) units += /[\u3400-\u9fff]/.test(ch) ? 1 : 0.56
+  const size = Math.max(8, colWidth - 4) / Math.max(units, 1)
+  return Math.max(6, Math.min(8, Math.floor(size * 10) / 10))
+}
 
 /** Shrink font so date/time stays on one line inside the column width. */
 function momentFontSize(text: string, colWidth: number) {
@@ -135,10 +145,11 @@ export function InternalSheetPdf({
   slots: SheetSlot[]
   rows: FridgeRow[]
 }) {
-  const onSite = rows.filter((r) => r.exit_date !== date).length
-  const exited = rows.length - onSite
-  const newToday = rows.filter((r) => r.isNewToday).length
-  const pages = chunkRows(rows, ROWS_PER_PAGE)
+  const ordered = [...rows].sort((a, b) => comparePdfEntry(a.entry_at, b.entry_at, a.container_no, b.container_no))
+  const onSite = ordered.filter((r) => r.exit_date !== date).length
+  const exited = ordered.length - onSite
+  const newToday = ordered.filter((r) => r.isNewToday).length
+  const pages = chunkRows(ordered, ROWS_PER_PAGE)
   const totalPages = pages.length
   const cols = columnWidths(slots.length)
 
@@ -187,7 +198,7 @@ export function InternalSheetPdf({
 
             {pageRows.map((row, i) => {
               const rowNo = pageIndex * ROWS_PER_PAGE + i + 1
-              const entryText = moment(row.entry_date, row.entry_at, entryTimeLabel(row), date)
+              const entryText = fmtPdfEntry(row.entry_date, row.entry_at, entryTimeLabel(row))
               const exitText = moment(row.exit_date ?? date, row.exit_at, row.exit_label, date)
               return (
                 <View key={row.id} style={s.tr} wrap={false}>
@@ -198,7 +209,7 @@ export function InternalSheetPdf({
                     width={W.entry}
                     text={entryText}
                     center
-                    fontSize={momentFontSize(entryText, W.entry)}
+                    fontSize={entryFontSize(entryText, W.entry)}
                   />
                   <BodyCell width={W.setPoint} text={row.set_point === null ? '' : row.set_point.toFixed(1)} center />
                   {slots.map((slot) => {

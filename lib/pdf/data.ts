@@ -2,7 +2,7 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { fmtDate, fmtTime, slotKey } from '@/lib/dates'
 import { entryTimeLabel, poFromFields } from '@/lib/fridge-types'
-import { fmtMonthDayZh, fmtTimeLoose } from '@/lib/pdf/legacy-format'
+import { comparePdfEntry, fmtMonthDayZh, fmtPdfEntry, fmtTimeLoose } from '@/lib/pdf/legacy-format'
 
 export type YardHeader = {
   code: string
@@ -34,6 +34,8 @@ export type CustomerSheetRow = {
   po?: string | null
   set_point?: number | null
   entry_display?: string | null
+  /** 入場欄：MM月DD日HH:MM，過貨則 MM月DD日過貨。 */
+  entry_pdf?: string | null
   exit_display?: string | null
   entry_time_display?: string | null
   exit_time_display?: string | null
@@ -144,21 +146,22 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
           : Number(internal_fridge_logs.set_point)
       const entryAt = internal_fridge_logs?.entry_at ?? null
       const exitAt = internal_fridge_logs?.exit_at ?? null
+      const entryLabel = internal_fridge_logs
+        ? entryTimeLabel({
+            entry_label: internal_fridge_logs.entry_label,
+            source: internal_fridge_logs.source,
+            freeze_start_label: internal_fridge_logs.freeze_start_label,
+          })
+        : null
       return {
         ...r,
         po: poFromFields(internal_fridge_logs?.custom_fields ?? r.custom_fields),
         set_point: Number.isFinite(setPoint) ? setPoint : null,
         entry_display: internal_fridge_logs?.entry_date ? fmtMonthDayZh(internal_fridge_logs.entry_date) : '',
+        entry_pdf: fmtPdfEntry(internal_fridge_logs?.entry_date, entryAt, entryLabel),
         exit_display: internal_fridge_logs?.exit_date ? fmtDate(internal_fridge_logs.exit_date) : '',
         entry_time_display: (() => {
-          const label = internal_fridge_logs
-            ? entryTimeLabel({
-                entry_label: internal_fridge_logs.entry_label,
-                source: internal_fridge_logs.source,
-                freeze_start_label: internal_fridge_logs.freeze_start_label,
-              })
-            : null
-          if (label) return label
+          if (entryLabel) return entryLabel
           return entryAt ? fmtTimeLoose(fmtTime(entryAt)) : ''
         })(),
         exit_time_display: internal_fridge_logs?.exit_label
@@ -169,12 +172,7 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
         entry_at: entryAt,
       }
     })
-    .sort((a, b) => {
-      const ae = a.entry_at ?? ''
-      const be = b.entry_at ?? ''
-      if (ae !== be) return ae.localeCompare(be)
-      return a.container_no.localeCompare(b.container_no)
-    })
+    .sort((a, b) => comparePdfEntry(a.entry_at, b.entry_at, a.container_no, b.container_no))
   const slotList = (slots ?? []).map((s) => ({ key: slotKey(s.slot_time), label: s.label || slotKey(s.slot_time) }))
   const known = new Set(slotList.map((s) => s.key))
   const extra = new Set<string>()
