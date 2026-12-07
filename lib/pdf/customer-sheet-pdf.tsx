@@ -10,6 +10,17 @@ const RULE = '#9aa3ad'
 const HEAD_BG = '#e8edf2'
 const ROWS_PER_PAGE = 30
 
+/** Keep a whole token on one line. Script breaks (e.g. "*" vs letters) must not gain a hyphen. */
+const noHyphen = (word: string) => [{ string: word, hyphen: null as const }]
+
+/** Shrink so the string stays inside the column. em is the glyph width relative to font size. */
+function fitFontSize(text: string, colWidth: number, base: number, em: number) {
+  if (!text) return base
+  const avail = Math.max(8, colWidth - 6)
+  if (text.length * base * em <= avail) return base
+  return Math.max(2.5, Math.floor((avail / (text.length * em)) * 10) / 10)
+}
+
 const s = StyleSheet.create({
   page: { fontFamily: PDF_FONT, fontSize: 9, color: INK, paddingTop: 28, paddingBottom: 36, paddingHorizontal: 28 },
   letterhead: { borderBottomWidth: 1.5, borderColor: INK, paddingBottom: 8, marginBottom: 12 },
@@ -23,7 +34,7 @@ const s = StyleSheet.create({
   table: { borderTopWidth: 0.75, borderLeftWidth: 0.75, borderColor: RULE },
   tr: { flexDirection: 'row' },
   th: { backgroundColor: HEAD_BG, fontWeight: 700 },
-  cell: { borderRightWidth: 0.75, borderBottomWidth: 0.75, borderColor: RULE, paddingVertical: 3, paddingHorizontal: 2, justifyContent: 'center' },
+  cell: { borderRightWidth: 0.75, borderBottomWidth: 0.75, borderColor: RULE, paddingVertical: 3, paddingHorizontal: 2, justifyContent: 'center', overflow: 'hidden' },
   center: { textAlign: 'center' },
   footer: {
     position: 'absolute',
@@ -127,17 +138,30 @@ export function CustomerSheetPdf({
             {pageRows.map((row, i) => {
               const rowNo = pageIndex * ROWS_PER_PAGE + i + 1
               const exitText = row.exit_time_display || row.exit_display || ''
+              const containerW = showPo ? 68 : 78
+              const poW = 46
+              const po = row.po ?? ''
               return (
                 <View key={row.container_no} style={s.tr} wrap={false}>
                   <View style={[s.cell, { width: 20 }]}>
                     <Text style={s.center}>{rowNo}</Text>
                   </View>
-                  <View style={[s.cell, { width: showPo ? 68 : 78 }]}>
-                    <Text style={{ fontWeight: 700 }}>{row.container_no}</Text>
+                  <View style={[s.cell, { width: containerW }]}>
+                    <Text
+                      hyphenationCallback={noHyphen}
+                      style={{ fontWeight: 700, fontSize: fitFontSize(row.container_no, containerW, 9, 0.62) }}
+                    >
+                      {row.container_no}
+                    </Text>
                   </View>
                   {showPo ? (
-                    <View style={[s.cell, { width: 46 }]}>
-                      <Text style={s.center}>{row.po ?? ''}</Text>
+                    <View style={[s.cell, { width: poW }]}>
+                      <Text
+                        hyphenationCallback={noHyphen}
+                        style={[s.center, { fontSize: fitFontSize(po, poW, 9, 0.56) }]}
+                      >
+                        {po}
+                      </Text>
                     </View>
                   ) : null}
                   <View style={[s.cell, { width: metaW.entry }]}>
