@@ -5,8 +5,8 @@ import { requireUser } from '@/lib/auth'
 import { ISO_DATE_RE } from '@/lib/dates'
 import type { ActionResult } from '@/lib/fridge-types'
 import {
-  DISPATCH_KIND_LABEL,
   buildEmailDispatchQueue,
+  expandDispatchesForPicker,
   listEmailDispatches,
   type DispatchKind,
 } from '@/lib/mail/dispatch'
@@ -113,9 +113,11 @@ async function prepareClosingEmailQueue(yard: string, date: string, actingUserId
     const customerIds = [
       ...new Set(pending.map((r) => r.customer_id).filter((id): id is string => Boolean(id))),
     ]
+    const pdfIds = [...new Set(pending.flatMap((r) => r.pdf_ids))]
     const nameById = new Map<string, string>()
+    const archivesById = new Map<string, { id: string; doc_type: string }>()
+    const supabase = await createClient()
     if (customerIds.length) {
-      const supabase = await createClient()
       const { data: customers } = await supabase
         .from('customers')
         .select('id, name, short_code')
@@ -126,26 +128,26 @@ async function prepareClosingEmailQueue(yard: string, date: string, actingUserId
         nameById.set(c.id, tag)
       }
     }
+    if (pdfIds.length) {
+      const { data: pdfs } = await supabase
+        .from('pdf_documents')
+        .select('id, doc_type')
+        .in('id', pdfIds)
+        .returns<{ id: string; doc_type: string }[]>()
+      for (const pdf of pdfs ?? []) archivesById.set(pdf.id, pdf)
+    }
 
-    const dispatches: ClosingDispatchItem[] = pending.map((r) => {
-      const base = DISPATCH_KIND_LABEL[r.kind] ?? r.kind
-      const cust = r.customer_id ? nameById.get(r.customer_id) : null
-      return {
-        id: r.id,
-        kind: r.kind,
-        recipient: r.recipient,
-        pdfCount: r.pdf_ids.length,
-        label: cust ? `${base} · ${cust}` : base,
-        customerId: r.customer_id,
-      }
-    })
+    const dispatches = expandDispatchesForPicker(pending, archivesById, nameById)
     if (dispatches.length === 0) {
       return {
         dispatches,
         mailNote: '寄件清單建立後仍然冇待寄項目。',
       }
     }
-    return { dispatches, mailNote: undefined as string | undefined }
+    const mailNote = queue.legacyBundle
+      ? '資料庫尚未套用 migration 068：清單已分開勾選，但請儘快喺 Supabase 執行 068_email_dispatches_per_customer.sql。'
+      : undefined
+    return { dispatches, mailNote }
   } catch (err) {
     const message = err instanceof Error ? err.message : '建立寄件清單失敗'
     console.error('[closing] email queue failed', yard, date, message)

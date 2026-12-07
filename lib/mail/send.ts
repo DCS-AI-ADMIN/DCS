@@ -7,6 +7,7 @@ import { downloadPdfArchive, type PdfArchiveMeta } from '@/lib/pdf/archive'
 import {
   DISPATCH_KIND_LABEL,
   listEmailDispatches,
+  parseDispatchPickerId,
   type EmailDispatch,
 } from '@/lib/mail/dispatch'
 import {
@@ -216,15 +217,76 @@ export async function sendDayEmailDispatches(
   const complete = await assertFridgeSheetCompleteForEmail(yard, date)
   if (!complete.ok) throw new Error(complete.error)
 
-  const onlyIds = opts?.onlyIds ? new Set(opts.onlyIds) : null
-  const rows = (await listEmailDispatches(yard, date))
-    .filter((r) => r.status === 'pending' || r.status === 'failed')
-    .filter((r) => (onlyIds ? onlyIds.has(r.id) : true))
-  if (rows.length === 0) return { sent: 0, failed: 0, skipped: 0, configured: true, senderSource: sender.source }
+  const pendingRows = (await listEmailDispatches(yard, date)).filter(
+    (r) => r.status === 'pending' || r.status === 'failed',
+  )
+  const rowById = new Map(pendingRows.map((r) => [r.id, r]))
 
-  const units = buildSendUnits(rows)
-  const pdfIds = [...new Set(units.flatMap((u) => u.pdfIds))]
-  const archives = await loadArchivesById(pdfIds)
+  // Resolve picker ids (including legacy bundle parts like `${id}::fuel`)
+  type Part = 'internal_fridge' | 'fuel'
+  const selected = new Map<string, { row: EmailDispatch; parts: Set<Part> | 'all' }>()
+  if (opts?.onlyIds?.length) {
+    for (const raw of opts.onlyIds) {
+      const { dispatchId, part } = parseDispatchPickerId(raw)
+      const row = rowById.get(dispatchId)
+      if (!row) continue
+      if (!part) {
+        selected.set(dispatchId, { row, parts: 'all' })
+        continue
+      }
+      const prev = selected.get(dispatchId)
+      if (prev?.parts === 'all') continue
+      const parts = prev?.parts instanceof Set ? prev.parts : new Set<Part>()
+      parts.add(part)
+      selected.set(dispatchId, { row, parts })
+    }
+  } else {
+    for (const row of pendingRows) selected.set(row.id, { row, parts: 'all' })
+  }
+
+  if (selected.size === 0) {
+    return { sent: 0, failed: 0, skipped: 0, configured: true, senderSource: sender.source }
+  }
+
+  // Need archive types before filtering legacy bundle parts
+  const previewPdfIds = [...new Set([...selected.values()].flatMap((s) => s.row.pdf_ids))]
+  const archives = await loadArchivesById(previewPdfIds)
+
+  const workingRows: EmailDispatch[] = []
+  /** For legacy bundles: original pdf set so we can leave unselected parts pending. */
+  const bundleRemainders = new Map<string, string[]>()
+
+  for (const { row, parts } of selected.values()) {
+    if (row.kind !== 'internal_bundle' || parts === 'all') {
+      workingRows.push(row)
+      continue
+    }
+
+    const chosen = row.pdf_ids.filter((pdfId) => {
+      const meta = archives.get(pdfId)
+      if (!meta) return false
+      if (parts.has('internal_fridge') && meta.doc_type === 'internal_fridge') return true
+      if (parts.has('fuel') && meta.doc_type === 'fuel') return true
+      return false
+    })
+    const remainder = row.pdf_ids.filter((id) => !chosen.includes(id))
+    if (remainder.length) bundleRemainders.set(row.id, remainder)
+
+    const kind: EmailDispatch['kind'] =
+      parts.has('internal_fridge') && parts.has('fuel')
+        ? 'internal_bundle'
+        : parts.has('fuel')
+          ? 'fuel'
+          : 'internal_fridge'
+
+    workingRows.push({ ...row, kind, pdf_ids: chosen })
+  }
+
+  if (workingRows.length === 0) {
+    return { sent: 0, failed: 0, skipped: 0, configured: true, senderSource: sender.source }
+  }
+
+  const units = buildSendUnits(workingRows)
   const admin = createAdminClient()
 
   let sent = 0
@@ -242,16 +304,33 @@ export async function sendDayEmailDispatches(
         sender,
         loginCc,
       )
-      const { error } = await admin
-        .from('email_dispatches')
-        .update({
-          status: 'sent',
-          provider_id: providerId,
-          error: null,
-          sent_at: new Date().toISOString(),
-        })
-        .in('id', rowIds)
-      if (error) throw error
+      for (const id of rowIds) {
+        const remainder = bundleRemainders.get(id)
+        if (remainder?.length) {
+          const { error } = await admin
+            .from('email_dispatches')
+            .update({
+              pdf_ids: remainder,
+              status: 'pending',
+              provider_id: providerId,
+              error: null,
+              sent_at: null,
+            })
+            .eq('id', id)
+          if (error) throw error
+        } else {
+          const { error } = await admin
+            .from('email_dispatches')
+            .update({
+              status: 'sent',
+              provider_id: providerId,
+              error: null,
+              sent_at: new Date().toISOString(),
+            })
+            .eq('id', id)
+          if (error) throw error
+        }
+      }
       sent += 1
     } catch (err) {
       const message = err instanceof Error ? err.message : '寄信失敗'
