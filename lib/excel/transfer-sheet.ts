@@ -42,8 +42,8 @@ export async function buildTransferSheetExcel(yard: string, date: string) {
         p.pair_no,
         p.laden_container_no ?? '',
         p.empty_container_no ?? '',
-        p.freeze_choice ? FREEZE_LABELS[p.freeze_choice] : '',
-        p.set_point ?? '',
+        t.container_type === 'steel' || !p.freeze_choice ? '' : FREEZE_LABELS[p.freeze_choice],
+        t.container_type === 'steel' ? '' : (p.set_point ?? ''),
       ])
     }
   }

@@ -29,7 +29,7 @@ import {
   saveTransferPair,
   voidTransfer,
 } from '@/app/(app)/[yard]/transfers/actions'
-import { normalizeContainerNo } from '@/lib/container-no'
+import { CONTAINER_NO_HINT, isValidContainerNo, normalizeContainerNo } from '@/lib/container-no'
 import { addDays } from '@/lib/dates'
 import { NEW_CUSTOMER, type CustomerOption } from '@/lib/fridge-types'
 import { sanitizeTemp } from '@/lib/temp-input'
@@ -50,12 +50,20 @@ import {
 } from '@/lib/transfer-types'
 import { cn } from '@/lib/utils'
 
-function pairBlockers(pair: TransferPair, _linkFridge: boolean) {
+function filledContainerInvalid(raw: string | null | undefined) {
+  const value = normalizeContainerNo(raw ?? '')
+  if (!value) return false
+  return !isValidContainerNo(value)
+}
+
+function pairBlockers(pair: TransferPair, steel: boolean) {
   const issues: string[] = []
   const hasLaden = Boolean(pair.laden_fridge_log_id) || Boolean(pair.laden_container_no?.trim())
   if (!hasLaden) issues.push('未填原重')
+  else if (!pair.laden_fridge_log_id && filledContainerInvalid(pair.laden_container_no)) issues.push('原重櫃號錯誤')
   if (!pair.empty_container_no?.trim()) issues.push('未填過吉')
-  if (!pair.freeze_choice) issues.push('未揀打凍')
+  else if (filledContainerInvalid(pair.empty_container_no)) issues.push('過吉櫃號錯誤')
+  if (!steel && !pair.freeze_choice) issues.push('未揀打凍')
   return issues
 }
 
@@ -229,7 +237,7 @@ export function TransferBoard({
       .filter((t) => {
         const linkFridge = t.container_type === 'reefer' && t.date_mode !== 'before'
         if (linkFridge && sheetStatus !== 'open') return false
-        return t.pairs.every((p) => pairBlockers(p, linkFridge).length === 0)
+        return t.pairs.every((p) => pairBlockers(p, t.container_type === 'steel').length === 0)
       })
       .map((t) => t.transfer_id)
   }, [draftTransfers, sheetStatus])
@@ -640,12 +648,14 @@ function TransferCard({
   const [cancelOpen, setCancelOpen] = useState(false)
   const [blockersOpen, setBlockersOpen] = useState(false)
   const [qtyDraft, setQtyDraft] = useState(String(transfer.quantity))
+  const cardRef = useRef<HTMLElement>(null)
   useEffect(() => {
     setQtyDraft(String(transfer.quantity))
   }, [transfer.quantity])
   const linkFridge = transfer.container_type === 'reefer' && transfer.date_mode !== 'before'
+  const steel = transfer.container_type === 'steel'
   const blockers = transfer.pairs.flatMap((p) =>
-    pairBlockers(p, linkFridge).map((issue) => `第 ${p.pair_no} 對：${issue}`),
+    pairBlockers(p, steel).map((issue) => `第 ${p.pair_no} 對：${issue}`),
   )
   if (linkFridge && !sheetOpen) blockers.unshift('雪櫃表未開日，確認會失敗')
   const canConfirm = blockers.length === 0
@@ -692,7 +702,7 @@ function TransferCard({
   }
 
   return (
-    <article className="rounded-lg border bg-card">
+    <article ref={cardRef} className="rounded-lg border bg-card">
       <header className="flex flex-col gap-3 rounded-t-lg border-b bg-muted/20 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           <h3 className="font-semibold tracking-tight">
@@ -777,6 +787,10 @@ function TransferCard({
                     : '資料已齊，正式確認過貨'
                 }
                 onClick={() => {
+                  if (cardRef.current?.querySelector('[aria-invalid="true"]')) {
+                    toast.error('櫃號錯誤，未儲存，請先改正確')
+                    return
+                  }
                   if (!canConfirm) {
                     toast.error(blockers[0] ?? '資料未齊，請先填完或儲存草稿稍後再改')
                     return
@@ -908,19 +922,25 @@ function TransferCard({
                     <th className="px-2 py-1.5 text-left font-medium">#</th>
                     <th className="px-2 py-1.5 text-left font-medium">原重</th>
                     <th className="px-2 py-1.5 text-left font-medium">過吉</th>
-                    <th className="px-2 py-1.5 text-left font-medium">打凍</th>
+                    {!steel && <th className="px-2 py-1.5 text-left font-medium">打凍</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {transfer.pairs.map((p) => (
                     <tr key={p.id} className="border-b last:border-b-0">
                       <td className="px-2 py-1.5 font-mono tabular-nums">{p.pair_no}</td>
-                      <td className="px-2 py-1.5 font-mono">{p.laden_container_no ?? '—'}</td>
-                      <td className="px-2 py-1.5 font-mono">{p.empty_container_no ?? '—'}</td>
-                      <td className="px-2 py-1.5">
-                        {p.freeze_choice ? FREEZE_LABELS[p.freeze_choice] : '—'}
-                        {p.freeze_choice === 'freeze' && p.set_point != null ? ` ${p.set_point}` : ''}
+                      <td className={cn('px-2 py-1.5 font-mono', !p.laden_fridge_log_id && filledContainerInvalid(p.laden_container_no) && 'font-semibold text-destructive')}>
+                        {p.laden_container_no ?? '—'}
                       </td>
+                      <td className={cn('px-2 py-1.5 font-mono', filledContainerInvalid(p.empty_container_no) && 'font-semibold text-destructive')}>
+                        {p.empty_container_no ?? '—'}
+                      </td>
+                      {!steel && (
+                        <td className="px-2 py-1.5">
+                          {p.freeze_choice ? FREEZE_LABELS[p.freeze_choice] : '—'}
+                          {p.freeze_choice === 'freeze' && p.set_point != null ? ` ${p.set_point}` : ''}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -982,6 +1002,7 @@ function TransferCard({
                 transfer.customer_id,
               )}
               linkFridge={linkFridge}
+              showFreeze={!steel}
               layout="card"
               onLadenChange={onLadenChange}
             />
@@ -996,8 +1017,8 @@ function TransferCard({
               <th className="w-14 px-4 py-2.5 text-left font-medium">#</th>
               <th className="min-w-[14rem] px-3 py-2.5 text-left font-medium">原重</th>
               <th className="min-w-[12rem] px-3 py-2.5 text-left font-medium">過吉</th>
-              <th className="min-w-[10rem] px-3 py-2.5 text-left font-medium">打凍</th>
-              <th className="w-36 px-3 py-2.5 text-left font-medium">Set Point</th>
+              {!steel && <th className="min-w-[10rem] px-3 py-2.5 text-left font-medium">打凍</th>}
+              {!steel && <th className="w-36 px-3 py-2.5 text-left font-medium">Set Point</th>}
               {canEdit && <th className="w-24 px-3 py-2.5 text-left font-medium">狀態</th>}
             </tr>
           </thead>
@@ -1015,6 +1036,7 @@ function TransferCard({
                   transfer.customer_id,
                 )}
                 linkFridge={linkFridge}
+                showFreeze={!steel}
                 layout="row"
                 onLadenChange={onLadenChange}
               />
@@ -1038,6 +1060,7 @@ function LadenSearchSelect({
   pairId,
   onPick,
   onManual,
+  invalid = false,
 }: {
   value: string
   displayNo?: string
@@ -1046,6 +1069,7 @@ function LadenSearchSelect({
   pairId: string
   onPick: (id: string) => void
   onManual: (containerNo: string) => void
+  invalid?: boolean
 }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -1254,7 +1278,9 @@ function LadenSearchSelect({
           requestAnimationFrame(() => focusEmptyForPair(pairId))
         }}
         placeholder="搜尋／手打櫃號"
-        className="h-9 font-mono"
+        title={invalid ? CONTAINER_NO_HINT : undefined}
+        aria-invalid={invalid || undefined}
+        className={cn('h-9 font-mono', invalid && 'border-destructive text-destructive')}
         autoComplete="off"
         data-transfer-laden={pairId}
         enterKeyHint="next"
@@ -1270,6 +1296,7 @@ function PairEditor({
   canEdit,
   ladenOptions,
   linkFridge,
+  showFreeze,
   layout,
   onLadenChange,
 }: {
@@ -1278,6 +1305,7 @@ function PairEditor({
   canEdit: boolean
   ladenOptions: LadenCandidate[]
   linkFridge: boolean
+  showFreeze: boolean
   layout: 'row' | 'card'
   onLadenChange: (pairId: string, ladenId: string) => void
 }) {
@@ -1325,11 +1353,11 @@ function PairEditor({
 
   // UI defaults to 打凍; persist once so confirm checklist / RPC see a real value.
   useEffect(() => {
-    if (!canEdit || pair.freeze_choice != null || seededFreeze.current) return
+    if (!showFreeze || !canEdit || pair.freeze_choice != null || seededFreeze.current) return
     seededFreeze.current = true
     persist({ freeze: 'freeze' })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- seed once when draft pair lacks freeze_choice
-  }, [canEdit, pair.freeze_choice])
+  }, [canEdit, pair.freeze_choice, showFreeze])
 
   useEffect(() => {
     return () => {
@@ -1378,6 +1406,14 @@ function PairEditor({
       freeze: next?.freeze ?? freezeRef.current,
       setPoint: next?.setPoint ?? setPointRef.current,
     }
+    const ladenBad = !snapshot.ladenId && filledContainerInvalid(snapshot.ladenNo)
+    const emptyBad = filledContainerInvalid(snapshot.emptyNo)
+    if (ladenBad || emptyBad) {
+      if (debounceTimer.current) clearTimeout(debounceTimer.current)
+      setSaveError(false)
+      return
+    }
+
     if (
       snapshot.ladenId === saved.current.ladenId &&
       snapshot.ladenNo === saved.current.ladenNo &&
@@ -1419,7 +1455,18 @@ function PairEditor({
   }
   persistRef.current = (immediate = true) => persist(undefined, immediate)
 
-  const statusLabel = pending ? '儲存中…' : saveError ? '儲存失敗' : dirty ? '未存' : '已自動存'
+  const ladenInvalid = !ladenId && filledContainerInvalid(ladenNo)
+  const emptyInvalid = filledContainerInvalid(emptyNo)
+  const numberError = ladenInvalid || emptyInvalid
+  const statusLabel = pending
+    ? '儲存中…'
+    : numberError
+      ? '櫃號錯誤'
+      : saveError
+        ? '儲存失敗'
+        : dirty
+          ? '未存'
+          : '已自動存'
 
   function pickLaden(id: string) {
     if (!id) {
@@ -1462,6 +1509,7 @@ function PairEditor({
       options={ladenOptions}
       disabled={!canEdit}
       pairId={pair.id}
+      invalid={ladenInvalid}
       onPick={pickLaden}
       onManual={commitManualLaden}
     />
@@ -1478,7 +1526,9 @@ function PairEditor({
         if (!focusEmptyForPair(pair.id)) e.currentTarget.blur()
       }}
       placeholder="原重櫃號"
-      className="h-9 font-mono"
+      title={ladenInvalid ? CONTAINER_NO_HINT : undefined}
+      aria-invalid={ladenInvalid || undefined}
+      className={cn('h-9 font-mono', ladenInvalid && 'border-destructive text-destructive')}
       disabled={!canEdit}
       readOnly={!canEdit}
       enterKeyHint="next"
@@ -1499,7 +1549,9 @@ function PairEditor({
         if (!focusNextLadenAfter(pair.id) && !focusNextEmptyPair(e.currentTarget)) e.currentTarget.blur()
       }}
       placeholder="過吉櫃號"
-      className="h-9 font-mono"
+      title={emptyInvalid ? CONTAINER_NO_HINT : undefined}
+      aria-invalid={emptyInvalid || undefined}
+      className={cn('h-9 font-mono', emptyInvalid && 'border-destructive text-destructive')}
       disabled={!canEdit}
       readOnly={!canEdit}
       enterKeyHint="next"
@@ -1557,14 +1609,14 @@ function PairEditor({
       <div
         className={cn(
           'flex flex-col gap-3 rounded-md border bg-background/60 p-3 text-sm',
-          dirty && !saveError && 'border-amber-500/50',
-          saveError && 'border-destructive',
+          dirty && !saveError && !numberError && 'border-amber-500/50',
+          (saveError || numberError) && 'border-destructive',
         )}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="font-mono font-semibold">#{pair.pair_no}</div>
           {canEdit && (
-            <span className={cn('text-xs', saveError ? 'text-destructive' : 'text-muted-foreground')}>{statusLabel}</span>
+            <span className={cn('text-xs', saveError || numberError ? 'text-destructive' : 'text-muted-foreground')}>{statusLabel}</span>
           )}
         </div>
         <label className="flex flex-col gap-1">
@@ -1575,28 +1627,32 @@ function PairEditor({
           <span className="text-xs text-muted-foreground">過吉</span>
           {emptyField}
         </label>
-        <div className="flex flex-col gap-1">
-          <span className="text-xs text-muted-foreground">打凍</span>
-          {freezeField}
-        </div>
-        <label className="flex flex-col gap-1">
-          <span className="text-xs text-muted-foreground">Set Point</span>
-          {setPointField}
-        </label>
+        {showFreeze && (
+          <>
+            <div className="flex flex-col gap-1">
+              <span className="text-xs text-muted-foreground">打凍</span>
+              {freezeField}
+            </div>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-muted-foreground">Set Point</span>
+              {setPointField}
+            </label>
+          </>
+        )}
       </div>
     )
   }
 
   return (
-    <tr className={cn('border-b last:border-b-0 align-middle', dirty && !saveError && 'bg-amber-500/5', saveError && 'bg-destructive/5')}>
+    <tr className={cn('border-b last:border-b-0 align-middle', dirty && !saveError && !numberError && 'bg-amber-500/5', (saveError || numberError) && 'bg-destructive/5')}>
       <td className="px-4 py-2.5 font-mono tabular-nums text-muted-foreground">{pair.pair_no}</td>
-      <td className="px-3 py-2.5">{canEdit ? ladenField : <span className="font-mono">{pair.laden_container_no ?? '—'}</span>}</td>
-      <td className="px-3 py-2.5">{canEdit ? emptyField : <span className="font-mono">{pair.empty_container_no ?? '—'}</span>}</td>
-      <td className="px-3 py-2.5">{freezeField}</td>
-      <td className="px-3 py-2.5">{setPointField}</td>
+      <td className="px-3 py-2.5">{canEdit ? ladenField : <span className={cn('font-mono', ladenInvalid && 'font-semibold text-destructive')}>{pair.laden_container_no ?? '—'}</span>}</td>
+      <td className="px-3 py-2.5">{canEdit ? emptyField : <span className={cn('font-mono', emptyInvalid && 'font-semibold text-destructive')}>{pair.empty_container_no ?? '—'}</span>}</td>
+      {showFreeze && <td className="px-3 py-2.5">{freezeField}</td>}
+      {showFreeze && <td className="px-3 py-2.5">{setPointField}</td>}
       {canEdit && (
         <td className="px-3 py-2.5">
-          <span className={cn('text-xs', saveError ? 'text-destructive' : 'text-muted-foreground')}>{statusLabel}</span>
+          <span className={cn('text-xs', saveError || numberError ? 'text-destructive' : 'text-muted-foreground')}>{statusLabel}</span>
         </td>
       )}
     </tr>
