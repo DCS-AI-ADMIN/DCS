@@ -362,6 +362,14 @@ export async function buildEmailDispatchQueue(
       resetSent,
       true,
     )
+    // Drop pre-068 customer rows that have no customer_id (they duplicate the named ones)
+    await admin
+      .from('email_dispatches')
+      .delete()
+      .eq('yard_code', yard)
+      .eq('business_date', date)
+      .in('kind', ['customer_sheet', 'customer_transfer'])
+      .is('customer_id', null)
     return { ...result, planned: mergedPlanned.length, legacyBundle: false }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
@@ -427,7 +435,26 @@ export function expandDispatchesForPicker(
     customerId: string | null
   }[] = []
 
+  // Prefer named customer rows; hide legacy customer_sheet/transfer with null customer_id
+  // when the same recipient already has a named row (same PDF or same kind).
+  const namedCustomerKeys = new Set(
+    rows
+      .filter(
+        (r) =>
+          (r.kind === 'customer_sheet' || r.kind === 'customer_transfer') && r.customer_id,
+      )
+      .map((r) => `${r.kind}::${r.recipient}`),
+  )
+
   for (const row of rows) {
+    if (
+      (row.kind === 'customer_sheet' || row.kind === 'customer_transfer') &&
+      !row.customer_id &&
+      namedCustomerKeys.has(`${row.kind}::${row.recipient}`)
+    ) {
+      continue
+    }
+
     if (row.kind === 'internal_bundle') {
       const fridgePdfIds: string[] = []
       const fuelPdfIds: string[] = []
