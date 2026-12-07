@@ -74,7 +74,7 @@ export function CustomerSheetPdf({
   ].filter(Boolean)
   const showPo = customer.po_required
   const pages = chunkRows(rows, ROWS_PER_PAGE)
-  const metaW = { entry: 78, set: 36, exit: 54 }
+  const metaW = { entry: 70, set: 36, exit: 44 }
 
   return (
     <Document title={`${customer.short_code ?? customer.name} ${date}`} author="港龍貨櫃">
@@ -111,7 +111,7 @@ export function CustomerSheetPdf({
               <View style={[s.cell, { width: 20 }]}>
                 <Text style={s.center}>#</Text>
               </View>
-              <View style={[s.cell, { width: showPo ? 68 : 78 }]}>
+              <View style={[s.cell, { width: showPo ? 86 : 96 }]}>
                 <Text style={s.center}>櫃號</Text>
               </View>
               {showPo ? (
@@ -139,7 +139,7 @@ export function CustomerSheetPdf({
               const rowNo = pageIndex * ROWS_PER_PAGE + i + 1
               const exitText = row.exit_time_display || row.exit_display || ''
               const entryText = row.entry_pdf || row.entry_display || ''
-              const containerW = showPo ? 68 : 78
+              const containerW = showPo ? 86 : 96
               const poW = 46
               const po = row.po ?? ''
               return (
@@ -150,7 +150,7 @@ export function CustomerSheetPdf({
                   <View style={[s.cell, { width: containerW }]}>
                     <Text
                       hyphenationCallback={noHyphen}
-                      style={{ fontWeight: 700, fontSize: fitFontSize(row.container_no, containerW, 9, 0.62) }}
+                      style={[s.center, { fontWeight: 700, fontSize: fitFontSize(row.container_no, containerW, 9, 0.62) }]}
                     >
                       {row.container_no}
                     </Text>
@@ -175,7 +175,13 @@ export function CustomerSheetPdf({
                     </Text>
                   </View>
                   <View style={[s.cell, { width: metaW.exit }]}>
-                    <Text style={[s.center, { fontSize: 8 }]}>{exitText}</Text>
+                    <Text
+                      hyphenationCallback={noHyphen}
+                      wrap={false}
+                      style={[s.center, { fontSize: fitFontSize(exitText, metaW.exit, 8, 0.62) }]}
+                    >
+                      {exitText}
+                    </Text>
                   </View>
                   <View style={[s.cell, { width: metaW.set }]}>
                     <Text style={s.center}>{row.set_point == null ? '' : row.set_point.toFixed(1)}</Text>
