@@ -140,9 +140,7 @@ export function SheetRow({
           )}
         </div>
         <span role="cell" className="hidden pl-2 font-mono text-xs leading-tight tabular-nums md:block">
-          {shownEntryDate !== date && (
-            <span className="block text-muted-foreground">{fmtDate(shownEntryDate).slice(0, 5)}</span>
-          )}
+          <span className="block text-muted-foreground">{fmtDate(shownEntryDate).slice(0, 5)}</span>
           {entryTimeLabel(row) ? (
             <span className="font-sans font-semibold">{entryDisplay}</span>
           ) : (
