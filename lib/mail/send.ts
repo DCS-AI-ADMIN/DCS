@@ -135,6 +135,7 @@ export async function sendDayEmailDispatches(
   yard: string,
   date: string,
   actingUserId?: string | null,
+  opts?: { onlyIds?: string[] },
 ): Promise<SendSummary> {
   const sender = await resolveMailSender(actingUserId)
   if (!sender) {
@@ -159,7 +160,10 @@ export async function sendDayEmailDispatches(
   const complete = await assertFridgeSheetCompleteForEmail(yard, date)
   if (!complete.ok) throw new Error(complete.error)
 
-  const rows = (await listEmailDispatches(yard, date)).filter((r) => r.status === 'pending' || r.status === 'failed')
+  const onlyIds = opts?.onlyIds ? new Set(opts.onlyIds) : null
+  const rows = (await listEmailDispatches(yard, date))
+    .filter((r) => r.status === 'pending' || r.status === 'failed')
+    .filter((r) => (onlyIds ? onlyIds.has(r.id) : true))
   if (rows.length === 0) return { sent: 0, failed: 0, skipped: 0, configured: true, senderSource: sender.source }
 
   const pdfIds = [...new Set(rows.flatMap((r) => r.pdf_ids))]

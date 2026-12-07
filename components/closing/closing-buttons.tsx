@@ -14,13 +14,28 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { finalizeClosing, reopenDay } from '@/app/(app)/[yard]/closing/actions'
+import { ClosingEmailPicker } from '@/components/closing/closing-email-picker'
+import {
+  finalizeClosing,
+  reopenDay,
+  type ClosingDispatchItem,
+} from '@/app/(app)/[yard]/closing/actions'
 import { fmtDate } from '@/lib/dates'
 
 export function FinalizeButton({ yard, date, disabled }: { yard: string; date: string; disabled: boolean }) {
   const [open, setOpen] = useState(false)
   const [pending, start] = useTransition()
+  const [mailOpen, setMailOpen] = useState(false)
+  const [dispatches, setDispatches] = useState<ClosingDispatchItem[]>([])
+  const [nextDate, setNextDate] = useState<string | null>(null)
   const router = useRouter()
+
+  const goNext = (next?: string | null) => {
+    const target = next ?? nextDate ?? date
+    const nextLabel = fmtDate(target)
+    toast.success(`${fmtDate(date)} 已埋數，已開 ${nextLabel}`)
+    router.push(`/${yard}/fridge?date=${target}`)
+  }
 
   const confirm = () =>
     start(async () => {
@@ -30,9 +45,14 @@ export function FinalizeButton({ yard, date, disabled }: { yard: string; date: s
         return
       }
       setOpen(false)
-      const nextLabel = res.next ? fmtDate(res.next) : '下一日'
-      toast.success(`${fmtDate(date)} ${res.ok ?? '已埋數'}，已開 ${nextLabel}`)
-      router.push(`/${yard}/fridge?date=${res.next ?? date}`)
+      const list = res.dispatches ?? []
+      if (list.length > 0) {
+        setDispatches(list)
+        setNextDate(res.next ?? null)
+        setMailOpen(true)
+        return
+      }
+      goNext(res.next)
     })
 
   return (
@@ -46,8 +66,8 @@ export function FinalizeButton({ yard, date, disabled }: { yard: string; date: s
           <DialogHeader>
             <DialogTitle>確認埋 {fmtDate(date)} 嘅數？</DialogTitle>
             <DialogDescription>
-              埋數之後呢日嘅雪櫃表同油表會鎖定，未抄嘅溫度會自動補上，並開下一日。已設定電郵嘅客戶雪櫃表／過貨
-              PDF 會自動寄出（回覆去公司電郵）。只有管理員可以喺最近 7 日內人手重開。
+              埋數之後呢日嘅雪櫃表同油表會鎖定，未抄嘅溫度會自動補上，並開下一日。之後可勾選要寄出嘅電郵。只有管理員可以喺最近
+              7 日內人手重開。
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -58,6 +78,17 @@ export function FinalizeButton({ yard, date, disabled }: { yard: string; date: s
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ClosingEmailPicker
+        yard={yard}
+        date={date}
+        items={dispatches}
+        open={mailOpen}
+        onDone={() => {
+          setMailOpen(false)
+          goNext(nextDate)
+        }}
+      />
     </>
   )
 }
