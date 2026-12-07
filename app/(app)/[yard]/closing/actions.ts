@@ -11,6 +11,7 @@ import {
   type DispatchKind,
 } from '@/lib/mail/dispatch'
 import { isMailConfigured, sendDayEmailDispatches } from '@/lib/mail/send'
+import type { PdfDocType } from '@/lib/pdf/archive'
 import { persistClosingPdfs } from '@/lib/pdf/persist'
 import { createClient } from '@/lib/supabase/server'
 
@@ -115,7 +116,7 @@ async function prepareClosingEmailQueue(yard: string, date: string, actingUserId
     ]
     const pdfIds = [...new Set(pending.flatMap((r) => r.pdf_ids))]
     const nameById = new Map<string, string>()
-    const archivesById = new Map<string, { id: string; doc_type: string }>()
+    const archivesById = new Map<string, { id: string; doc_type: PdfDocType }>()
     const supabase = await createClient()
     if (customerIds.length) {
       const { data: customers } = await supabase
@@ -134,7 +135,7 @@ async function prepareClosingEmailQueue(yard: string, date: string, actingUserId
         .from('pdf_documents')
         .select('id, doc_type')
         .in('id', pdfIds)
-        .returns<{ id: string; doc_type: string }[]>()
+        .returns<{ id: string; doc_type: PdfDocType }[]>()
       if (pdfErr) console.error('[closing] pdf meta lookup failed', pdfErr.message)
       for (const pdf of pdfs ?? []) archivesById.set(pdf.id, pdf)
       if (archivesById.size < pdfIds.length) {
@@ -145,7 +146,7 @@ async function prepareClosingEmailQueue(yard: string, date: string, actingUserId
           .from('pdf_documents')
           .select('id, doc_type')
           .in('id', missing)
-          .returns<{ id: string; doc_type: string }[]>()
+          .returns<{ id: string; doc_type: PdfDocType }[]>()
         for (const pdf of adminPdfs ?? []) archivesById.set(pdf.id, pdf)
       }
     }
