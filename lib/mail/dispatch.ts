@@ -160,6 +160,29 @@ async function upsertPlannedRows(
   return { created, refreshed, skippedSent }
 }
 
+const COMPANY_PACK_KINDS = new Set<DispatchKind>(['internal_fridge', 'fuel', 'internal_bundle'])
+
+/** Drop fridge/fuel rows for an old yard address so a changed 內部寄件電郵 does not leave a second copy. */
+async function dropStaleCompanyPacks(yard: string, date: string, planned: Planned[], existing: EmailDispatch[]) {
+  const keep = new Set(
+    planned
+      .filter((row) => COMPANY_PACK_KINDS.has(row.kind))
+      .map((row) => dispatchKey(row.kind, row.recipient, null)),
+  )
+  if (keep.size === 0) return
+  const staleIds = existing
+    .filter(
+      (row) =>
+        COMPANY_PACK_KINDS.has(row.kind) &&
+        !keep.has(dispatchKey(row.kind, row.recipient, row.customer_id ?? null)),
+    )
+    .map((row) => row.id)
+  if (staleIds.length === 0) return
+  const admin = createAdminClient()
+  const { error } = await admin.from('email_dispatches').delete().in('id', staleIds)
+  if (error) throw error
+}
+
 function toLegacyCompanyBundles(planned: Planned[]): Planned[] {
   const customerRows = planned.filter(
     (row) => row.kind === 'customer_sheet' || row.kind === 'customer_transfer',
@@ -344,6 +367,16 @@ export async function buildEmailDispatchQueue(
 
   const existing = await listEmailDispatches(yard, date)
   const admin = createAdminClient()
+  await dropStaleCompanyPacks(yard, date, mergedPlanned, existing)
+  const keptExisting = existing.filter((row) => {
+    if (!COMPANY_PACK_KINDS.has(row.kind)) return true
+    return mergedPlanned.some(
+      (planned) =>
+        planned.kind === row.kind &&
+        planned.recipient === row.recipient &&
+        (planned.customer_id ?? null) === (row.customer_id ?? null),
+    )
+  })
 
   // Drop legacy combined packs before writing split rows (recreated on schema fallback)
   await admin
@@ -358,7 +391,7 @@ export async function buildEmailDispatchQueue(
       yard,
       date,
       mergedPlanned,
-      existing.filter((row) => row.kind !== 'internal_bundle'),
+      keptExisting.filter((row) => row.kind !== 'internal_bundle'),
       resetSent,
       true,
     )
