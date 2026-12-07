@@ -131,10 +131,10 @@ export function SheetRow({
             </span>
           )}
         </div>
-        <div role="cell" className="hidden min-w-0 md:block">
+        <div role="cell" className="hidden min-w-0 overflow-hidden md:block">
           <span className="block truncate text-base font-medium">{row.customer_name}</span>
           {row.po_required && (
-            <div className="mt-1">
+            <div className="mt-1 min-w-0">
               <PoCell yard={yard} date={date} logId={row.id} initial={row.po ?? ''} disabled={!rowEditable} compact />
             </div>
           )}
