@@ -1,5 +1,6 @@
 import { Badge } from '@/components/ui/badge'
-import { DISPATCH_KIND_LABEL, type EmailDispatch } from '@/lib/mail/dispatch'
+import type { EmailDispatch } from '@/lib/mail/dispatch'
+import { DISPATCH_KIND_LABEL } from '@/lib/mail/dispatch-shared'
 
 const STATUS_LABEL: Record<EmailDispatch['status'], string> = {
   pending: '待寄',

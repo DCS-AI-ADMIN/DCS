@@ -6,7 +6,10 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import type { ClosingDispatchItem } from '@/app/(app)/[yard]/closing/actions'
 import { sendSelectedClosingEmails } from '@/app/(app)/[yard]/closing/actions'
-import { DISPATCH_KIND_LABEL } from '@/lib/mail/dispatch'
+import {
+  DISPATCH_KIND_LABEL,
+  expandClosingPickerItems,
+} from '@/lib/mail/dispatch-shared'
 
 /** Inline picker body (used inside the 埋數 dialog — not a nested Dialog). */
 export function ClosingEmailPickerBody({
@@ -21,12 +24,13 @@ export function ClosingEmailPickerBody({
   onDone: (sent: boolean) => void
 }) {
   const [pending, start] = useTransition()
-  const allIds = useMemo(() => items.map((i) => i.id), [items])
+  const displayItems = useMemo(() => expandClosingPickerItems(items), [items])
+  const allIds = useMemo(() => displayItems.map((i) => i.id), [displayItems])
   const [selected, setSelected] = useState<Set<string>>(() => new Set(allIds))
 
   useEffect(() => {
-    setSelected(new Set(items.map((i) => i.id)))
-  }, [items])
+    setSelected(new Set(displayItems.map((i) => i.id)))
+  }, [displayItems])
 
   const selectAll = () => setSelected(new Set(allIds))
   const clearAll = () => setSelected(new Set())
@@ -64,7 +68,7 @@ export function ClosingEmailPickerBody({
       </div>
 
       <ul className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto">
-        {items.map((item) => {
+        {displayItems.map((item) => {
           const checked = selected.has(item.id)
           const id = `closing-mail-${item.id}`
           const kindLabel = item.label || DISPATCH_KIND_LABEL[item.kind] || item.kind

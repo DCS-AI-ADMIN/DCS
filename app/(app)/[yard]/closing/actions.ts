@@ -129,12 +129,25 @@ async function prepareClosingEmailQueue(yard: string, date: string, actingUserId
       }
     }
     if (pdfIds.length) {
-      const { data: pdfs } = await supabase
+      // Prefer user-scoped read; fall back to admin so picker can still split bundles.
+      const { data: pdfs, error: pdfErr } = await supabase
         .from('pdf_documents')
         .select('id, doc_type')
         .in('id', pdfIds)
         .returns<{ id: string; doc_type: string }[]>()
+      if (pdfErr) console.error('[closing] pdf meta lookup failed', pdfErr.message)
       for (const pdf of pdfs ?? []) archivesById.set(pdf.id, pdf)
+      if (archivesById.size < pdfIds.length) {
+        const { createAdminClient } = await import('@/lib/supabase/admin')
+        const admin = createAdminClient()
+        const missing = pdfIds.filter((id) => !archivesById.has(id))
+        const { data: adminPdfs } = await admin
+          .from('pdf_documents')
+          .select('id, doc_type')
+          .in('id', missing)
+          .returns<{ id: string; doc_type: string }[]>()
+        for (const pdf of adminPdfs ?? []) archivesById.set(pdf.id, pdf)
+      }
     }
 
     const dispatches = expandDispatchesForPicker(pending, archivesById, nameById)

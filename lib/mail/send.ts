@@ -4,12 +4,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { assertFridgeSheetCompleteForEmail } from '@/lib/fridge-fill-estimated'
 import { downloadPdfArchive, type PdfArchiveMeta } from '@/lib/pdf/archive'
-import {
-  DISPATCH_KIND_LABEL,
-  listEmailDispatches,
-  parseDispatchPickerId,
-  type EmailDispatch,
-} from '@/lib/mail/dispatch'
+import { listEmailDispatches, type EmailDispatch } from '@/lib/mail/dispatch'
+import { DISPATCH_KIND_LABEL, parseDispatchPickerId } from '@/lib/mail/dispatch-shared'
 import {
   isEnvMailConfigured,
   resolveLoginEmail,

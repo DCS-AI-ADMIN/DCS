@@ -4,13 +4,19 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { listPdfArchives, type PdfArchiveMeta } from '@/lib/pdf/archive'
 import { EMAIL_RE } from '@/lib/username'
+import {
+  DISPATCH_KIND_LABEL,
+  bundlePartPickerId,
+  type DispatchKind,
+} from '@/lib/mail/dispatch-shared'
 
-export type DispatchKind =
-  | 'internal_bundle' // legacy
-  | 'internal_fridge'
-  | 'fuel'
-  | 'customer_sheet'
-  | 'customer_transfer'
+export type { DispatchKind } from '@/lib/mail/dispatch-shared'
+export {
+  DISPATCH_KIND_LABEL,
+  bundlePartPickerId,
+  expandClosingPickerItems,
+  parseDispatchPickerId,
+} from '@/lib/mail/dispatch-shared'
 
 export type DispatchStatus = 'pending' | 'sent' | 'failed'
 
@@ -23,33 +29,6 @@ export type EmailDispatch = {
   error: string | null
   sent_at: string | null
   customer_id: string | null
-}
-
-export const DISPATCH_KIND_LABEL: Record<DispatchKind, string> = {
-  internal_bundle: '雪櫃表＋油表',
-  internal_fridge: '雪櫃表',
-  fuel: '油表',
-  customer_sheet: '客戶雪櫃表',
-  customer_transfer: '過貨資料',
-}
-
-/** Picker id for one half of a legacy internal_bundle row. */
-export function bundlePartPickerId(dispatchId: string, part: 'internal_fridge' | 'fuel') {
-  return `${dispatchId}::${part}`
-}
-
-export function parseDispatchPickerId(raw: string): {
-  dispatchId: string
-  part: 'internal_fridge' | 'fuel' | null
-} {
-  const id = String(raw ?? '')
-  if (id.endsWith('::internal_fridge')) {
-    return { dispatchId: id.slice(0, -'::internal_fridge'.length), part: 'internal_fridge' }
-  }
-  if (id.endsWith('::fuel')) {
-    return { dispatchId: id.slice(0, -'::fuel'.length), part: 'fuel' }
-  }
-  return { dispatchId: id, part: null }
 }
 
 function normalizeRecipient(raw: string) {
@@ -411,7 +390,22 @@ export async function buildEmailDispatchQueue(
   }
 }
 
-/** Turn DB rows into picker rows; legacy 雪櫃表＋油表 becomes two checkboxes. */
+function classifyBundlePdf(
+  pdfId: string,
+  archivesById: Map<string, Pick<PdfArchiveMeta, 'id' | 'doc_type'>>,
+  index: number,
+  total: number,
+): 'internal_fridge' | 'fuel' {
+  const docType = archivesById.get(pdfId)?.doc_type
+  if (docType === 'fuel') return 'fuel'
+  if (docType === 'internal_fridge') return 'internal_fridge'
+  // No meta: with 2 attachments assume fridge then fuel (historic pack order varies — prefer
+  // fuel last). With other counts, odd indices → fuel.
+  if (total === 2) return index === 0 ? 'internal_fridge' : 'fuel'
+  return index % 2 === 0 ? 'internal_fridge' : 'fuel'
+}
+
+/** Turn DB rows into picker rows; legacy 雪櫃表＋油表 always becomes separate checkboxes. */
 export function expandDispatchesForPicker(
   rows: EmailDispatch[],
   archivesById: Map<string, Pick<PdfArchiveMeta, 'id' | 'doc_type'>>,
@@ -435,39 +429,32 @@ export function expandDispatchesForPicker(
 
   for (const row of rows) {
     if (row.kind === 'internal_bundle') {
-      const metas = row.pdf_ids
-        .map((id) => archivesById.get(id))
-        .filter((m): m is Pick<PdfArchiveMeta, 'id' | 'doc_type'> => Boolean(m))
-      const fridgeIds = metas.filter((m) => m.doc_type === 'internal_fridge').map((m) => m.id)
-      const fuelIds = metas.filter((m) => m.doc_type === 'fuel').map((m) => m.id)
+      const fridgePdfIds: string[] = []
+      const fuelPdfIds: string[] = []
+      row.pdf_ids.forEach((pdfId, index) => {
+        const part = classifyBundlePdf(pdfId, archivesById, index, row.pdf_ids.length)
+        if (part === 'fuel') fuelPdfIds.push(pdfId)
+        else fridgePdfIds.push(pdfId)
+      })
 
-      if (fridgeIds.length) {
+      // Always emit separate rows when the legacy pack has any PDFs — never show「雪櫃表＋油表」
+      if (fridgePdfIds.length) {
         out.push({
           id: bundlePartPickerId(row.id, 'internal_fridge'),
           kind: 'internal_fridge',
           recipient: row.recipient,
-          pdfCount: fridgeIds.length,
+          pdfCount: fridgePdfIds.length,
           label: DISPATCH_KIND_LABEL.internal_fridge,
           customerId: null,
         })
       }
-      if (fuelIds.length) {
+      if (fuelPdfIds.length) {
         out.push({
           id: bundlePartPickerId(row.id, 'fuel'),
           kind: 'fuel',
           recipient: row.recipient,
-          pdfCount: fuelIds.length,
+          pdfCount: fuelPdfIds.length,
           label: DISPATCH_KIND_LABEL.fuel,
-          customerId: null,
-        })
-      }
-      if (!fridgeIds.length && !fuelIds.length) {
-        out.push({
-          id: row.id,
-          kind: row.kind,
-          recipient: row.recipient,
-          pdfCount: row.pdf_ids.length,
-          label: DISPATCH_KIND_LABEL.internal_bundle,
           customerId: null,
         })
       }
@@ -488,3 +475,4 @@ export function expandDispatchesForPicker(
 
   return out
 }
+
