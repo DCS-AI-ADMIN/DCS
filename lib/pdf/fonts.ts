@@ -16,9 +16,13 @@ export function registerPdfFonts() {
       { src: path.join(dir, 'NotoSansTC-Bold.otf'), fontWeight: 700 },
     ],
   })
-  // CJK text has no spaces, so let every character be a break opportunity.
-  Font.registerHyphenationCallback((word) =>
-    /[\u3000-\u9fff\uff00-\uffef]/.test(word) ? Array.from(word).flatMap((c) => [c, '']) : [word],
-  )
+  // CJK has no spaces, so each character can break. Never insert a hyphen:
+  // a private container number is split after "*" and the hyphen showed up as "*-".
+  Font.registerHyphenationCallback((word) => {
+    if (/[\u3000-\u9fff\uff00-\uffef]/.test(word)) {
+      return Array.from(word).map((string) => ({ string, hyphen: null as const }))
+    }
+    return [{ string: word, hyphen: null }]
+  })
   registered = true
 }
