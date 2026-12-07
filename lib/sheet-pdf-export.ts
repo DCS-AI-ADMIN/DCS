@@ -1,3 +1,4 @@
+import { resolveWritableDirectoryHandle, sheetDirectoryHandleKey } from '@/lib/directory-handle-store'
 import { exportFileName } from '@/lib/export-file-name'
 import { buildStoreZip } from '@/lib/zip-store'
 import {
@@ -157,6 +158,28 @@ export async function exportSheetBundleAsZip(
       })),
     ),
   }
+}
+
+/** Write into the remembered folder when permission is already granted; otherwise download one ZIP. */
+export async function saveSheetBundleLocally(
+  yard: string,
+  date: string,
+  opts: {
+    live: boolean
+    includeFuel: boolean
+    customers: SheetBundleCustomer[]
+  },
+) {
+  if (canUseDirectoryPicker()) {
+    const root = await resolveWritableDirectoryHandle(sheetDirectoryHandleKey(yard))
+    if (root) {
+      const saved = await exportSheetBundleToDirectory(yard, date, root, opts)
+      return { mode: 'directory' as const, folderName: root.name, ...saved }
+    }
+  }
+  const packed = await exportSheetBundleAsZip(yard, date, opts)
+  downloadBlob(packed.zip, `雪櫃油表_${date}_${yard}.zip`)
+  return { mode: 'zip' as const, count: packed.count, folder: packed.folder }
 }
 
 export function downloadBlob(blob: Blob, name: string) {

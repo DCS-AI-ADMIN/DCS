@@ -89,10 +89,10 @@ export function AppShell({
   const showSettings = settingsOpen || settingsActive
 
   return (
-    <div className="flex min-h-svh flex-col lg:flex-row">
+    <div className="app-shell flex h-full min-h-0 w-full flex-col overflow-hidden lg:flex-row">
       <aside
         className={cn(
-          'hidden shrink-0 flex-col gap-6 overflow-y-auto bg-sidebar py-5 text-sidebar-foreground transition-[width] lg:sticky lg:top-0 lg:flex lg:h-svh',
+          'hidden shrink-0 flex-col gap-6 overflow-y-auto bg-sidebar py-5 text-sidebar-foreground transition-[width] lg:flex lg:h-full',
           collapsed ? 'w-16 px-2' : 'w-60 px-3',
         )}
       >
@@ -201,8 +201,8 @@ export function AppShell({
         </nav>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b bg-card px-4 lg:px-8">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b bg-card px-4 lg:px-8">
           <div className="flex items-center gap-3 lg:hidden">
             <span className="flex size-8 items-center justify-center rounded-md bg-sidebar font-mono text-xs font-semibold text-sidebar-primary">
               DC
@@ -217,7 +217,7 @@ export function AppShell({
 
         <main
           className={cn(
-            'flex-1 px-4 py-6 lg:px-8 lg:pb-8',
+            'min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 py-6 lg:px-8 lg:pb-8',
             (yardNav.length > 0 || (user.role === 'admin' && settingsActive)) && 'pb-24',
           )}
         >

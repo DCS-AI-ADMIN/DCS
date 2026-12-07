@@ -4,8 +4,9 @@ import { revalidatePath } from 'next/cache'
 import { canWrite, requireUser } from '@/lib/auth'
 import { ISO_DATE_RE } from '@/lib/dates'
 import type { ActionResult } from '@/lib/fridge-types'
-import { buildEmailDispatchQueue } from '@/lib/mail/dispatch'
-import { sendDayEmailDispatches } from '@/lib/mail/send'
+import { buildEmailDispatchQueue, listEmailPickerItems } from '@/lib/mail/dispatch'
+import type { ClosingDispatchItem } from '@/app/(app)/[yard]/closing/actions'
+import { isMailConfigured, sendDayEmailDispatches } from '@/lib/mail/send'
 import { persistClosingPdfs } from '@/lib/pdf/persist'
 import { createClient } from '@/lib/supabase/server'
 
@@ -39,6 +40,43 @@ export async function rearchiveDayPdfs(yard: string, date: string): Promise<Acti
     return { ok: `已部分封存（內部 ${result.internal ? 'OK' : '失敗'}，客戶 ${result.customers}），請睇 log。` }
   }
   return { ok: `已重新封存（內部 ${result.internal ? '1' : '0'}，客戶 ${result.customers}）。` }
+}
+
+/** Build the day's mail rows, then return the same checklist used after 埋數. Does not send. */
+export async function openDayEmailPicker(
+  yard: string,
+  date: string,
+): Promise<ActionResult & { dispatches?: ClosingDispatchItem[]; mailNote?: string }> {
+  const session = await requireUser()
+  if (!canWrite(session.role)) return { error: '冇權限建立寄件清單。' }
+  if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
+
+  if (!(await isMailConfigured(session.user.id))) {
+    return {
+      dispatches: [],
+      mailNote: '未設定寄件 App Password／Gmail，略過寄件。可稍後喺用戶管理設定後再寄。',
+    }
+  }
+
+  try {
+    const queue = await buildEmailDispatchQueue(yard, date)
+    const dispatches = await listEmailPickerItems(yard, date)
+    revalidatePath(`/${yard}/documents`)
+    if (queue.planned === 0 && dispatches.length === 0) {
+      return { dispatches: [], mailNote: '冇可寄電郵（未有收件人或未開客戶／DCS 電郵設定）。' }
+    }
+    if (dispatches.length === 0) {
+      return { dispatches, mailNote: '寄件清單建立後仍然冇待寄項目。' }
+    }
+    const mailNote = queue.legacyBundle
+      ? '資料庫尚未套用 migration 068：清單已分開勾選，但請儘快喺 Supabase 執行 068_email_dispatches_per_customer.sql。'
+      : undefined
+    return { dispatches, mailNote }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : '建立寄件清單失敗。'
+    console.error('[documents] email picker failed', yard, date, message)
+    return { error: message }
+  }
 }
 
 export async function buildDayEmailQueue(yard: string, date: string): Promise<ActionResult> {
