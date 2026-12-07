@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Lock, LockOpen } from 'lucide-react'
@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { ClosingEmailPicker } from '@/components/closing/closing-email-picker'
+import { ClosingEmailPickerBody } from '@/components/closing/closing-email-picker'
 import {
   finalizeClosing,
   reopenDay,
@@ -24,16 +24,27 @@ import { fmtDate } from '@/lib/dates'
 
 export function FinalizeButton({ yard, date, disabled }: { yard: string; date: string; disabled: boolean }) {
   const [open, setOpen] = useState(false)
+  const [step, setStep] = useState<'confirm' | 'emails'>('confirm')
   const [pending, start] = useTransition()
-  const [mailOpen, setMailOpen] = useState(false)
   const [dispatches, setDispatches] = useState<ClosingDispatchItem[]>([])
   const [nextDate, setNextDate] = useState<string | null>(null)
+  const finishing = useRef(false)
   const router = useRouter()
 
+  const resetDialog = () => {
+    setStep('confirm')
+    setDispatches([])
+    setNextDate(null)
+    finishing.current = false
+  }
+
   const goNext = (next?: string | null) => {
+    if (finishing.current) return
+    finishing.current = true
     const target = next ?? nextDate ?? date
-    const nextLabel = fmtDate(target)
-    toast.success(`${fmtDate(date)} 已埋數，已開 ${nextLabel}`)
+    toast.success(`${fmtDate(date)} 已埋數，已開 ${fmtDate(target)}`)
+    setOpen(false)
+    resetDialog()
     router.push(`/${yard}/fridge?date=${target}`)
   }
 
@@ -44,51 +55,81 @@ export function FinalizeButton({ yard, date, disabled }: { yard: string; date: s
         toast.error(res.error)
         return
       }
-      setOpen(false)
+      setNextDate(res.next ?? null)
       const list = res.dispatches ?? []
       if (list.length > 0) {
         setDispatches(list)
-        setNextDate(res.next ?? null)
-        setMailOpen(true)
+        setStep('emails')
         return
       }
+      if (res.mailNote) toast.message(res.mailNote)
       goNext(res.next)
     })
 
   return (
     <>
-      <Button onClick={() => setOpen(true)} disabled={disabled} className="shrink-0">
+      <Button
+        onClick={() => {
+          resetDialog()
+          setOpen(true)
+        }}
+        disabled={disabled}
+        className="shrink-0"
+      >
         <Lock className="size-4 text-lock" strokeWidth={2.5} aria-hidden="true" />
         確認埋數
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>確認埋 {fmtDate(date)} 嘅數？</DialogTitle>
-            <DialogDescription>
-              埋數之後呢日嘅雪櫃表同油表會鎖定，未抄嘅溫度會自動補上，並開下一日。之後可勾選要寄出嘅電郵。只有管理員可以喺最近
-              7 日內人手重開。
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose render={<Button variant="outline" />}>取消</DialogClose>
-            <Button onClick={confirm} disabled={pending}>
-              {pending ? '埋數中…' : '確認埋數'}
-            </Button>
-          </DialogFooter>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) {
+            if (step === 'emails') {
+              toast.message('已略過今次寄件（清單仍可喺文件庫重寄）')
+              goNext(nextDate)
+              return
+            }
+            setOpen(false)
+            resetDialog()
+          } else {
+            setOpen(true)
+          }
+        }}
+      >
+        <DialogContent className={step === 'emails' ? 'max-h-[85vh] overflow-y-auto sm:max-w-lg' : undefined}>
+          {step === 'confirm' ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>確認埋 {fmtDate(date)} 嘅數？</DialogTitle>
+                <DialogDescription>
+                  埋數之後呢日嘅雪櫃表同油表會鎖定，未抄嘅溫度會自動補上，並開下一日。確認後會列出可寄電郵畀你勾選。只有管理員可以喺最近
+                  7 日內人手重開。
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <DialogClose render={<Button variant="outline" />}>取消</DialogClose>
+                <Button onClick={confirm} disabled={pending}>
+                  {pending ? '埋數中…' : '確認埋數'}
+                </Button>
+              </DialogFooter>
+            </>
+          ) : (
+            <>
+              <DialogHeader>
+                <DialogTitle>選擇要寄出嘅電郵</DialogTitle>
+                <DialogDescription>
+                  預設全部勾選。可按「取消全部」再自行揀；未勾選嘅可稍後喺文件庫寄出。
+                </DialogDescription>
+              </DialogHeader>
+              <ClosingEmailPickerBody
+                yard={yard}
+                date={date}
+                items={dispatches}
+                onDone={() => goNext(nextDate)}
+              />
+            </>
+          )}
         </DialogContent>
       </Dialog>
-
-      <ClosingEmailPicker
-        yard={yard}
-        date={date}
-        items={dispatches}
-        open={mailOpen}
-        onDone={() => {
-          setMailOpen(false)
-          goNext(nextDate)
-        }}
-      />
     </>
   )
 }

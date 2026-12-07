@@ -37,7 +37,9 @@ function refresh(yard: string) {
 export async function finalizeClosing(
   yard: string,
   date: string,
-): Promise<ActionResult & { next?: string; dispatches?: ClosingDispatchItem[] }> {
+): Promise<
+  ActionResult & { next?: string; dispatches?: ClosingDispatchItem[]; mailNote?: string }
+> {
   const session = await requireUser()
   if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
   const supabase = await createClient()
@@ -55,27 +57,39 @@ export async function finalizeClosing(
       ok: `已埋數，但 PDF 封存未完成（${persist.errors[0]}）。請去文件庫重新封存。`,
       next: String(data),
       dispatches: [],
+      mailNote: `PDF 封存未完成：${persist.errors[0]}`,
     }
   }
 
-  const dispatches = await prepareClosingEmailQueue(yard, date, session.user.id)
+  const prepared = await prepareClosingEmailQueue(yard, date, session.user.id)
   refresh(yard)
   return {
-    ok: dispatches.length > 0 ? '已埋數，請勾選要寄嘅電郵' : '已埋數',
+    ok: prepared.dispatches.length > 0 ? '已埋數，請勾選要寄嘅電郵' : '已埋數',
     next: String(data),
-    dispatches,
+    dispatches: prepared.dispatches,
+    mailNote: prepared.mailNote,
   }
 }
 
 /** Build pending queue after close; return items for the picker (no send yet). */
 async function prepareClosingEmailQueue(yard: string, date: string, actingUserId: string) {
-  if (!(await isMailConfigured(actingUserId))) return [] as ClosingDispatchItem[]
+  if (!(await isMailConfigured(actingUserId))) {
+    return {
+      dispatches: [] as ClosingDispatchItem[],
+      mailNote: '未設定寄件 App Password／Gmail，略過寄件清單。可稍後喺用戶管理設定後去文件庫寄。',
+    }
+  }
 
   try {
     const queue = await buildEmailDispatchQueue(yard, date)
-    if (queue.planned === 0) return []
+    if (queue.planned === 0) {
+      return {
+        dispatches: [] as ClosingDispatchItem[],
+        mailNote: '冇可寄電郵（未有收件人或未開客戶／DCS 電郵設定）。',
+      }
+    }
     const rows = await listEmailDispatches(yard, date)
-    return rows
+    const dispatches = rows
       .filter((r) => r.status === 'pending' || r.status === 'failed')
       .map((r) => ({
         id: r.id,
@@ -83,10 +97,20 @@ async function prepareClosingEmailQueue(yard: string, date: string, actingUserId
         recipient: r.recipient,
         pdfCount: r.pdf_ids.length,
       }))
+    if (dispatches.length === 0) {
+      return {
+        dispatches,
+        mailNote: '寄件清單已建立但冇待寄項目（可能已全部寄出）。',
+      }
+    }
+    return { dispatches, mailNote: undefined as string | undefined }
   } catch (err) {
     const message = err instanceof Error ? err.message : '建立寄件清單失敗'
     console.error('[closing] email queue failed', yard, date, message)
-    return []
+    return {
+      dispatches: [] as ClosingDispatchItem[],
+      mailNote: `寄件清單建立失敗：${message}`,
+    }
   }
 }
 
