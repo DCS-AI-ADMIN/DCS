@@ -2,6 +2,7 @@ import { CreateUserForm } from '@/components/users/create-user-form'
 import { UserRow, type ManagedUser } from '@/components/users/user-row'
 import { requireRole, type AppRole } from '@/lib/auth'
 import { listUsersWithMailSmtp } from '@/lib/mail/credentials'
+import { getUserMailSmtpMeta } from '@/lib/mail/user-smtp'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isPlaceholderEmail } from '@/lib/username'
 
@@ -18,7 +19,11 @@ export default async function UsersPage() {
   ])
 
   const authUsers = authData?.users ?? []
-  const mailSmtpIds = await listUsersWithMailSmtp(authUsers.map((u) => u.id))
+  const userIds = authUsers.map((u) => u.id)
+  const [mailSmtpIds, smtpMeta] = await Promise.all([
+    listUsersWithMailSmtp(userIds),
+    getUserMailSmtpMeta(userIds),
+  ])
 
   const profileMap = new Map((profiles ?? []).map((p) => [p.user_id as string, p]))
   const users: ManagedUser[] = authUsers
@@ -35,6 +40,7 @@ export default async function UsersPage() {
         isActive: (p?.is_active as boolean) ?? false,
         lastSignInAt: u.last_sign_in_at ?? null,
         hasMailSmtp: mailSmtpIds.has(u.id),
+        smtpEmail: smtpMeta.get(u.id)?.smtpEmail ?? '',
       }
     })
     .sort((a, b) => a.displayName.localeCompare(b.displayName, 'zh-Hant'))
@@ -46,9 +52,8 @@ export default async function UsersPage() {
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold">用戶管理</h1>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          管理員可以睇同改全部場；員工可以喺分配咗嘅場輸入紀錄；只讀只可以睇。每位用戶可喺電郵下儲存
-          Gmail App Password；埋數／寄件時會用嗰組電郵寄出雪櫃表、油表、客戶雪櫃表（未設定則用系統
-          GMAIL 環境變數）。
+          管理員可以睇同改全部場；員工可以喺分配咗嘅場輸入紀錄；只讀只可以睇。每位用戶可設定
+          Google 寄件電郵＋16 位 App Password；埋數／寄件會用呢組寄出（未設定則用系統 GMAIL 環境變數）。
         </p>
       </header>
 

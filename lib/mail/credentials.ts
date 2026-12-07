@@ -18,17 +18,6 @@ function envSender(): MailSender | null {
   return { user, pass, from, source: 'env' }
 }
 
-/** Load encrypted SMTP App Password for a profile (service role). */
-export async function userHasMailSmtp(userId: string) {
-  const admin = createAdminClient()
-  const { data } = await admin
-    .from('profile_mail_secrets')
-    .select('user_id')
-    .eq('user_id', userId)
-    .maybeSingle()
-  return Boolean(data)
-}
-
 export async function listUsersWithMailSmtp(userIds: string[]) {
   if (userIds.length === 0) return new Set<string>()
   const admin = createAdminClient()
@@ -37,7 +26,7 @@ export async function listUsersWithMailSmtp(userIds: string[]) {
 }
 
 /**
- * Prefer the acting user's email + stored App Password;
+ * Prefer the acting user's stored SMTP Gmail + App Password;
  * fall back to shared GMAIL_* env (legacy / emergency).
  */
 export async function resolveMailSender(userId: string | null | undefined): Promise<MailSender | null> {
@@ -46,24 +35,26 @@ export async function resolveMailSender(userId: string | null | undefined): Prom
     const [{ data: secret }, { data: auth }] = await Promise.all([
       admin
         .from('profile_mail_secrets')
-        .select('smtp_password_cipher')
+        .select('smtp_password_cipher, smtp_email')
         .eq('user_id', userId)
-        .maybeSingle<{ smtp_password_cipher: string }>(),
+        .maybeSingle<{ smtp_password_cipher: string; smtp_email: string | null }>(),
       admin.auth.admin.getUserById(userId),
     ])
 
-    const emailRaw = auth.user?.email ?? ''
-    const email = isPlaceholderEmail(emailRaw) ? '' : normalizeEmail(emailRaw)
-    if (secret?.smtp_password_cipher && email) {
+    const authEmailRaw = auth.user?.email ?? ''
+    const authEmail = isPlaceholderEmail(authEmailRaw) ? '' : normalizeEmail(authEmailRaw)
+    const smtpEmail = normalizeEmail(secret?.smtp_email ?? '') || authEmail
+
+    if (secret?.smtp_password_cipher && smtpEmail) {
       try {
         const pass = decryptSecret(secret.smtp_password_cipher).replace(/\s+/g, '')
         if (pass) {
           const display =
             (auth.user?.user_metadata?.display_name as string | undefined)?.trim() || 'DCS'
           return {
-            user: email,
+            user: smtpEmail,
             pass,
-            from: `${display} <${email}>`,
+            from: `${display} <${smtpEmail}>`,
             source: 'user',
           }
         }
