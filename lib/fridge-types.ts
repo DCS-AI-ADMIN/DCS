@@ -45,6 +45,8 @@ export type FridgeRow = {
   freeze_stop_at: string | null
   freeze_window_start: string | null
   freeze_window_end: string | null
+  /** 客戶已開即時停凍：離場預設跟實離場時間，即使超時。 */
+  instant_freeze_stop: boolean
   source: 'check_in' | 'transfer_freeze'
   isNewToday: boolean
   readings: Record<string, Reading>

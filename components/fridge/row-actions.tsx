@@ -23,6 +23,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { changeEntryDate, checkOut, deleteCheckIn, setLongRun, undoCheckOut } from '@/app/(app)/[yard]/fridge/actions'
 import { fmtDate, fmtTime, hkDateOf, hkNowRounded } from '@/lib/dates'
+import { cappedFreezeStop, defaultCheckoutFreezeStop } from '@/lib/fridge-freeze-stop'
 import type { ActionResult, FridgeRow } from '@/lib/fridge-types'
 
 export function RowActions({ yard, date, row }: { yard: string; date: string; row: FridgeRow }) {
@@ -268,10 +269,9 @@ function EntryDateDialog({
   )
 }
 
-function defaultFreezeStop(row: FridgeRow, date: string, exitTime: string) {
-  const entryTime = fmtTime(row.entry_at)
-  if (hkDateOf(row.entry_at) >= date) return entryTime
-  return exitTime && exitTime < entryTime ? exitTime : entryTime
+function savedFreezeStop(row: FridgeRow, date: string) {
+  if (!row.freeze_stop_at || hkDateOf(row.freeze_stop_at) !== date) return null
+  return fmtTime(row.freeze_stop_at) || null
 }
 
 function CheckOutTimes({
@@ -279,19 +279,38 @@ function CheckOutTimes({
   date,
   initialExit,
   initialLabel,
+  savedStop,
 }: {
   row: FridgeRow
   date: string
   initialExit: string
   initialLabel: string
+  savedStop: string | null
 }) {
+  const instant = Boolean(row.instant_freeze_stop)
+  const entryTime = fmtTime(row.entry_at)
+  const entryDate = hkDateOf(row.entry_at)
+  const cappedAtOpen = cappedFreezeStop(entryDate, entryTime, date, initialExit)
+  const openLive = instant && (savedStop == null || savedStop === initialExit)
+  const openManual =
+    savedStop != null && savedStop !== (openLive ? initialExit : cappedAtOpen) ? savedStop : null
   const [exitTime, setExitTime] = useState(initialExit)
-  const [manualStop, setManualStop] = useState<string | null>(null)
+  const [live, setLive] = useState(openLive)
+  const [manualStop, setManualStop] = useState<string | null>(openManual)
   const [label, setLabel] = useState(initialLabel)
   const isTransfer = label === '過貨'
-  const autoStop = defaultFreezeStop(row, date, exitTime)
+  const capped = cappedFreezeStop(entryDate, entryTime, date, exitTime)
+  const customerDefault = defaultCheckoutFreezeStop({
+    instant,
+    entryDate,
+    entryTime,
+    sheetDate: date,
+    exitTime,
+  })
+  const autoStop = live ? exitTime : capped
   const stop = manualStop ?? autoStop
-  const overtime = manualStop !== null && manualStop !== autoStop
+  const diverged = stop !== customerDefault
+  const pastEntryClock = Boolean(stop) && stop > entryTime
 
   return (
     <>
@@ -335,13 +354,16 @@ function CheckOutTimes({
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <Label htmlFor={`co-f-${row.id}`}>停凍時間</Label>
-          {overtime && (
+          {diverged && (
             <button
               type="button"
-              onClick={() => setManualStop(null)}
+              onClick={() => {
+                setManualStop(null)
+                setLive(instant)
+              }}
               className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
             >
-              {`還原預設 ${autoStop}`}
+              {`還原預設 ${customerDefault}`}
             </button>
           )}
         </div>
@@ -351,26 +373,50 @@ function CheckOutTimes({
             type="time"
             step={300}
             value={stop}
-            onChange={(e) => setManualStop(e.target.value || null)}
+            onChange={(e) => {
+              setLive(false)
+              setManualStop(e.target.value || null)
+            }}
             className="h-11 flex-1 text-base tabular-nums"
           />
           <Button
             type="button"
-            variant="outline"
-            onClick={() => setManualStop(hkNowRounded())}
-            aria-label="停凍時間設為而家（四捨五入至 5 分鐘）"
+            variant={instant && live ? 'default' : 'outline'}
+            aria-pressed={instant ? live : undefined}
+            onClick={() => {
+              if (instant) {
+                setManualStop(null)
+                setLive((on) => !on)
+                return
+              }
+              setLive(false)
+              setManualStop(hkNowRounded())
+            }}
+            aria-label={
+              instant
+                ? live
+                  ? '關閉即時停凍，改回按入場時刻（不能超時）'
+                  : '開啟即時停凍，停凍跟實離場時間'
+                : '停凍時間設為而家（四捨五入至 5 分鐘）'
+            }
             className="h-11 px-4 text-base"
           >
-            即時
+            {instant ? '即時停凍' : '即時'}
           </Button>
         </div>
         <input type="hidden" name="freeze_stop_time" value={stop} />
         <p className="text-xs leading-relaxed text-muted-foreground">
-          {overtime && stop > fmtTime(row.entry_at)
-            ? `停凍時間 ${stop} 遲過入場時刻 ${fmtTime(row.entry_at)}，會按超時停凍計。`
-            : overtime
-              ? '已手動設定停凍時間，會按呢個時間計。'
-              : `預設按入場時刻 ${fmtTime(row.entry_at)} 自動計；客人要等車到先停凍，可撳「即時」。`}
+          {live && pastEntryClock
+            ? `呢個客戶已開即時停凍，停凍跟實離場 ${stop}（遲過入場時刻 ${entryTime}），會按超時停凍計。`
+            : live
+              ? '呢個客戶已開即時停凍，停凍時間跟實離場時間。'
+              : pastEntryClock
+                ? `停凍時間 ${stop} 遲過入場時刻 ${entryTime}，會按超時停凍計。`
+                : instant && !live && manualStop === null
+                  ? `已關閉即時停凍，改回按入場時刻 ${capped} 計，不會超時。`
+                : diverged
+                  ? '已手動設定停凍時間，會按呢個時間計。'
+                  : `預設按入場時刻 ${entryTime} 自動計，不會超時；客人要等車到先停凍，可撳「即時」。`}
         </p>
       </div>
     </>
@@ -428,6 +474,7 @@ export function CheckOutDialog({
               date={date}
               initialExit={defaultTime ?? hkNowRounded()}
               initialLabel={edit ? (row.exit_label ?? '') : (defaultLabel ?? '')}
+              savedStop={edit ? savedFreezeStop(row, date) : null}
             />
             {state.error && (
               <p role="alert" className="text-sm text-destructive">

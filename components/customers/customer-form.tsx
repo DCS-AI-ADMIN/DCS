@@ -32,6 +32,7 @@ export type Customer = {
   emails: string[]
   freeze_window_start?: string | null
   freeze_window_end?: string | null
+  instant_freeze_stop?: boolean
   is_active: boolean
 }
 
@@ -49,6 +50,7 @@ export function CustomerForm({
   const formRef = useRef<HTMLFormElement>(null)
   const [isVip, setIsVip] = useState(customer?.is_vip ?? false)
   const [poRequired, setPoRequired] = useState(customer?.po_required ?? false)
+  const [instantFreeze, setInstantFreeze] = useState(customer?.instant_freeze_stop ?? false)
   const p = customer ? `c-${customer.id}` : 'c-new'
   const busy = pending || deletePending
 
@@ -61,6 +63,7 @@ export function CustomerForm({
         formRef.current?.reset()
         setIsVip(false)
         setPoRequired(false)
+        setInstantFreeze(false)
       }
       onDone?.()
     }
@@ -150,6 +153,13 @@ export function CustomerForm({
         />
         <Toggle id={`${p}-vip`} name="is_vip" label="VIP" checked={isVip} onCheckedChange={setIsVip} />
         <Toggle id={`${p}-po`} name="po_required" label="需要 P.O 欄" checked={poRequired} onCheckedChange={setPoRequired} />
+        <Toggle
+          id={`${p}-instant`}
+          name="instant_freeze_stop"
+          label="即時停凍（離場跟實時間，超時都計）"
+          checked={instantFreeze}
+          onCheckedChange={setInstantFreeze}
+        />
         {customer && (
           <Toggle id={`${p}-active`} name="is_active" label="啟用" defaultChecked={customer.is_active} />
         )}

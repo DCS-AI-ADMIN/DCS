@@ -66,6 +66,7 @@ export async function saveCustomer(_prev: CustomerFormState, formData: FormData)
     emails,
     freeze_window_start: windowStart,
     freeze_window_end: windowStart ? windowEnd : null,
+    instant_freeze_stop: formData.get('instant_freeze_stop') === 'on',
     is_active: id ? formData.get('is_active') === 'on' : true,
   }
 

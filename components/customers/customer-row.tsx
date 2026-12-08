@@ -21,6 +21,7 @@ export function CustomerRow({ customer }: { customer: Customer }) {
           {customer.print_customer_sheet && <Badge variant="secondary">客戶表</Badge>}
           {customer.print_transfer_sheet && <Badge variant="outline">過貨電郵</Badge>}
           {customer.po_required && <Badge variant="outline">P.O</Badge>}
+          {customer.instant_freeze_stop && <Badge variant="outline">即時停凍</Badge>}
           {!customer.is_active && <Badge variant="destructive">已停用</Badge>}
           <Button
             variant="outline"
