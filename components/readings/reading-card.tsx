@@ -28,6 +28,19 @@ const CARD_BORDER: Partial<Record<ReadingStatus, string>> = {
   rotating_plug: 'border-success/60',
 }
 
+/** Keep「2行」together on the second line instead of splitting the number from 行. */
+function LocationLabel({ location }: { location: string }) {
+  const breakAt = location.indexOf('・')
+  const head = breakAt === -1 ? location : location.slice(0, breakAt)
+  const tail = breakAt === -1 ? '' : location.slice(breakAt + 1)
+  return (
+    <span className="flex flex-col font-mono text-xs font-medium leading-snug tracking-wider text-primary">
+      <span>{head}</span>
+      {tail ? <span className="whitespace-nowrap">{tail}</span> : null}
+    </span>
+  )
+}
+
 const FIELD_STYLE: Partial<Record<ReadingStatus, string>> = {
   alarm: 'border-destructive/60 bg-destructive/5',
   defrost: 'border-warning/60 bg-warning/10',
@@ -223,9 +236,7 @@ export function ReadingCard({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          {item.location && (
-            <span className="font-mono text-xs font-medium uppercase tracking-wider text-primary">{item.location}</span>
-          )}
+          {item.location && <LocationLabel location={item.location} />}
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
             <span className="truncate">{item.customerName}</span>
             {spEditing ? (
