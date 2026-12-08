@@ -11,7 +11,7 @@ export default async function CustomersPage() {
   const { data } = await supabase
     .from('customers')
     .select(
-      'id, name, short_code, is_vip, vip_order, print_customer_sheet, print_transfer_sheet, po_required, po_requirement, doc_title, tel, fax, emails, freeze_window_start, freeze_window_end, is_active',
+      'id, name, short_code, is_vip, vip_order, print_customer_sheet, print_transfer_sheet, po_required, po_requirement, doc_title, tel, fax, emails, freeze_window_start, freeze_window_end, instant_freeze_stop, is_active',
     )
     .order('is_active', { ascending: false })
     .order('name')
@@ -24,7 +24,7 @@ export default async function CustomersPage() {
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold">客戶管理</h1>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          入場時揀嘅客戶喺度設定。英文簡寫會用喺 PDF 檔名；VIP 客戶喺雪櫃表排頭。生客唔再用可喺編輯入面刪除（有紀錄會改停用）。
+          入場時揀嘅客戶喺度設定。英文簡寫會用喺 PDF 檔名；VIP 客戶喺雪櫃表排頭。開啟「即時停凍」後，呢個客戶嘅雪櫃離場會跟實離場時間計停凍，即使已超入場時刻。生客唔再用可喺編輯入面刪除（有紀錄會改停用）。
         </p>
       </header>
 

@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test lib/export-file-name.test.ts lib/fridge-eligibility.test.ts lib/fridge-estimate.test.ts"
+    "test": "node --experimental-strip-types --test lib/export-file-name.test.ts lib/fridge-eligibility.test.ts lib/fridge-estimate.test.ts lib/fridge-freeze-stop.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

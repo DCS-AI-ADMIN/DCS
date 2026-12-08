@@ -23,6 +23,7 @@ function row(overrides: Partial<FridgeRow> = {}): FridgeRow {
     freeze_stop_at: null,
     freeze_window_start: null,
     freeze_window_end: null,
+    instant_freeze_stop: false,
     source: 'check_in',
     isNewToday: true,
     readings: {},

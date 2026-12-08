@@ -36,13 +36,16 @@ async function loadSheetForFill(yard: string, date: string) {
 
   const logList = logs ?? []
   const ids = logList.map((l) => l.id)
-  const customers = new Map<string, { freeze_window_start: string | null; freeze_window_end: string | null }>()
+  const customers = new Map<
+    string,
+    { freeze_window_start: string | null; freeze_window_end: string | null; instant_freeze_stop: boolean }
+  >()
   if (logList.length) {
     const customerIds = [...new Set(logList.map((l) => l.customer_id).filter(Boolean))]
     if (customerIds.length) {
       const { data: cust } = await admin
         .from('customers')
-        .select('id, freeze_window_start, freeze_window_end')
+        .select('id, freeze_window_start, freeze_window_end, instant_freeze_stop')
         .in('id', customerIds)
       for (const c of cust ?? []) customers.set(c.id, c)
     }
@@ -81,7 +84,11 @@ async function loadSheetForFill(yard: string, date: string) {
   }
 
   const rows: FridgeRow[] = logList.map((log) => {
-    const win = customers.get(log.customer_id) ?? { freeze_window_start: null, freeze_window_end: null }
+    const win = customers.get(log.customer_id) ?? {
+      freeze_window_start: null,
+      freeze_window_end: null,
+      instant_freeze_stop: false,
+    }
     return {
       id: log.id,
       container_no: log.container_no,
@@ -106,6 +113,7 @@ async function loadSheetForFill(yard: string, date: string) {
       po_required: false,
       freeze_window_start: win.freeze_window_start,
       freeze_window_end: win.freeze_window_end,
+      instant_freeze_stop: Boolean(win.instant_freeze_stop),
       bk_at: null,
       bk_remind_at: null,
       bk_transfer: false,
