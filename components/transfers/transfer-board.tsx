@@ -463,7 +463,7 @@ function CreateTransferForm({
   const [customerId, setCustomerId] = useState('')
   const [customerName, setCustomerName] = useState('')
   const [dateMode, setDateMode] = useState<TransferDateMode>('today')
-  const [containerType, setContainerType] = useState<TransferContainerType>('reefer')
+  const [containerType, setContainerType] = useState<TransferContainerType | null>(null)
   const [quantity, setQuantity] = useState(1)
   const yesterday = addDays(date, -1)
 
@@ -472,6 +472,10 @@ function CreateTransferForm({
       className="rounded-lg border bg-card p-4"
       onSubmit={(e) => {
         e.preventDefault()
+        if (containerType !== 'reefer' && containerType !== 'steel') {
+          toast.error('請先揀櫃型（雪櫃或鐵櫃）。')
+          return
+        }
         start(async () => {
           const result = await createDraftTransfer({
             yard,
@@ -548,8 +552,10 @@ function CreateTransferForm({
         </fieldset>
 
         <fieldset className="flex min-w-0 flex-col gap-2">
-          <legend className="text-sm font-medium">櫃型</legend>
-          <div className="flex gap-1.5">
+          <legend className="text-sm font-medium">
+            櫃型<span className="text-destructive" aria-hidden="true">*</span>
+          </legend>
+          <div className="flex gap-1.5" role="group" aria-label="櫃型">
             {(Object.keys(CONTAINER_TYPE_LABELS) as TransferContainerType[]).map((type) => (
               <Choice key={type} active={containerType === type} onClick={() => setContainerType(type)}>
                 {CONTAINER_TYPE_LABELS[type]}
@@ -610,11 +616,13 @@ function CreateTransferForm({
         </div>
       </div>
 
-      {containerType === 'reefer' && dateMode !== 'before' && (
+      {!containerType ? (
+        <p className="mt-3 text-xs text-muted-foreground">建立草稿前要揀櫃型（雪櫃或鐵櫃）。</p>
+      ) : containerType === 'reefer' && dateMode !== 'before' ? (
         <p className="mt-3 text-xs text-muted-foreground">
           雪櫃＋非「之前」會連動雪櫃表：原重 08:00 停凍離場，打凍過吉會匯入。
         </p>
-      )}
+      ) : null}
     </form>
   )
 }
