@@ -1,8 +1,9 @@
 'use client'
 
-import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { useRef, type ReactNode, type RefObject } from 'react'
 import { ReadingCard } from '@/components/readings/reading-card'
-import type { Reading } from '@/lib/fridge-types'
+import { readingViewportBottom } from '@/components/readings/reading-focus'
+import type { Reading, ReadingStatus } from '@/lib/fridge-types'
 
 export type ReadingItem = {
   id: string
@@ -14,14 +15,31 @@ export type ReadingItem = {
   anchorId?: string
   longRun?: boolean
   remark?: string
+  /** Uncommitted temperature text, used when the list is opened from one-at-a-time entry. */
+  seedText?: string
 }
 
-function isDone(r?: Reading) {
-  if (!r) return false
-  if (r.confirmed) return true
-  if (r.value !== null) return true
-  if (r.status !== 'normal') return true
-  return false
+export type ReadingLive = {
+  text: string
+  status: ReadingStatus
+  setPoint: number | null
+  recordedAt: string | null
+}
+
+/** Scroll inside <main>. The document itself does not scroll. */
+function revealCard(el: HTMLInputElement) {
+  const scroller = el.closest('main')
+  if (!scroller) return
+  const { top: viewTop, bottom: viewBottom } = readingViewportBottom()
+  const sticky = scroller.querySelector<HTMLElement>('[data-reading-sticky]')
+  const bandTop = Math.max(viewTop, sticky?.getBoundingClientRect().bottom ?? viewTop) + 8
+  const bandBottom = viewBottom - 8
+  const card = el.closest<HTMLElement>('[data-reading-card]') ?? el
+  const cardTop = card.getBoundingClientRect().top
+  const inputBottom = el.getBoundingClientRect().bottom
+  let delta = cardTop - bandTop
+  if (inputBottom - delta > bandBottom) delta += inputBottom - delta - bandBottom
+  if (Math.abs(delta) > 1) scroller.scrollBy({ top: delta, behavior: 'auto' })
 }
 
 export function ReadingList({
@@ -30,6 +48,12 @@ export function ReadingList({
   items,
   editable,
   canEditSetPoint = false,
+  done,
+  onDoneChange,
+  onLiveChange,
+  onOpenFocus,
+  skipBlurRef,
+  toolbar,
   renderActions,
 }: {
   date: string
@@ -37,20 +61,16 @@ export function ReadingList({
   items: ReadingItem[]
   editable: boolean
   canEditSetPoint?: boolean
+  done: ReadonlySet<string>
+  onDoneChange: (id: string, done: boolean) => void
+  onLiveChange?: (id: string, snap: ReadingLive) => void
+  onOpenFocus?: (id: string) => void
+  skipBlurRef?: RefObject<boolean>
+  toolbar?: ReactNode
   renderActions?: (item: ReadingItem) => ReactNode
 }) {
-  const [done, setDone] = useState(() => new Set(items.filter((i) => isDone(i.initial)).map((i) => i.id)))
   const inputs = useRef(new Map<string, HTMLInputElement>())
-
-  const markDone = useCallback((id: string, value: boolean) => {
-    setDone((prev) => {
-      if (prev.has(id) === value) return prev
-      const next = new Set(prev)
-      if (value) next.add(id)
-      else next.delete(id)
-      return next
-    })
-  }, [])
+  const remaining = items.length - done.size
 
   function focusNext(index: number) {
     const next = items[index + 1]
@@ -58,28 +78,8 @@ export function ReadingList({
     const el = inputs.current.get(next.id)
     if (!el) return
     el.focus({ preventScroll: true })
-    liftToTop(el)
-    // The on-screen keypad can open after focus and push the page; lift again once it settles.
-    window.setTimeout(() => liftToTop(el), 350)
+    revealCard(el)
   }
-
-  function liftToTop(el: HTMLElement) {
-    const card = el.closest<HTMLElement>('[data-reading-card]') ?? el
-    const top = card.getBoundingClientRect().top + window.scrollY - stickyOffset() - 8
-    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
-  }
-
-  // Sum the heights of every sticky/fixed bar pinned to the top so the card lands just below them.
-  function stickyOffset() {
-    return [...document.querySelectorAll<HTMLElement>('header, [data-reading-sticky]')]
-      .filter((el) => {
-        const pos = getComputedStyle(el).position
-        return pos === 'sticky' || pos === 'fixed'
-      })
-      .reduce((sum, el) => sum + el.offsetHeight, 0)
-  }
-
-  const remaining = items.length - done.size
 
   return (
     <div className="flex flex-col gap-3">
@@ -94,6 +94,7 @@ export function ReadingList({
           />
         </div>
         <span className="text-sm text-muted-foreground">{remaining === 0 ? '全部抄晒' : `尚餘 ${remaining}`}</span>
+        {toolbar}
       </div>
 
       <ol className="flex flex-col gap-3">
@@ -106,10 +107,13 @@ export function ReadingList({
               slot={slot}
               editable={editable}
               done={done.has(item.id)}
-              onDoneChange={markDone}
+              onDoneChange={onDoneChange}
               onNext={() => focusNext(i)}
               canEditSetPoint={canEditSetPoint}
               actions={renderActions?.(item)}
+              onLiveChange={onLiveChange ? (snap) => onLiveChange(item.id, snap) : undefined}
+              onOpenFocus={onOpenFocus ? () => onOpenFocus(item.id) : undefined}
+              skipBlurRef={skipBlurRef}
               registerInput={(el) => {
                 if (el) inputs.current.set(item.id, el)
                 else inputs.current.delete(item.id)

@@ -3,7 +3,8 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { LayoutGrid, MapPin } from 'lucide-react'
-import { ReadingList, type ReadingItem } from '@/components/readings/reading-list'
+import { ReadingSession } from '@/components/readings/reading-session'
+import { type ReadingItem } from '@/components/readings/reading-list'
 import { MoveDialog, type MoveTarget } from '@/components/routes/move-dialog'
 import { LongRunButton, RemarkButton } from '@/components/routes/container-tools'
 import { boardCellAnchor, readingBayAnchor } from '@/components/routes/anchors'
@@ -85,7 +86,7 @@ export function RouteReading({
       ) : items.length === 0 ? (
         <p className="rounded-md border bg-card p-6 text-sm text-muted-foreground">呢日冇在場櫃。</p>
       ) : (
-        <ReadingList
+        <ReadingSession
           key={slot}
           date={date}
           slot={slot}

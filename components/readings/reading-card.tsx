@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { Check, NotebookPen, Loader2, Pencil } from 'lucide-react'
 import { LongRunMark } from '@/components/long-run-mark'
 import { saveReading, updateSetPoint } from '@/app/(app)/[yard]/fridge/actions'
-import type { ReadingItem } from '@/components/readings/reading-list'
+import type { ReadingItem, ReadingLive } from '@/components/readings/reading-list'
 import { FLAG_STATUSES, StatusIcon } from '@/components/status-icon'
 import { STATUS_LABELS, type ReadingStatus } from '@/lib/fridge-types'
 import { parseTemp, sanitizeTemp, toggleMinus } from '@/lib/temp-input'
@@ -48,6 +48,9 @@ export function ReadingCard({
   registerInput,
   canEditSetPoint = false,
   actions,
+  onLiveChange,
+  onOpenFocus,
+  skipBlurRef,
 }: {
   index: number
   item: ReadingItem
@@ -60,8 +63,13 @@ export function ReadingCard({
   registerInput: (el: HTMLInputElement | null) => void
   canEditSetPoint?: boolean
   actions?: ReactNode
+  onLiveChange?: (snap: ReadingLive) => void
+  onOpenFocus?: () => void
+  skipBlurRef?: { current: boolean }
 }) {
-  const [text, setText] = useState(item.initial?.value != null ? item.initial.value.toFixed(1) : '')
+  const [text, setText] = useState(
+    item.seedText !== undefined ? item.seedText : item.initial?.value != null ? item.initial.value.toFixed(1) : '',
+  )
   const [status, setStatus] = useState<ReadingStatus>(item.initial?.status ?? 'normal')
   const [save, setSave] = useState<SaveState>('idle')
   const [setPoint, setSetPoint] = useState(item.setPoint)
@@ -79,9 +87,19 @@ export function ReadingCard({
     return mutationIdRef.current
   }
 
+  function report(partial: Partial<ReadingLive> = {}) {
+    onLiveChange?.({
+      text: partial.text ?? latest.current,
+      status: partial.status ?? status,
+      setPoint: partial.setPoint ?? setPoint,
+      recordedAt: partial.recordedAt !== undefined ? partial.recordedAt : recordedAtRef.current,
+    })
+  }
+
   function updateText(next: string) {
     latest.current = next
     setText(next)
+    report({ text: next })
   }
 
   async function commit(nextText: string, nextStatus: ReadingStatus, force = false) {
@@ -135,6 +153,7 @@ export function ReadingCard({
     recordedAtRef.current = res.recordedAt ?? null
     mutationIdRef.current = crypto.randomUUID()
     if (latest.current.trim() === trimmed || force) updateText(display)
+    report({ text: latest.current, status: nextStatus, recordedAt: recordedAtRef.current })
     setSave('idle')
     onDoneChange(item.id, value !== null || nextStatus !== 'normal')
     return true
@@ -149,7 +168,8 @@ export function ReadingCard({
   function pickStatus(s: ReadingStatus) {
     const next = s === status ? 'normal' : s
     setStatus(next)
-    commit(text, next)
+    report({ status: next })
+    void commit(latest.current, next)
   }
 
   function startSetPoint() {
@@ -180,6 +200,7 @@ export function ReadingCard({
       return
     }
     setSetPoint(value)
+    report({ setPoint: value })
     setSpEditing(false)
     toast.success(`${item.containerNo} Set Point 已改為 ${value === null ? '—' : value.toFixed(1)}`)
   }
@@ -287,6 +308,19 @@ export function ReadingCard({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {onOpenFocus && (
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault()
+                if (skipBlurRef) skipBlurRef.current = true
+              }}
+              onClick={onOpenFocus}
+              className="h-9 rounded-md border px-2 text-xs font-medium text-primary"
+            >
+              抄呢隻
+            </button>
+          )}
           {actions}
           <span className="flex size-7 items-center justify-center" aria-hidden="true">
             {save === 'saving' ? (
@@ -329,7 +363,10 @@ export function ReadingCard({
             aria-invalid={save === 'error' || undefined}
             placeholder={flagged ? STATUS_LABELS[status] : undefined}
             onChange={(e) => updateText(sanitizeTemp(e.target.value))}
-            onBlur={() => commit(latest.current, status)}
+            onBlur={() => {
+              if (skipBlurRef?.current) return
+              void commit(latest.current, status)
+            }}
             onKeyDown={async (e) => {
               if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                 e.preventDefault()

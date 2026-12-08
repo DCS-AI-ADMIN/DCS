@@ -3,7 +3,8 @@ import { notFound } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { ReadingList, type ReadingItem } from '@/components/readings/reading-list'
+import { ReadingSession } from '@/components/readings/reading-session'
+import { type ReadingItem } from '@/components/readings/reading-list'
 import { canWrite, requireUser } from '@/lib/auth'
 import { fmtDate, fmtTime, fmtWeekday, ISO_DATE_RE, slotKey } from '@/lib/dates'
 import { loadFridgeSheet, paramToSlot, slotToParam } from '@/lib/fridge'
@@ -106,7 +107,7 @@ export default async function ReadingModePage({
           呢個時段冇雪櫃在場。
         </p>
       ) : (
-        <ReadingList key={`${date}-${slot}`} date={date} slot={slot} items={items} editable={editable} />
+        <ReadingSession key={`${date}-${slot}`} date={date} slot={slot} items={items} editable={editable} />
       )}
 
       {absent > 0 && (
