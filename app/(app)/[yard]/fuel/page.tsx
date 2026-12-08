@@ -84,18 +84,20 @@ export default async function FuelPage({
         <OpenDayPanel yard={yard.code} date={date} lastDate={data.lastDate} canOpen={canOpen} canEdit={writer} />
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <OperatorSelect
-              yard={yard.code}
-              date={date}
-              operators={operators}
-              operatorId={data.sheet.operator_id}
-              operatorName={data.sheet.operator_name}
-              editable={editable}
-            />
+          <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
             {editable && !hasOperator && (
               <p className="text-sm text-destructive">埋數前一定要揀使用者。</p>
             )}
+            <div className="ml-auto">
+              <OperatorSelect
+                yard={yard.code}
+                date={date}
+                operators={operators}
+                operatorId={data.sheet.operator_id}
+                operatorName={data.sheet.operator_name}
+                editable={editable}
+              />
+            </div>
           </div>
           <FuelSheet
             yard={yard.code}

@@ -121,7 +121,7 @@ export function FuelSheet({
         <StatCompact label="結餘油缸" value={totals.closingTank} />
         {varianceDefault != null && (
           <span className="text-xs text-muted-foreground">
-            油缸 &lt; {formatFuelQty(varianceDefault)} 會自動補順差；一經產生會保留，之後入油唔會取消
+            出油令油缸結餘低於 {formatFuelQty(varianceDefault)} 會自動補回 {formatFuelQty(varianceDefault)}。之後入油唔會令順差消失。出油入錯刪走後，剩餘順差要人手刪除。
           </span>
         )}
       </div>
@@ -214,7 +214,7 @@ export function FuelSheet({
                     ? `目標 ${formatFuelQty(log.variance_target)}（前 ${formatFuelQty(log.variance_base)}）`
                     : log.note || '—'}
                 </p>
-                {canEdit && log.entry_type !== 'variance' && (
+                {canEdit && (
                   <Button
                     type="button"
                     size="sm"
@@ -276,17 +276,15 @@ export function FuelSheet({
                     </td>
                     {canEdit && (
                       <td className="px-3 py-2">
-                        {log.entry_type !== 'variance' && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            disabled={pending}
-                            onClick={() => setDeleteTarget(log)}
-                          >
-                            刪除
-                          </Button>
-                        )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          disabled={pending}
+                          onClick={() => setDeleteTarget(log)}
+                        >
+                          刪除
+                        </Button>
                       </td>
                     )}
                   </tr>
@@ -302,9 +300,13 @@ export function FuelSheet({
           <DialogHeader>
             <DialogTitle>刪除油表紀錄？</DialogTitle>
             <DialogDescription>
-              {deleteTarget
-                ? `會刪除 #${deleteTarget.day_seq}（${FUEL_ENTRY_LABELS[deleteTarget.entry_type]} · ${displayCompany(deleteTarget)}）。順序號會自動補上。`
-                : ''}
+              {deleteTarget?.entry_type === 'variance'
+                ? `會刪除 #${deleteTarget.day_seq} 順差。出油入錯並刪走之後，順差唔會自動消失，要喺度人手刪除。如果油缸仍然低於目標，刪走之後會再自動補返。`
+                : deleteTarget?.entry_type === 'consumption' && logs.some((log) => log.entry_type === 'variance')
+                  ? `會刪除 #${deleteTarget.day_seq}（${FUEL_ENTRY_LABELS[deleteTarget.entry_type]} · ${displayCompany(deleteTarget)}）。順序號會自動補上。如果呢筆出油曾經令油缸跌破目標，刪走之後剩餘順差要人手再刪。`
+                  : deleteTarget
+                    ? `會刪除 #${deleteTarget.day_seq}（${FUEL_ENTRY_LABELS[deleteTarget.entry_type]} · ${displayCompany(deleteTarget)}）。順序號會自動補上。`
+                    : ''}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -415,7 +417,7 @@ function AddFuelForm({
       ? `會記 油錶 +${amountNum}／油缸 −${amountNum}`
       : entryType === 'refill' && amountNum != null
         ? affectsTank
-          ? `會記 大油缸 +${amountNum}${varianceDefault != null ? `；已有順差會保留喺上方` : ''}`
+          ? `會記 大油缸 +${amountNum}${varianceDefault != null ? `；已有順差會留低，唔會因今次入油消失` : ''}`
           : `只記錄入油至「${refillTarget.trim() || '入油設備'}」，唔會改大油缸結餘`
         : null
 
@@ -490,7 +492,7 @@ function AddFuelForm({
       <div className="flex flex-col gap-1">
         <h2 className="font-semibold">新增紀錄</h2>
         <p className="text-sm text-muted-foreground">
-          直線輸入；Enter 跳下一欄，最後 Enter 加入。油缸低於目標會自動補順差（保留唔取消）；入油會加喺順差下方。入油揀「大油缸」先會改大油缸結餘，發電機等只作記錄。
+          直線輸入；Enter 跳下一欄，最後 Enter 加入。出油令油缸低於目標會自動補回目標；之後入油唔會令順差消失。出油入錯刪走後，剩餘順差要人手刪除。入油揀「大油缸」先會改大油缸結餘，發電機等只作記錄。
         </p>
       </div>
 

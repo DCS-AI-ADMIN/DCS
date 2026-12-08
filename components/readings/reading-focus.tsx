@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Check, Loader2, NotebookPen, Pencil } from 'lucide-react'
 import { updateSetPoint } from '@/app/(app)/[yard]/fridge/actions'
@@ -44,28 +44,85 @@ export function readingViewportBottom() {
   return { top, bottom }
 }
 
-/**
- * Keep the container number and temperature field inside the visible band
- * between the sticky bar and the on-screen keyboard. The page scrolls inside
- * <main>, not the document.
- */
-function pinReadingPair(pair: HTMLElement) {
-  const scroller = pair.closest('main')
-  if (!scroller) return
-  const { top: viewportTop, bottom: viewportBottom } = readingViewportBottom()
-  const sticky = pair.closest('[data-reading-focus]')?.querySelector<HTMLElement>('[data-reading-sticky]')
-  const bandTop = Math.max(viewportTop, sticky?.getBoundingClientRect().bottom ?? viewportTop) + 8
-  const bandBottom = viewportBottom - 8
-  const rect = pair.getBoundingClientRect()
-  const fits = rect.height <= bandBottom - bandTop
-  let delta = 0
-  if (fits) {
-    if (rect.bottom > bandBottom) delta += rect.bottom - bandBottom
-    if (rect.top + delta < bandTop) delta -= bandTop - (rect.top + delta)
-  } else if (rect.bottom > bandBottom || rect.top > bandTop) {
-    delta = rect.bottom - bandBottom
+function keyboardInset() {
+  const viewport = window.visualViewport
+  if (!viewport) return 0
+  return Math.max(0, window.innerHeight - viewport.offsetTop - viewport.height)
+}
+
+/** True when `position:fixed; bottom:0` sits behind the keyboard. */
+function fixedBottomCovered() {
+  const viewport = window.visualViewport
+  if (!viewport) return true
+  const probe = document.createElement('div')
+  probe.style.cssText = 'position:fixed;bottom:0;left:0;width:1px;height:1px;pointer-events:none'
+  document.body.appendChild(probe)
+  const bottom = probe.getBoundingClientRect().bottom
+  probe.remove()
+  return bottom > viewport.height + 1
+}
+
+/** Bottom of the visible screen, above the keyboard and the fixed tab bar. */
+function visibleBottomLimit() {
+  const viewport = window.visualViewport
+  let limit = viewport?.height ?? window.innerHeight
+  for (const nav of document.querySelectorAll<HTMLElement>('nav')) {
+    if (getComputedStyle(nav).position !== 'fixed') continue
+    const top = nav.getBoundingClientRect().top
+    if (top > 0 && top < limit) limit = top
   }
-  if (Math.abs(delta) > 1) scroller.scrollBy({ top: delta, behavior: 'auto' })
+  return limit
+}
+
+/**
+ * Phone keyboards cover the layout viewport, and the route header fills what
+ * is left, so the container number sits underneath the keys. Pin that block
+ * to the visible bottom and lift it out of the scrolling main so it is not clipped.
+ */
+function moveDock(dock: HTMLElement, parent: HTMLElement) {
+  if (dock.parentElement === parent) return
+  const input = dock.querySelector('input')
+  const keepFocus = !!input && document.activeElement === input
+  dock.dataset.moving = 'true'
+  parent.appendChild(dock)
+  delete dock.dataset.moving
+  if (keepFocus) input?.focus({ preventScroll: true })
+}
+
+function placeReadingDock(dock: HTMLElement, home: HTMLElement) {
+  const inset = keyboardInset()
+  if (inset < 80) {
+    dock.removeAttribute('data-docked')
+    dock.style.position = ''
+    dock.style.top = ''
+    dock.style.bottom = ''
+    dock.style.left = ''
+    dock.style.right = ''
+    dock.style.width = ''
+    dock.style.zIndex = ''
+    moveDock(dock, home)
+    home.style.minHeight = ''
+    return
+  }
+  dock.dataset.docked = 'true'
+  const height = dock.offsetHeight
+  home.style.minHeight = `${height}px`
+  dock.style.position = 'fixed'
+  dock.style.top = 'auto'
+  dock.style.left = '0'
+  dock.style.right = '0'
+  dock.style.width = '100%'
+  dock.style.zIndex = '40'
+  dock.style.bottom = fixedBottomCovered() ? `${Math.round(inset)}px` : '0px'
+  const rect = dock.getBoundingClientRect()
+  const limit = visibleBottomLimit()
+  if (rect.bottom > limit + 1) {
+    const current = parseFloat(dock.style.bottom) || 0
+    dock.style.bottom = `${Math.round(current + rect.bottom - limit)}px`
+  }
+  const placed = dock.getBoundingClientRect()
+  const clipped = placed.height < height - 2 || placed.width < 10
+  if (clipped) moveDock(dock, document.body)
 }
 
 export function ReadingFocus({
@@ -105,7 +162,8 @@ export function ReadingFocus({
   onNext: () => void
   onShowList: () => void
 }) {
-  const pairRef = useRef<HTMLDivElement>(null)
+  const homeRef = useRef<HTMLDivElement>(null)
+  const dockRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const remaining = count - doneCount
   const flagged = draft.status !== 'normal'
@@ -113,67 +171,138 @@ export function ReadingFocus({
   const drift =
     draft.setPoint !== null && num !== null && Number.isFinite(num) && Math.abs(num - draft.setPoint) > 5
 
+  useLayoutEffect(() => {
+    const dock = dockRef.current
+    const home = homeRef.current
+    if (!dock || !home) return
+    placeReadingDock(dock, home)
+  })
+
   useEffect(() => {
-    let pinning = false
-    const align = () => {
-      if (pinning) return
-      const pair = pairRef.current
-      if (!pair) return
-      pinning = true
-      pinReadingPair(pair)
-      pinning = false
-    }
-    align()
-    const el = inputRef.current
-    if (el) {
-      if (document.activeElement !== el) el.focus({ preventScroll: true })
-      const scrollLeft = el.scrollLeft
-      el.setSelectionRange(0, el.value.length)
-      el.scrollLeft = scrollLeft
-    }
-    const frame = requestAnimationFrame(align)
+    const dock = dockRef.current
+    const home = homeRef.current
+    const input = inputRef.current
+    if (!dock || !home) return
+    const align = () => placeReadingDock(dock, home)
+    input?.addEventListener('focus', align)
     const viewport = window.visualViewport
     viewport?.addEventListener('resize', align)
     viewport?.addEventListener('scroll', align)
+    window.addEventListener('resize', align)
     return () => {
-      cancelAnimationFrame(frame)
+      input?.removeEventListener('focus', align)
       viewport?.removeEventListener('resize', align)
       viewport?.removeEventListener('scroll', align)
+      window.removeEventListener('resize', align)
+      if (dock.parentElement !== home) home.appendChild(dock)
+      home.style.minHeight = ''
     }
+  }, [])
+
+  useEffect(() => {
+    const input = inputRef.current
+    if (!input) return
+    if (document.activeElement !== input) input.focus({ preventScroll: true })
+    const scrollLeft = input.scrollLeft
+    input.setSelectionRange(0, input.value.length)
+    input.scrollLeft = scrollLeft
   }, [item.id])
 
   return (
     <div data-reading-focus className="mx-auto flex w-full max-w-lg flex-col gap-3">
+      {actions && <div className="flex items-center justify-end">{actions}</div>}
+
+      <div ref={homeRef} data-reading-dock-home>
       <div
-        data-reading-sticky
-        className="sticky top-0 z-10 -mx-4 border-b bg-background/95 px-4 py-2 backdrop-blur"
+        ref={dockRef}
+        className="flex flex-col gap-2 bg-background data-[docked=true]:border-t data-[docked=true]:px-4 data-[docked=true]:pb-3 data-[docked=true]:pt-2 data-[docked=true]:shadow-[0_-8px_24px_rgba(0,0,0,0.12)]"
       >
+        <div className="flex items-center gap-2">
+          {item.longRun && <LongRunMark />}
+          <h2 className="min-w-0 flex-1 truncate font-mono text-4xl font-bold leading-none" aria-live="polite">
+            {item.containerNo}
+          </h2>
+          {done && draft.save !== 'saving' && <Check className="size-6 shrink-0 text-primary" aria-label="已抄" />}
+          {draft.save === 'saving' && (
+            <Loader2 className="size-5 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />
+          )}
+        </div>
+        <p className="truncate font-mono text-xs font-semibold text-primary">
+          {item.location ? `${item.location} · ` : ''}第 {index + 1} / {count}
+          <span className="ml-2 font-sans font-normal text-muted-foreground">
+            {draft.save === 'saving' ? '儲存中' : remaining === 0 ? '全部抄晒' : `已抄 ${doneCount} · 尚餘 ${remaining}`}
+          </span>
+        </p>
+        {draft.error && <p className="text-sm font-medium text-destructive">{draft.error}</p>}
+        {drift && !draft.error && (
+          <p className="text-sm font-medium text-destructive">同 Set Point 差超過 5°C，請再確認。</p>
+        )}
+        <div className="flex items-stretch gap-2">
+          <button
+            type="button"
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={onToggleSign}
+            disabled={!editable}
+            aria-label="轉正負號"
+            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-md border bg-muted font-mono text-2xl font-bold disabled:opacity-50"
+          >
+            ±
+          </button>
+          <div
+            className={cn(
+              'flex h-14 flex-1 items-center gap-2 rounded-md border bg-background px-3 focus-within:ring-2 focus-within:ring-ring',
+              FIELD_STYLE[draft.status],
+              draft.save === 'error' && 'border-destructive',
+            )}
+          >
+            {flagged && <StatusIcon status={draft.status} className="size-5" decorative />}
+            <input
+              ref={inputRef}
+              value={draft.text}
+              disabled={!editable}
+              inputMode="decimal"
+              enterKeyHint="next"
+              autoComplete="off"
+              autoCorrect="off"
+              aria-label={`${item.containerNo} 溫度`}
+              aria-invalid={draft.save === 'error' || undefined}
+              placeholder={flagged ? STATUS_LABELS[draft.status] : undefined}
+              onChange={(e) => onText(sanitizeTemp(e.target.value))}
+              onBlur={() => {
+                if (dockRef.current?.dataset.moving === 'true') return
+                onBlurCommit()
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                  e.preventDefault()
+                  onNext()
+                }
+              }}
+              className={cn(
+                'w-full min-w-0 bg-transparent text-center font-mono text-4xl font-semibold tabular-nums outline-none placeholder:text-base placeholder:font-normal placeholder:text-muted-foreground disabled:cursor-not-allowed',
+                drift && 'text-destructive',
+              )}
+            />
+            <span className="font-mono text-sm text-muted-foreground" aria-hidden="true">
+              °C
+            </span>
+          </div>
+        </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onPointerDown={(e) => e.preventDefault()}
             onClick={onPrev}
             disabled={index === 0}
-            className="h-11 shrink-0 rounded-md border bg-card px-3 text-base font-medium disabled:opacity-40"
+            className="h-11 flex-1 rounded-md border bg-card text-base font-medium disabled:opacity-40"
           >
             上一隻
           </button>
-          <div className="min-w-0 flex-1 text-center">
-            {item.location && (
-              <p className="truncate font-mono text-xs font-semibold text-primary">{item.location}</p>
-            )}
-            <p className="truncate font-mono text-sm font-semibold tabular-nums">
-              第 {index + 1} / {count}
-            </p>
-            <p className="truncate text-xs text-muted-foreground">
-              {draft.save === 'saving' ? '儲存中' : remaining === 0 ? '全部抄晒' : `已抄 ${doneCount} · 尚餘 ${remaining}`}
-            </p>
-          </div>
           <button
             type="button"
             onPointerDown={(e) => e.preventDefault()}
             onClick={onShowList}
-            className="h-11 shrink-0 rounded-md border px-2.5 text-sm font-medium"
+            className="h-11 shrink-0 rounded-md border px-3 text-sm font-medium"
           >
             清單
           </button>
@@ -181,14 +310,13 @@ export function ReadingFocus({
             type="button"
             onPointerDown={(e) => e.preventDefault()}
             onClick={onNext}
-            className="h-11 shrink-0 rounded-md bg-primary px-3 text-base font-medium text-primary-foreground"
+            className="h-11 flex-1 rounded-md bg-primary text-base font-medium text-primary-foreground"
           >
             下一隻
           </button>
         </div>
       </div>
-
-      {actions && <div className="flex items-center justify-end">{actions}</div>}
+      </div>
 
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base text-muted-foreground">
@@ -229,71 +357,6 @@ export function ReadingFocus({
             })}
           </div>
         )}
-      </div>
-
-      <div ref={pairRef} className="flex flex-col gap-2">
-        <div className="flex items-center gap-2">
-          {item.longRun && <LongRunMark />}
-          <h2 className="min-w-0 break-all font-mono text-4xl font-bold leading-none" aria-live="polite">
-            {item.containerNo}
-          </h2>
-          {done && draft.save !== 'saving' && <Check className="size-6 shrink-0 text-primary" aria-label="已抄" />}
-          {draft.save === 'saving' && (
-            <Loader2 className="size-5 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />
-          )}
-        </div>
-        {draft.error && <p className="text-sm font-medium text-destructive">{draft.error}</p>}
-        {drift && !draft.error && (
-          <p className="text-sm font-medium text-destructive">同 Set Point 差超過 5°C，請再確認。</p>
-        )}
-        <div className="flex items-stretch gap-2">
-          <button
-            type="button"
-            onPointerDown={(e) => e.preventDefault()}
-            onClick={onToggleSign}
-            disabled={!editable}
-            aria-label="轉正負號"
-            className="flex h-16 w-14 shrink-0 items-center justify-center rounded-md border bg-muted font-mono text-2xl font-bold disabled:opacity-50"
-          >
-            ±
-          </button>
-          <div
-            className={cn(
-              'flex h-16 flex-1 items-center gap-2 rounded-md border bg-background px-3 focus-within:ring-2 focus-within:ring-ring',
-              FIELD_STYLE[draft.status],
-              draft.save === 'error' && 'border-destructive',
-            )}
-          >
-            {flagged && <StatusIcon status={draft.status} className="size-5" decorative />}
-            <input
-              ref={inputRef}
-              value={draft.text}
-              disabled={!editable}
-              inputMode="decimal"
-              enterKeyHint="next"
-              autoComplete="off"
-              autoCorrect="off"
-              aria-label={`${item.containerNo} 溫度`}
-              aria-invalid={draft.save === 'error' || undefined}
-              placeholder={flagged ? STATUS_LABELS[draft.status] : undefined}
-              onChange={(e) => onText(sanitizeTemp(e.target.value))}
-              onBlur={onBlurCommit}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-                  e.preventDefault()
-                  onNext()
-                }
-              }}
-              className={cn(
-                'w-full min-w-0 bg-transparent text-center font-mono text-4xl font-semibold tabular-nums outline-none placeholder:text-base placeholder:font-normal placeholder:text-muted-foreground disabled:cursor-not-allowed',
-                drift && 'text-destructive',
-              )}
-            />
-            <span className="font-mono text-sm text-muted-foreground" aria-hidden="true">
-              °C
-            </span>
-          </div>
-        </div>
       </div>
     </div>
   )
