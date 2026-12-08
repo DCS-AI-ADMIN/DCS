@@ -50,18 +50,6 @@ function keyboardInset() {
   return Math.max(0, window.innerHeight - viewport.offsetTop - viewport.height)
 }
 
-/** True when `position:fixed; bottom:0` sits behind the keyboard. */
-function fixedBottomCovered() {
-  const viewport = window.visualViewport
-  if (!viewport) return true
-  const probe = document.createElement('div')
-  probe.style.cssText = 'position:fixed;bottom:0;left:0;width:1px;height:1px;pointer-events:none'
-  document.body.appendChild(probe)
-  const bottom = probe.getBoundingClientRect().bottom
-  probe.remove()
-  return bottom > viewport.height + 1
-}
-
 /** Bottom of the visible screen, above the keyboard and the fixed tab bar. */
 function visibleBottomLimit() {
   const viewport = window.visualViewport
@@ -74,11 +62,6 @@ function visibleBottomLimit() {
   return limit
 }
 
-/**
- * Phone keyboards cover the layout viewport, and the route header fills what
- * is left, so the container number sits underneath the keys. Pin that block
- * to the visible bottom and lift it out of the scrolling main so it is not clipped.
- */
 function moveDock(dock: HTMLElement, parent: HTMLElement) {
   if (dock.parentElement === parent) return
   const input = dock.querySelector('input')
@@ -87,6 +70,31 @@ function moveDock(dock: HTMLElement, parent: HTMLElement) {
   parent.appendChild(dock)
   delete dock.dataset.moving
   if (keepFocus) input?.focus({ preventScroll: true })
+}
+
+/** Fill the band from the top of the screen down to the tab bar, above the keyboard. */
+function pinDockToScreen(dock: HTMLElement) {
+  const viewport = window.visualViewport
+  const offsetTop = viewport?.offsetTop ?? 0
+  const limit = visibleBottomLimit()
+  dock.style.position = 'fixed'
+  dock.style.left = '0'
+  dock.style.right = '0'
+  dock.style.width = '100%'
+  dock.style.zIndex = '40'
+  dock.style.overflowY = 'auto'
+  dock.style.top = `${Math.round(offsetTop)}px`
+  dock.style.bottom = `${Math.round(Math.max(0, window.innerHeight - limit - offsetTop))}px`
+  for (let pass = 0; pass < 2; pass += 1) {
+    const rect = dock.getBoundingClientRect()
+    const topError = rect.top
+    const bottomError = rect.bottom - limit
+    if (Math.abs(topError) <= 1 && Math.abs(bottomError) <= 1) break
+    const currentTop = parseFloat(dock.style.top) || 0
+    const currentBottom = parseFloat(dock.style.bottom) || 0
+    dock.style.top = `${Math.round(currentTop - topError)}px`
+    dock.style.bottom = `${Math.round(currentBottom + bottomError)}px`
+  }
 }
 
 function placeReadingDock(dock: HTMLElement, home: HTMLElement) {
@@ -100,29 +108,20 @@ function placeReadingDock(dock: HTMLElement, home: HTMLElement) {
     dock.style.right = ''
     dock.style.width = ''
     dock.style.zIndex = ''
+    dock.style.overflowY = ''
     moveDock(dock, home)
     home.style.minHeight = ''
     return
   }
+  const alreadyFixed = dock.style.position === 'fixed'
   dock.dataset.docked = 'true'
-  const height = dock.offsetHeight
-  home.style.minHeight = `${height}px`
-  dock.style.position = 'fixed'
-  dock.style.top = 'auto'
-  dock.style.left = '0'
-  dock.style.right = '0'
-  dock.style.width = '100%'
-  dock.style.zIndex = '40'
-  dock.style.bottom = fixedBottomCovered() ? `${Math.round(inset)}px` : '0px'
-  const rect = dock.getBoundingClientRect()
-  const limit = visibleBottomLimit()
-  if (rect.bottom > limit + 1) {
-    const current = parseFloat(dock.style.bottom) || 0
-    dock.style.bottom = `${Math.round(current + rect.bottom - limit)}px`
-  }
+  if (!alreadyFixed) home.style.minHeight = `${dock.offsetHeight}px`
+  pinDockToScreen(dock)
   const placed = dock.getBoundingClientRect()
-  const clipped = placed.height < height - 2 || placed.width < 10
-  if (clipped) moveDock(dock, document.body)
+  if ((placed.height < 80 || placed.width < 10) && dock.parentElement !== document.body) {
+    moveDock(dock, document.body)
+    pinDockToScreen(dock)
+  }
 }
 
 export function ReadingFocus({
@@ -315,10 +314,6 @@ export function ReadingFocus({
             下一隻
           </button>
         </div>
-      </div>
-      </div>
-
-      <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base text-muted-foreground">
           <span className="max-w-full truncate">{item.customerName}</span>
           <SetPointControl
@@ -357,6 +352,7 @@ export function ReadingFocus({
             })}
           </div>
         )}
+      </div>
       </div>
     </div>
   )
