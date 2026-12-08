@@ -33,6 +33,7 @@ export function ReadingSession({
   items,
   editable,
   canEditSetPoint = false,
+  initialView = 'focus',
   renderActions,
 }: {
   date: string
@@ -40,10 +41,11 @@ export function ReadingSession({
   items: ReadingItem[]
   editable: boolean
   canEditSetPoint?: boolean
+  initialView?: 'focus' | 'list'
   renderActions?: (item: ReadingItem) => ReactNode
 }) {
   const router = useRouter()
-  const [view, setView] = useState<'focus' | 'list'>('focus')
+  const [view, setView] = useState<'focus' | 'list'>(initialView)
   const [index, setIndex] = useState(() =>
     firstPendingIndex(
       new Set(items.filter((item) => isReadingDone(item.initial)).map((item) => item.id)),
