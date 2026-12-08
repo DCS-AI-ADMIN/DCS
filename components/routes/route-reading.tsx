@@ -21,6 +21,7 @@ export function RouteReading({
   slots,
   slot,
   editable,
+  initialView = 'focus',
 }: {
   yard: string
   date: string
@@ -30,6 +31,7 @@ export function RouteReading({
   slots: RouteSlot[]
   slot: string | null
   editable: boolean
+  initialView?: 'focus' | 'list'
 }) {
   const [target, setTarget] = useState<MoveTarget | null>(null)
   const current = slots.find((s) => s.key === slot)
@@ -93,6 +95,7 @@ export function RouteReading({
           items={items}
           editable={canRead}
           canEditSetPoint={editable}
+          initialView={initialView}
           renderActions={
             editable
               ? (item) => {

@@ -31,11 +31,11 @@ export default async function RoutesPage({
   searchParams,
 }: {
   params: Promise<{ yard: string }>
-  searchParams: Promise<{ date?: string; tab?: string; slot?: string }>
+  searchParams: Promise<{ date?: string; tab?: string; slot?: string; view?: string }>
 }) {
   const { role } = await requireUser()
   const yard = await requireYardModule(params, 'route_map')
-  const { date: rawDate, tab: rawTab, slot } = await searchParams
+  const { date: rawDate, tab: rawTab, slot, view } = await searchParams
   const date = rawDate && ISO_DATE_RE.test(rawDate) ? rawDate : await resolveDefaultDate(yard.code)
   const tab: Tab = TABS.some((t) => t.key === rawTab) ? (rawTab as Tab) : 'list'
   const writer = canWrite(role)
@@ -150,6 +150,7 @@ export default async function RoutesPage({
               slots={data.slots}
               slot={data.slot}
               editable={writer}
+              initialView={view === 'list' ? 'list' : 'focus'}
             />
           )}
         </>

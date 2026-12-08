@@ -83,9 +83,9 @@ export function RouteBoard({
                 <h2 className="font-mono text-base font-bold tracking-wide">
                   {count > 0 ? (
                     <Link
-                      href={`/${yard}/routes?date=${date}&tab=reading${slot ? `&slot=${slot}` : ''}#${readingBayAnchor(bay.code)}`}
+                      href={`/${yard}/routes?date=${date}&tab=reading&view=list${slot ? `&slot=${slot}` : ''}#${readingBayAnchor(bay.code)}`}
                       className="rounded-sm underline decoration-dotted underline-offset-4 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      aria-label={`去抄溫度 ${bay.code} 底`}
+                      aria-label={`去抄溫度清單，${bay.code} 底第一隻`}
                     >
                       {bay.code}
                     </Link>
