@@ -3,6 +3,7 @@ import { assertFridgeSheetCompleteForEmail } from '@/lib/fridge-fill-estimated'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { listPdfArchives, type PdfArchiveMeta } from '@/lib/pdf/archive'
+import { parseEmailList } from '@/lib/emails'
 import { EMAIL_RE } from '@/lib/username'
 import {
   DISPATCH_KIND_LABEL,
@@ -302,7 +303,7 @@ export async function buildEmailDispatchQueue(
   }
 
   const companyRecipients = new Set<string>([
-    ...validEmails(yardRow?.email ? [yardRow.email] : []),
+    ...validEmails(parseEmailList(yardRow?.email)),
     ...(companyCustomers ?? []).flatMap((c) => validEmails(c.emails)),
   ])
 
