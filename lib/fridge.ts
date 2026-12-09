@@ -2,6 +2,7 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { addDays, hkNowRounded, hkToday, slotKey } from '@/lib/dates'
 import { paramToSlot, slotToParam } from '@/lib/fridge-params'
+import { loadRemarkNotes, remarkAsOf } from '@/lib/fridge-remarks'
 import {
   isBroken,
   isLongRun,
@@ -167,13 +168,22 @@ export async function loadFridgeSheet(yard: string, date: string) {
     console.error('[fridge] readings load failed', readingsRes.error.message)
   }
 
-  const { data: notes } = ids.length
-    ? await supabase
-        .from('fridge_daily_notes')
-        .select('fridge_log_id, remark')
-        .eq('business_date', date)
-        .in('fridge_log_id', ids)
-    : { data: [] }
+  let notes: { fridge_log_id: string; business_date: string; remark: string | null }[] = []
+  if (ids.length) {
+    try {
+      notes = await loadRemarkNotes((from, to) =>
+        supabase
+          .from('fridge_daily_notes')
+          .select('fridge_log_id, business_date, remark')
+          .lte('business_date', date)
+          .in('fridge_log_id', ids)
+          .order('business_date', { ascending: false })
+          .range(from, to),
+      )
+    } catch (error) {
+      console.error('[fridge] remarks load failed', error instanceof Error ? error.message : error)
+    }
+  }
 
   const readings = (readingsRes.data ?? []) as {
     fridge_log_id: string
@@ -200,7 +210,7 @@ export async function loadFridgeSheet(yard: string, date: string) {
     }
     readingMap.set(r.fridge_log_id, m)
   }
-  const noteMap = new Map((notes ?? []).map((n) => [n.fridge_log_id, n.remark]))
+  const noteMap = remarkAsOf(notes, date)
 
   const rows: FridgeRow[] = logList
     .map(({ custom_fields, ...l }) => ({

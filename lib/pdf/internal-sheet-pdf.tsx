@@ -81,6 +81,15 @@ function momentFontSize(text: string, colWidth: number) {
   return Math.max(MOMENT_FS_MIN, Math.round((avail / (text.length * 0.55)) * 10) / 10)
 }
 
+/** Shrink a remark so CJK stays on one line inside the column. */
+function remarkFontSize(text: string, colWidth: number) {
+  if (!text) return 8
+  let units = 0
+  for (const ch of text) units += /[\u3400-\u9fff]/.test(ch) ? 1 : 0.56
+  const size = Math.max(8, colWidth - 4) / Math.max(units, 1)
+  return Math.max(2.5, Math.min(8, Math.floor(size * 10) / 10))
+}
+
 /** Shrink so a whole P.O or temperature stays inside its column. */
 function fitFontSize(text: string, colWidth: number, base: number, em: number, min: number) {
   if (!text) return base
@@ -204,6 +213,7 @@ export function InternalSheetPdf({
               const rowNo = pageIndex * ROWS_PER_PAGE + i + 1
               const entryText = fmtPdfEntry(row.entry_date, row.entry_at, entryTimeLabel(row))
               const exitText = moment(row.exit_date ?? date, row.exit_at, row.exit_label, date)
+              const remarkText = [row.long_run ? '長打' : '', row.broken ? '壞櫃' : '', row.remark].filter(Boolean).join(' ')
               return (
                 <View key={row.id} style={s.tr} wrap={false}>
                   <BodyCell width={W.idx} text={String(rowNo)} center />
@@ -248,8 +258,9 @@ export function InternalSheetPdf({
                   />
                   <BodyCell
                     width={W.remark}
-                    text={[row.long_run ? '長打' : '', row.broken ? '壞櫃' : '', row.remark].filter(Boolean).join(' ')}
+                    text={oneLine(remarkText)}
                     center
+                    fontSize={remarkFontSize(remarkText, W.remark)}
                   />
                 </View>
               )
