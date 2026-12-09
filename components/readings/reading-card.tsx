@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Check, NotebookPen, Loader2, Pencil } from 'lucide-react'
+import { BrokenMark } from '@/components/broken-mark'
 import { LongRunMark } from '@/components/long-run-mark'
 import { saveReading, updateSetPoint } from '@/app/(app)/[yard]/fridge/actions'
 import type { ReadingItem, ReadingLive } from '@/components/readings/reading-list'
@@ -308,6 +309,7 @@ export function ReadingCard({
           </div>
           <span className="flex min-w-0 items-center gap-1.5">
             {item.longRun && <LongRunMark />}
+            {item.broken && <BrokenMark />}
             <span className="font-mono text-lg font-bold tracking-wide">{item.containerNo}</span>
           </span>
           {item.remark && (

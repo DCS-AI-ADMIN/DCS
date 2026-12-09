@@ -3,8 +3,9 @@
 import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { NotebookPen, Zap } from 'lucide-react'
+import { CrossIcon } from '@/components/broken-mark'
 import { RemarkDialog } from '@/components/remark-dialog'
-import { setLongRun } from '@/app/(app)/[yard]/fridge/actions'
+import { setBroken, setLongRun } from '@/app/(app)/[yard]/fridge/actions'
 import { cn } from '@/lib/utils'
 
 export function LongRunButton({
@@ -55,6 +56,58 @@ export function LongRunButton({
       )}
     >
       <Zap className={cn(size === 'sm' ? 'size-3.5' : 'size-4', localOn && 'fill-current')} aria-hidden="true" />
+    </button>
+  )
+}
+
+export function BrokenButton({
+  yard,
+  date,
+  logId,
+  containerNo,
+  on,
+  size = 'md',
+}: {
+  yard: string
+  date?: string
+  logId: string
+  containerNo: string
+  on: boolean
+  size?: 'sm' | 'md'
+}) {
+  const [localOn, setLocalOn] = useState(on)
+  const [pending, start] = useTransition()
+
+  useEffect(() => {
+    setLocalOn(on)
+  }, [on])
+
+  return (
+    <button
+      type="button"
+      disabled={pending}
+      aria-pressed={localOn}
+      aria-label={`${containerNo} ${localOn ? '取消壞櫃' : '壞櫃'}`}
+      onClick={() => {
+        const next = !localOn
+        setLocalOn(next)
+        start(async () => {
+          const res = await setBroken({ yard, date, logId, on: next })
+          if (res.error) {
+            setLocalOn(!next)
+            toast.error(res.error)
+          } else {
+            toast.success(`${containerNo} ${next ? '已設為壞櫃，請人手輸入溫度' : '已取消壞櫃'}`)
+          }
+        })
+      }}
+      className={cn(
+        'flex shrink-0 items-center justify-center rounded-md text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-60',
+        size === 'sm' ? 'size-7' : 'size-9',
+        !localOn && 'opacity-70',
+      )}
+    >
+      <CrossIcon filled={localOn} className={size === 'sm' ? 'size-3.5' : 'size-4'} />
     </button>
   )
 }

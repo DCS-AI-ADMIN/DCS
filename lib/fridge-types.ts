@@ -52,6 +52,8 @@ export type FridgeRow = {
   readings: Record<string, Reading>
   remark: string
   long_run: boolean
+  /** 壞櫃：自動數據不估算，溫度必須人手輸入。 */
+  broken: boolean
   po: string | null
   po_required: boolean
   bk_at: string | null
@@ -72,6 +74,10 @@ export function entryTimeLabel(row: {
 
 export function isLongRun(customFields: unknown) {
   return !!customFields && typeof customFields === 'object' && (customFields as Record<string, unknown>).long_run === true
+}
+
+export function isBroken(customFields: unknown) {
+  return !!customFields && typeof customFields === 'object' && (customFields as Record<string, unknown>).broken === true
 }
 
 export function poFromFields(customFields: unknown) {

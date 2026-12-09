@@ -1,7 +1,7 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { hkNowRounded, hkToday, slotKey } from '@/lib/dates'
-import { isLongRun, type Reading, type ReadingStatus } from '@/lib/fridge-types'
+import { isBroken, isLongRun, type Reading, type ReadingStatus } from '@/lib/fridge-types'
 
 export type Bay = {
   code: string
@@ -20,6 +20,7 @@ export type LiveContainer = {
   setPoint: number | null
   reading?: Reading
   longRun: boolean
+  broken: boolean
   remark: string
 }
 
@@ -35,6 +36,7 @@ export type RoutePosition = {
   setPoint: number | null
   reading?: Reading
   longRun: boolean
+  broken: boolean
   remark: string
 }
 
@@ -161,6 +163,7 @@ export async function loadRoute(
     setPoint: l.set_point === null ? null : Number(l.set_point),
     reading: readingByLog.get(l.id),
     longRun: isLongRun(l.custom_fields),
+    broken: isBroken(l.custom_fields),
     remark: remarkByLog.get(l.id) ?? '',
   }))
   const liveById = new Map(live.map((l) => [l.id, l]))
@@ -187,6 +190,7 @@ export async function loadRoute(
         setPoint: log?.setPoint ?? null,
         reading: log?.reading,
         longRun: log?.longRun ?? false,
+        broken: log?.broken ?? false,
         remark: log.remark,
       }]
     })

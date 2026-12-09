@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { toast } from 'sonner'
 import { Check, Loader2, NotebookPen, Pencil } from 'lucide-react'
 import { updateSetPoint } from '@/app/(app)/[yard]/fridge/actions'
+import { BrokenMark } from '@/components/broken-mark'
 import { LongRunMark } from '@/components/long-run-mark'
 import type { ReadingItem } from '@/components/readings/reading-list'
 import type { ReadingDraft } from '@/lib/reading-walk'
@@ -218,6 +219,7 @@ export function ReadingFocus({
       >
         <div className="flex items-center gap-2">
           {item.longRun && <LongRunMark />}
+          {item.broken && <BrokenMark />}
           <h2 className="min-w-0 flex-1 truncate font-mono text-4xl font-bold leading-none" aria-live="polite">
             {item.containerNo}
           </h2>

@@ -8,6 +8,7 @@ import { BkControl } from '@/components/fridge/bk'
 import { ReadingCell } from '@/components/fridge/reading-cell'
 import { PoCell } from '@/components/fridge/po-cell'
 import { RemarkCell } from '@/components/fridge/remark-cell'
+import { BrokenMark } from '@/components/broken-mark'
 import { LongRunMark } from '@/components/long-run-mark'
 import { CheckOutDialog, RowActions } from '@/components/fridge/row-actions'
 import { SetPointCell } from '@/components/fridge/set-point-cell'
@@ -65,10 +66,12 @@ export function SheetRow({
         <div role="cell" className="flex min-w-0 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-1.5">
             {row.long_run && <LongRunMark />}
+            {!row.long_run && row.broken && <BrokenMark />}
             <span className={cn('font-mono text-lg font-semibold tracking-wide md:text-base', exited && 'line-through decoration-1')}>
               {row.container_no}
             </span>
           </span>
+          {row.long_run && row.broken && <BrokenMark />}
           <span className="text-base text-muted-foreground md:hidden">
             {row.customer_name}・入場 {fmtDate(shownEntryDate).slice(0, 5)} {entryDisplay}
             {!rowEditable && row.set_point !== null && `・Set ${row.set_point.toFixed(1)}`}
@@ -178,6 +181,7 @@ export function SheetRow({
                   label={`${row.container_no} ${s.label}`}
                   initial={row.readings[key]}
                   setPoint={row.set_point}
+                  broken={row.broken}
                   disabled={!rowEditable}
                 />
               )}

@@ -57,6 +57,7 @@ export default async function ReadingModePage({
     setPoint: r.set_point,
     initial: r.readings[slot],
     longRun: r.long_run,
+    broken: r.broken,
     remark: r.remark || undefined,
   }))
 

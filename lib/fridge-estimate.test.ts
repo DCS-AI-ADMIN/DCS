@@ -29,6 +29,7 @@ function row(overrides: Partial<FridgeRow> = {}): FridgeRow {
     readings: {},
     remark: '',
     long_run: false,
+    broken: false,
     po: null,
     po_required: false,
     bk_at: null,
@@ -69,4 +70,12 @@ test('estimatesForMissingSlot leaves pre-entry, exited, recorded, and no-set-poi
   )
   assert.deepEqual(items, [])
   assert.equal(skippedNoSetPoint, 1)
+})
+
+test('estimatesForMissingSlot skips broken cabinets so the temperature stays manual', () => {
+  const broken = row({ id: 'bad', broken: true })
+  const { items, skippedNoSetPoint, skippedBroken } = estimatesForMissingSlot([broken, row()], slot, '2026-12-01', () => 0)
+  assert.equal(skippedNoSetPoint, 0)
+  assert.equal(skippedBroken, 1)
+  assert.deepEqual(items, [{ logId: '1', slot: '10:00:00', value: -18.5 }])
 })

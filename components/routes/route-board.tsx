@@ -16,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { BrokenMark, CrossIcon } from '@/components/broken-mark'
 import { LongRunMark } from '@/components/long-run-mark'
 import { MoveDialog, type MoveTarget } from '@/components/routes/move-dialog'
 import { cellToneClass } from '@/components/routes/tone'
@@ -114,7 +115,7 @@ export function RouteBoard({
                       const pos = byCell.get(`${bay.code}|${row}|${tier}`)
                       if (blocked) return <div key={tier} className="h-16 w-24 rounded-md" aria-hidden="true" />
                       if (pos) {
-                        const toneClass = cellToneClass(pos.reading, pos.longRun)
+                        const toneClass = cellToneClass(pos.reading, pos.longRun, pos.broken)
                         const status = pos.reading?.status ?? 'normal'
                         const value = pos.reading?.value
                         return (
@@ -124,16 +125,17 @@ export function RouteBoard({
                             type="button"
                             disabled={!editable && !pos.remark}
                             onClick={() => (editable ? setBackfill(pos) : setViewing(pos))}
-                            aria-label={`${pos.containerNo}，${bay.code} 第 ${row} 行 ${tier} 樓${pos.longRun ? '，長打' : ''}${status !== 'normal' ? `，${STATUS_LABELS[status]}` : ''}${pos.remark ? `，備註：${pos.remark}` : ''}`}
+                            aria-label={`${pos.containerNo}，${bay.code} 第 ${row} 行 ${tier} 樓${pos.longRun ? '，長打' : ''}${pos.broken ? '，壞櫃' : ''}${status !== 'normal' ? `，${STATUS_LABELS[status]}` : ''}${pos.remark ? `，備註：${pos.remark}` : ''}`}
                             className={cn(
                               'relative flex h-16 w-24 flex-col justify-center gap-1 rounded-md border-2 px-2 py-1 text-left transition-colors enabled:hover:ring-2 enabled:hover:ring-ring target:ring-4 target:ring-primary',
                               toneClass,
                             )}
                           >
                             <span className="flex h-3.5 min-w-0 items-center justify-between gap-1">
-                              <span className="flex min-w-0 items-center gap-1">
+                              <span className="flex min-w-0 items-center gap-0.5 overflow-hidden">
                                 {status !== 'normal' && <StatusIcon status={status} className="size-3.5" decorative />}
                                 {pos.longRun && <LongRunMark compact />}
+                                {pos.broken && <BrokenMark compact />}
                               </span>
                               {value != null && (
                                 <span className="shrink-0 font-mono text-[11px] tabular-nums text-foreground">
@@ -249,6 +251,7 @@ function RemarkViewer({
             <DialogHeader>
               <DialogTitle className="flex flex-wrap items-center gap-2 font-mono">
                 {pos.longRun && <LongRunMark />}
+                {pos.broken && <BrokenMark />}
                 {pos.containerNo}
               </DialogTitle>
               <DialogDescription className="flex flex-wrap items-center gap-2">
@@ -305,7 +308,8 @@ function BayStatusCounts({ positions }: { positions: RoutePosition[] }) {
     status: s,
     n: positions.filter((p) => p.reading?.status === s).length,
   })).filter((c) => c.n > 0)
-  if (counts.length === 0) return null
+  const broken = positions.filter((p) => p.broken).length
+  if (counts.length === 0 && broken === 0) return null
   return (
     <ul className="flex flex-wrap items-center gap-2" aria-label="狀態數量">
       {counts.map(({ status, n }) => (
@@ -318,6 +322,15 @@ function BayStatusCounts({ positions }: { positions: RoutePosition[] }) {
           <span className="font-mono tabular-nums">{n}</span>
         </li>
       ))}
+      {broken > 0 && (
+        <li
+          className="flex items-center gap-1 rounded-full border bg-background px-1.5 py-0.5 text-xs text-destructive"
+          aria-label={`壞櫃 ${broken} 隻`}
+        >
+          <CrossIcon filled className="size-3.5" />
+          <span className="font-mono tabular-nums">{broken}</span>
+        </li>
+      )}
     </ul>
   )
 }
@@ -333,6 +346,10 @@ function Legend() {
         <li className="flex items-center gap-1.5">
           <span className="size-3 rounded-sm border-2 bg-card" aria-hidden="true" />
           未抄
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span className="blink-broken size-3 rounded-sm border-2" aria-hidden="true" />
+          壞櫃
         </li>
       </ul>
       <ul className="flex flex-wrap items-center gap-x-4 gap-y-2">

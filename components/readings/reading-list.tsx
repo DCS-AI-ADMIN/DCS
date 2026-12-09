@@ -14,6 +14,7 @@ export type ReadingItem = {
   location?: string
   anchorId?: string
   longRun?: boolean
+  broken?: boolean
   remark?: string
   /** Uncommitted temperature text, used when the list is opened from one-at-a-time entry. */
   seedText?: string
