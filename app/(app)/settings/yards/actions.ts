@@ -56,12 +56,16 @@ export async function saveYard(_prev: YardSettingsState, formData: FormData): Pr
   const name = text(formData, 'name', 60)
   const address = text(formData, 'address', 200)
   const emails = parseEmailList(text(formData, 'email', 1000))
+  const contactEmails = parseEmailList(text(formData, 'contact_email', 200))
   const tel = text(formData, 'tel', 80)
   const fax = text(formData, 'fax', 80)
 
   if (!CODE_RE.test(code)) return { error: '場地代碼唔啱。' }
   if (!name) return { error: '請輸入場地名稱。' }
   if (!address) return { error: '請輸入地址。' }
+  if (contactEmails.length === 0) return { error: '請輸入場地電郵。' }
+  if (contactEmails.length > 1) return { error: '場地電郵只可以填一個。' }
+  if (!EMAIL_RE.test(contactEmails[0])) return { error: `場地電郵格式唔啱：${contactEmails[0]}` }
   if (emails.length === 0) return { error: '請輸入內部寄件電郵。' }
   const badEmail = emails.find((email) => !EMAIL_RE.test(email))
   if (badEmail) return { error: `內部寄件電郵格式唔啱：${badEmail}` }
@@ -71,6 +75,19 @@ export async function saveYard(_prev: YardSettingsState, formData: FormData): Pr
   if (modules.length === 0) return { error: '至少要開一個模組。' }
 
   const supabase = await createClient()
+  const { data: current, error: readError } = await supabase
+    .from('yards')
+    .select('custom_fields')
+    .eq('code', code)
+    .maybeSingle<{ custom_fields: Record<string, unknown> | null }>()
+  if (readError) {
+    console.error('[yards] read failed', code, readError.message)
+    return { error: '儲存失敗，請再試。' }
+  }
+  const customFields = {
+    ...(current?.custom_fields ?? {}),
+    contact_email: contactEmails[0],
+  }
   const { error } = await supabase
     .from('yards')
     .update({
@@ -80,6 +97,7 @@ export async function saveYard(_prev: YardSettingsState, formData: FormData): Pr
       tel,
       fax,
       modules,
+      custom_fields: customFields,
     })
     .eq('code', code)
 

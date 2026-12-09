@@ -6,7 +6,6 @@ import {
   type CargoTransfer,
 } from '@/lib/transfer-types'
 import { fmtDate, fmtWeekday } from '@/lib/dates'
-import { primaryEmail } from '@/lib/emails'
 import { PDF_FONT } from '@/lib/pdf/fonts'
 import type { YardHeader } from '@/lib/pdf/data'
 
@@ -111,7 +110,7 @@ export function CustomerTransferPdf({
   pairs,
   draft = false,
 }: CustomerTransferPdfProps) {
-  const email = primaryEmail(yard.email) || `${yard.code.toLowerCase()}@dragoncontainer.com.hk`
+  const email = yard.contactEmail || `${yard.code.toLowerCase()}@dragoncontainer.com.hk`
   const rows = pairs.filter((p) => p.laden || p.empty)
 
   return (

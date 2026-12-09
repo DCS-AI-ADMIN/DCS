@@ -21,6 +21,7 @@ export type YardProfile = {
   name: string
   address: string
   email: string
+  contactEmail: string
   tel: string | null
   fax: string | null
   modules: string[]
@@ -46,10 +47,26 @@ export function YardSettingsForm({ yard }: { yard: YardProfile }) {
           <Input id={`${p}-name`} name="name" defaultValue={yard.name} required className="h-10" />
         </Field>
         <Field
+          id={`${p}-contact`}
+          label="場地電郵"
+          required
+          hint="顯示喺客戶雪櫃表同過貨表，亦係寄出電郵嘅回覆地址。只填一個。"
+        >
+          <Input
+            id={`${p}-contact`}
+            name="contact_email"
+            type="email"
+            defaultValue={yard.contactEmail}
+            required
+            className="h-10"
+          />
+        </Field>
+        <div className="md:col-span-2">
+        <Field
           id={`${p}-email`}
           label="內部寄件電郵"
           required
-          hint="可填多個，用逗號或分號分隔。雪櫃表同油表會分別寄去每個地址；PDF 抬頭同回覆地址用第一個。"
+          hint="只收取雪櫃表同油表。可填多個，用逗號或分號分隔。"
         >
           <Input
             id={`${p}-email`}
@@ -62,6 +79,7 @@ export function YardSettingsForm({ yard }: { yard: YardProfile }) {
             className="h-10"
           />
         </Field>
+        </div>
         <div className="md:col-span-2">
           <Field id={`${p}-address`} label="地址（PDF 抬頭）" required>
             <Input id={`${p}-address`} name="address" defaultValue={yard.address} required className="h-10" />

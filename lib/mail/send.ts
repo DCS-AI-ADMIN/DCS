@@ -13,7 +13,7 @@ import {
   type MailSender,
 } from '@/lib/mail/credentials'
 import { fmtDate } from '@/lib/dates'
-import { primaryEmail } from '@/lib/emails'
+import { yardContactEmail } from '@/lib/emails'
 import { normalizeEmail } from '@/lib/username'
 
 type SendSummary = {
@@ -166,7 +166,7 @@ async function sendOneUnit(
   }
   if (attachments.length === 0) throw new Error('冇附件可以寄')
 
-  const replyTo = primaryEmail(yardEmail) || defaultReplyTo()
+  const replyTo = yardEmail?.trim() || defaultReplyTo()
   const subject = `【港龍貨櫃】${yard} 場 ${fmtDate(date)} ${unit.label}`
   const html = `<p>${yard} 場 ${fmtDate(date)} ${unit.label}，請查收附件。</p>
 <p>如有查詢，請回覆此電郵或聯絡 <a href="mailto:${replyTo}">${replyTo}</a>。</p>`
@@ -205,7 +205,11 @@ export async function sendDayEmailDispatches(
       .eq('yard_code', yard)
       .eq('business_date', date)
       .maybeSingle<{ status: 'open' | 'closed' }>(),
-    supabase.from('yards').select('email').eq('code', yard).maybeSingle<{ email: string | null }>(),
+    supabase
+      .from('yards')
+      .select('email, custom_fields')
+      .eq('code', yard)
+      .maybeSingle<{ email: string | null; custom_fields: unknown }>(),
   ])
 
   if (!sheet) throw new Error('搵唔到當日雪櫃表')
@@ -299,7 +303,7 @@ export async function sendDayEmailDispatches(
         yard,
         date,
         unit,
-        yardRow?.email ?? null,
+        yardContactEmail(yardRow?.custom_fields, yardRow?.email) || null,
         archives,
         sender,
         loginCc,
