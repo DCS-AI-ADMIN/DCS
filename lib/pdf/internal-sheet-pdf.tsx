@@ -122,7 +122,11 @@ function cellDisplay(row: FridgeRow, slot: SheetSlot, date: string) {
   if (kind === 'out') return { text: '(OUT)', alert: false }
   if (kind === 'nil') return { text: '<NIL>', alert: false }
   if (kind === 'forced') return { text: slot.forced_label ?? '', alert: false }
-  return readingText(row.readings[slotKey(slot.slot_time)])
+  const reading = row.readings[slotKey(slot.slot_time)]
+  const shown = readingText(reading)
+  const manual = Boolean(reading && reading.value != null && !reading.isEstimated)
+  if (row.broken && manual) return { ...shown, alert: true }
+  return shown
 }
 
 function moment(date: string, at: string | null, label: string | null, sheetDate: string) {
@@ -244,7 +248,7 @@ export function InternalSheetPdf({
                   />
                   <BodyCell
                     width={W.remark}
-                    text={[row.long_run ? '長打' : '', row.remark].filter(Boolean).join(' ')}
+                    text={[row.long_run ? '長打' : '', row.broken ? '壞櫃' : '', row.remark].filter(Boolean).join(' ')}
                     center
                   />
                 </View>

@@ -6,7 +6,7 @@ import { LayoutGrid, MapPin } from 'lucide-react'
 import { ReadingSession } from '@/components/readings/reading-session'
 import { type ReadingItem } from '@/components/readings/reading-list'
 import { MoveDialog, type MoveTarget } from '@/components/routes/move-dialog'
-import { LongRunButton, RemarkButton } from '@/components/routes/container-tools'
+import { BrokenButton, LongRunButton, RemarkButton } from '@/components/routes/container-tools'
 import { boardCellAnchor, readingBayAnchor } from '@/components/routes/anchors'
 import { useHashScroll } from '@/components/routes/use-hash-scroll'
 import type { Bay, LiveContainer, RoutePosition, RouteSlot } from '@/lib/routes'
@@ -50,6 +50,7 @@ export function RouteReading({
       initial: p.reading,
       location: `#${p.sequence}　${p.bay}・${p.row}行・${p.tier}樓`,
       longRun: p.longRun,
+      broken: p.broken,
       remark: p.remark,
     })),
     ...unplaced.map((c) => ({
@@ -60,6 +61,7 @@ export function RouteReading({
       initial: c.reading,
       location: '未擺位',
       longRun: c.longRun,
+      broken: c.broken,
       remark: c.remark,
     })),
   ]
@@ -103,6 +105,7 @@ export function RouteReading({
                   return (
                     <div className="flex items-center">
                     <LongRunButton yard={yard} date={date} logId={item.id} containerNo={item.containerNo} on={!!item.longRun} />
+                    <BrokenButton yard={yard} date={date} logId={item.id} containerNo={item.containerNo} on={!!item.broken} />
                     <RemarkButton yard={yard} date={date} logId={item.id} containerNo={item.containerNo} remark={item.remark ?? ''} />
                     <button
                       type="button"

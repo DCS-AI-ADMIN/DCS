@@ -2,7 +2,7 @@ import 'server-only'
 import { slotKey } from '@/lib/dates'
 import { estimateFromSetPoint } from '@/lib/fridge-estimate'
 import { isReadingRecorded, isSlotMissing, slotCellKind } from '@/lib/fridge-eligibility'
-import type { FridgeRow, Reading, SheetSlot } from '@/lib/fridge-types'
+import { isBroken, type FridgeRow, type Reading, type SheetSlot } from '@/lib/fridge-types'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 
@@ -25,7 +25,7 @@ async function loadSheetForFill(yard: string, date: string) {
     admin
       .from('internal_fridge_logs')
       .select(
-        'id, container_no, customer_id, set_point, entry_date, entry_at, entry_label, exit_date, exit_at, exit_label, freeze_start_label, freeze_stop_at, source',
+        'id, container_no, customer_id, set_point, entry_date, entry_at, entry_label, exit_date, exit_at, exit_label, freeze_start_label, freeze_stop_at, source, custom_fields',
       )
       .eq('yard_code', yard)
       .lte('entry_date', date)
@@ -109,6 +109,7 @@ async function loadSheetForFill(yard: string, date: string) {
       readings: readingMap.get(log.id) ?? {},
       remark: '',
       long_run: false,
+      broken: isBroken(log.custom_fields),
       po: null,
       po_required: false,
       freeze_window_start: win.freeze_window_start,
@@ -163,6 +164,7 @@ export async function fillEstimatedReadingsForDay(yard: string, date: string) {
   for (const row of rows) {
     for (const slot of slots) {
       if (slotCellKind(row, slot, date) !== 'editable') continue
+      if (row.broken) continue
       const reading = row.readings[slotKey(slot.slot_time)]
       const hasManual = Boolean(reading) && isReadingRecorded(reading) && !Boolean(reading?.isEstimated)
       if (hasManual) continue

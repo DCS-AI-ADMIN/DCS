@@ -8,7 +8,7 @@ import { CONTAINER_NO_HINT, isValidContainerNo, normalizeContainerNo } from '@/l
 import { fmtDate, fmtTime, hkToday, ISO_DATE_RE, slotKey } from '@/lib/dates'
 import { estimatesForMissingSlot } from '@/lib/fridge-estimate'
 import { loadFridgeSheet } from '@/lib/fridge'
-import { NEW_CUSTOMER, STATUS_ORDER, type ActionResult, type ReadingStatus } from '@/lib/fridge-types'
+import { isBroken, NEW_CUSTOMER, STATUS_ORDER, type ActionResult, type ReadingStatus } from '@/lib/fridge-types'
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 const UUID_RE = /^[0-9a-f-]{36}$/i
@@ -428,11 +428,19 @@ export async function generateFloatingData(
   const blocked = await requireWritableOpenSheet(supabase, yard, date)
   if (blocked) return blocked
 
+  const screened = await excludeBrokenCabinets(supabase, items)
+  if (screened.error) return screened.error
+  const work = screened.items
+  const brokenNote = screened.skipped > 0 ? ` ${screened.skipped} 隻壞櫃未估算，請人手輸入溫度。` : ''
+  if (!work.length) {
+    return { ok: screened.skipped > 0 ? '壞櫃不會估算，請人手輸入溫度。' : '沒有需要填入的空白欄位。' }
+  }
+
   // Prefer RPC when available (assert + estimated upsert); fall back to guarded client upsert.
   const rpc = await supabase.rpc('generate_floating_readings', {
     p_yard: yard,
     p_date: date,
-    p_items: items.map((item) => ({
+    p_items: work.map((item) => ({
       log_id: item.logId,
       slot: item.slot,
       value: item.value,
@@ -446,8 +454,8 @@ export async function generateFloatingData(
     return {
       ok:
         count > 0
-          ? `已成功根據 Set Point 為空白欄位填入 ${count} 個估算溫度。`
-          : '現時所有欄位皆有人手輸入數據，未有覆蓋任何資料。',
+          ? `已成功根據 Set Point 為空白欄位填入 ${count} 個估算溫度。${brokenNote}`
+          : `現時所有欄位皆有人手輸入數據，未有覆蓋任何資料。${brokenNote}`,
     }
   }
   if (rpc.error.code !== 'PGRST202' && rpc.error.code !== '42883') {
@@ -455,7 +463,7 @@ export async function generateFloatingData(
   }
 
   // 1. Double-check live database to fetch ALL existing readings for these logs
-  const logIds = Array.from(new Set(items.map((i) => i.logId)))
+  const logIds = Array.from(new Set(work.map((i) => i.logId)))
 
   const dbReadingsRes = await supabase
     .from('temperature_readings')
@@ -479,7 +487,7 @@ export async function generateFloatingData(
   }
 
   // 3. Strictly filter out any item that has a manual reading in database
-  const safeItems = items.filter((item) => {
+  const safeItems = work.filter((item) => {
     const keyShort = slotKey(item.slot)
     if (manualSet.has(`${item.logId}_${keyShort}`) || manualSet.has(`${item.logId}_${item.slot}`)) {
       return false
@@ -488,7 +496,7 @@ export async function generateFloatingData(
   })
 
   if (!safeItems.length) {
-    return { ok: '現時所有欄位皆有人手輸入數據，未有覆蓋任何資料。' }
+    return { ok: `現時所有欄位皆有人手輸入數據，未有覆蓋任何資料。${brokenNote}` }
   }
 
   const payload = safeItems.map((item) => ({
@@ -511,7 +519,19 @@ export async function generateFloatingData(
   refresh(yard)
   revalidatePath(`/${yard}/fridge`)
   revalidatePath(`/${yard}/readings`)
-  return { ok: `已成功根據 Set Point 為空白欄位填入 ${safeItems.length} 個估算溫度。` }
+  return { ok: `已成功根據 Set Point 為空白欄位填入 ${safeItems.length} 個估算溫度。${brokenNote}` }
+}
+
+async function excludeBrokenCabinets(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  items: Array<{ logId: string; slot: string; value: number }>,
+): Promise<{ items: typeof items; skipped: number; error?: ActionResult }> {
+  const logIds = Array.from(new Set(items.map((item) => item.logId)))
+  const { data, error } = await supabase.from('internal_fridge_logs').select('id, custom_fields').in('id', logIds)
+  if (error) return { items, skipped: 0, error: dbError(error) }
+  const broken = new Set((data ?? []).filter((row) => isBroken(row.custom_fields)).map((row) => row.id))
+  if (!broken.size) return { items, skipped: 0 }
+  return { items: items.filter((item) => !broken.has(item.logId)), skipped: broken.size }
 }
 
 export async function confirmSlotNormal(yard: string, date: string, slot: string): Promise<ActionResult> {
@@ -548,21 +568,25 @@ export async function confirmSlotNormal(yard: string, date: string, slot: string
   if (!sheetSlot) return { error: '冇呢個抄溫時段。' }
   if (sheetSlot.forced_label) return { error: `${slot} 已標「${sheetSlot.forced_label}」，唔使抄溫。` }
 
-  const { items, skippedNoSetPoint } = estimatesForMissingSlot(sheet.rows, sheetSlot, date)
+  const { items, skippedNoSetPoint, skippedBroken } = estimatesForMissingSlot(sheet.rows, sheetSlot, date)
   if (!items.length) {
-    return {
-      ok:
-        skippedNoSetPoint > 0
-          ? `${slot} 有 ${skippedNoSetPoint} 隻櫃未有 Set Point，保持空白。`
-          : `${slot} 冇未抄嘅櫃`,
-    }
+    const held = [
+      skippedBroken > 0 ? `${skippedBroken} 隻壞櫃不會估算，請人手輸入溫度` : '',
+      skippedNoSetPoint > 0 ? `${skippedNoSetPoint} 隻櫃未有 Set Point，保持空白` : '',
+    ].filter(Boolean)
+    return { ok: held.length ? `${slot} ${held.join('。')}。` : `${slot} 冇未抄嘅櫃` }
   }
 
   const filled = await generateFloatingData(yard, date, items)
   if (filled.error) return filled
   if (filled.ok?.includes('未有覆蓋')) return filled
-  const extra = skippedNoSetPoint > 0 ? ` ${skippedNoSetPoint} 隻未有 Set Point，保持空白。` : ''
-  return { ok: `${slot} 已為未抄櫃填入自動數據。${extra}` }
+  const extra = [
+    skippedNoSetPoint > 0 ? `${skippedNoSetPoint} 隻未有 Set Point，保持空白。` : '',
+    skippedBroken > 0 ? `${skippedBroken} 隻壞櫃未估算，請人手輸入溫度。` : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+  return { ok: `${slot} 已為未抄櫃填入自動數據。${extra ? ` ${extra}` : ''}` }
 }
 
 export async function updateSetPoint(logId: string, setPoint: number | null): Promise<ActionResult> {
@@ -630,6 +654,38 @@ export async function setLongRun(input: {
   refresh(log.yard_code)
   revalidatePath(`/${log.yard_code}/routes`)
   return { ok: input.on ? '已設為長打' : '已取消長打' }
+}
+
+export async function setBroken(input: {
+  yard: string
+  logId: string
+  on: boolean
+  date?: string
+}): Promise<ActionResult> {
+  const session = await requireUser()
+  if (!UUID_RE.test(input.logId)) return { error: '資料唔齊。' }
+  const supabase = await createClient()
+  const { data: log } = await supabase
+    .from('internal_fridge_logs')
+    .select('yard_code, custom_fields')
+    .eq('id', input.logId)
+    .maybeSingle<{ yard_code: string; custom_fields: Record<string, unknown> | null }>()
+  if (!log) return { error: '搵唔到呢隻櫃。' }
+  if (log.yard_code !== input.yard) return { error: '場地唔啱。' }
+  const blocked = await requireWritableOpenSheet(supabase, log.yard_code, input.date)
+  if (blocked) return blocked
+
+  const { error } = await supabase
+    .from('internal_fridge_logs')
+    .update({
+      custom_fields: { ...(log.custom_fields ?? {}), broken: input.on },
+      updated_by: session.user.id,
+    })
+    .eq('id', input.logId)
+  if (error) return dbError(error)
+  refresh(log.yard_code)
+  revalidatePath(`/${log.yard_code}/routes`)
+  return { ok: input.on ? '已設為壞櫃，請人手輸入溫度' : '已取消壞櫃' }
 }
 
 export async function savePo(input: {

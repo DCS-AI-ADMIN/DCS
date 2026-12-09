@@ -18,8 +18,13 @@ export function estimatesForMissingSlot(
 ) {
   const items: { logId: string; slot: string; value: number }[] = []
   let skippedNoSetPoint = 0
+  let skippedBroken = 0
   for (const row of rows) {
     if (!isSlotMissing(row, slot, date)) continue
+    if (row.broken) {
+      skippedBroken += 1
+      continue
+    }
     if (row.set_point === null || row.set_point === undefined) {
       skippedNoSetPoint += 1
       continue
@@ -30,5 +35,5 @@ export function estimatesForMissingSlot(
       value: estimateFromSetPoint(row.set_point, random),
     })
   }
-  return { items, skippedNoSetPoint }
+  return { items, skippedNoSetPoint, skippedBroken }
 }

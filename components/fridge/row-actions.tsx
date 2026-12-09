@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ArrowLeftRight, CalendarDays, LogOut, MoreHorizontal, Trash2, Truck, Undo2, Zap } from 'lucide-react'
+import { CrossIcon } from '@/components/broken-mark'
 import { BkDialog } from '@/components/fridge/bk'
 import { Button } from '@/components/ui/button'
 import {
@@ -21,7 +22,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { changeEntryDate, checkOut, deleteCheckIn, setLongRun, undoCheckOut } from '@/app/(app)/[yard]/fridge/actions'
+import { changeEntryDate, checkOut, deleteCheckIn, setBroken, setLongRun, undoCheckOut } from '@/app/(app)/[yard]/fridge/actions'
 import { fmtDate, fmtTime, hkDateOf, hkNowRounded } from '@/lib/dates'
 import { cappedFreezeStop, defaultCheckoutFreezeStop } from '@/lib/fridge-freeze-stop'
 import type { ActionResult, FridgeRow } from '@/lib/fridge-types'
@@ -67,6 +68,10 @@ export function RowActions({ yard, date, row }: { yard: string; date: string; ro
             <DropdownMenuItem onClick={() => run(() => setLongRun({ yard, date, logId: row.id, on: !row.long_run }))}>
               <Zap className="size-4 text-info" aria-hidden="true" />
               {row.long_run ? '取消長打' : '設為長打'}
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => run(() => setBroken({ yard, date, logId: row.id, on: !row.broken }))}>
+              <CrossIcon filled={row.broken} className="size-4 text-destructive" />
+              {row.broken ? '取消壞櫃' : '壞櫃'}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setEntryOpen(true)}>
               <CalendarDays className="size-4 text-success" aria-hidden="true" />

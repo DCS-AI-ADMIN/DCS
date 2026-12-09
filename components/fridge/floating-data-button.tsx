@@ -39,9 +39,10 @@ export function FloatingDataButton({
 
     const items: Array<{ logId: string; slot: string; value: number }> = []
     let skippedNoSetPoint = 0
+    let skippedBroken = 0
 
     for (const row of rows) {
-      if (row.set_point === null) {
+      if (!row.broken && row.set_point === null) {
         skippedNoSetPoint++
         continue
       }
@@ -49,6 +50,7 @@ export function FloatingDataButton({
       const exited = Boolean(row.exit_at) || Boolean(row.exit_date)
       const exitTime = exited && row.exit_at ? fmtTime(row.exit_at) : null
       const entryTime = row.entry_date === date && row.entry_at ? fmtTime(row.entry_at) : null
+      let brokenNeedsManual = false
 
       for (const s of slots) {
         const key = slotKey(s.slot_time)
@@ -66,6 +68,11 @@ export function FloatingDataButton({
 
         // Keep manual input intact (numeric values, non-normal status, confirmed normal); only fill unentered (null/blank) or existing estimated fields
         if (hasManualReading) continue
+        if (row.broken) {
+          brokenNeedsManual = true
+          continue
+        }
+        if (row.set_point === null) continue
 
         items.push({
           logId: row.id,
@@ -73,10 +80,13 @@ export function FloatingDataButton({
           value: estimateFromSetPoint(row.set_point),
         })
       }
+      if (brokenNeedsManual) skippedBroken++
     }
 
     if (items.length === 0) {
-      if (skippedNoSetPoint > 0 && rows.length === skippedNoSetPoint) {
+      if (skippedBroken > 0) {
+        toast.info(`${skippedBroken} 隻壞櫃不會估算，請人手輸入溫度。`)
+      } else if (skippedNoSetPoint > 0 && rows.length === skippedNoSetPoint) {
         toast.info('因目前場內雪櫃皆未設定 Set Point，無法進行估算。')
       } else {
         toast.info('現時沒有需要估算的空白溫度欄位。')
@@ -91,7 +101,8 @@ export function FloatingDataButton({
     if (res.error) {
       toast.error(res.error)
     } else {
-      toast.success(res.ok || `已自動填入 ${items.length} 個估算溫度`)
+      const note = skippedBroken > 0 ? ` ${skippedBroken} 隻壞櫃未估算，請人手輸入溫度。` : ''
+      toast.success(`${res.ok || `已自動填入 ${items.length} 個估算溫度`}${note}`)
       window.location.reload()
     }
   }

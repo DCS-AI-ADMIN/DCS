@@ -34,6 +34,7 @@ export function ReadingCell({
   label,
   initial,
   setPoint,
+  broken = false,
   disabled,
   slotIndex,
 }: {
@@ -44,6 +45,8 @@ export function ReadingCell({
   label: string
   initial?: Reading
   setPoint: number | null
+  /** 壞櫃：人手輸入的溫度用紅色顯示。 */
+  broken?: boolean
   disabled: boolean
 }) {
   const router = useRouter()
@@ -172,6 +175,7 @@ export function ReadingCell({
   const drift = setPoint !== null && num !== null && Number.isFinite(num) && Math.abs(num - setPoint) > 5
   const flagged = status !== 'normal'
   const hasValue = Boolean(text.trim()) && text.trim() !== '-'
+  const manualBroken = broken && hasValue && !isEstimated
   const confirmed = !flagged && !hasValue && Boolean(initial?.confirmed)
   const showTools = focused && !disabled
 
@@ -187,7 +191,9 @@ export function ReadingCell({
           save === 'error' && 'border-destructive',
           save === 'saving' && 'opacity-70',
         )}
-        title={isEstimated ? `${label}：自動估算數據` : flagged ? STATUS_LABELS[status] : undefined}
+        title={
+          manualBroken ? `${label}：壞櫃，人手輸入` : isEstimated ? `${label}：自動估算數據` : flagged ? STATUS_LABELS[status] : undefined
+        }
       >
         {showTools && (
           <button
@@ -211,7 +217,7 @@ export function ReadingCell({
           disabled={disabled}
           inputMode="decimal"
           enterKeyHint="next"
-          aria-label={`${label} 溫度${isEstimated ? '（估算數據）' : ''}`}
+          aria-label={`${label} 溫度${manualBroken ? '（壞櫃，人手輸入）' : isEstimated ? '（估算數據）' : ''}`}
           placeholder={flagged ? STATUS_LABELS[status] : confirmed ? '正常' : '—'}
           ref={inputRef}
           data-slot-index={slotIndex}
@@ -240,7 +246,7 @@ export function ReadingCell({
           }}
           className={cn(
             'temp-input w-full min-w-0 bg-transparent px-1.5 text-center font-mono text-sm tabular-nums outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed',
-            drift && 'font-semibold text-destructive',
+            (drift || manualBroken) && 'font-semibold text-destructive',
             isEstimated && hasValue && 'italic font-medium text-amber-700 dark:text-amber-300',
             flagged && 'placeholder:font-sans placeholder:text-xs placeholder:font-medium placeholder:text-foreground',
             confirmed && 'placeholder:text-primary',

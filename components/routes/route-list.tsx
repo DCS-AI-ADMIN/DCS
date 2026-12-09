@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { NotebookPen, MapPin } from 'lucide-react'
 import { StatusIcon } from '@/components/status-icon'
 import { MoveDialog, type MoveTarget } from '@/components/routes/move-dialog'
-import { LongRunButton, RemarkButton } from '@/components/routes/container-tools'
+import { BrokenButton, LongRunButton, RemarkButton } from '@/components/routes/container-tools'
+import { BrokenMark } from '@/components/broken-mark'
 import { LongRunMark } from '@/components/long-run-mark'
 import { ScreenshotFill } from '@/components/routes/screenshot-fill'
 import type { Bay, LiveContainer, RoutePosition } from '@/lib/routes'
@@ -55,6 +56,7 @@ export function RouteList({
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="flex items-center gap-1.5 font-mono font-semibold">
                     {p.longRun && <LongRunMark />}
+                    {p.broken && <BrokenMark />}
                     {p.containerNo}
                   </span>
                   <span className="flex min-w-0 items-center gap-1">
@@ -63,6 +65,7 @@ export function RouteList({
                     {editable && (
                       <>
                         <LongRunButton size="sm" yard={yard} date={date} logId={p.logId} containerNo={p.containerNo} on={p.longRun} />
+                        <BrokenButton size="sm" yard={yard} date={date} logId={p.logId} containerNo={p.containerNo} on={p.broken} />
                         <RemarkButton size="sm" yard={yard} date={date} logId={p.logId} containerNo={p.containerNo} remark={p.remark} />
                       </>
                     )}
@@ -109,6 +112,7 @@ export function RouteList({
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="flex items-center gap-1.5 font-mono font-semibold">
                     {c.longRun && <LongRunMark />}
+                    {c.broken && <BrokenMark />}
                     {c.containerNo}
                   </span>
                   <span className="flex min-w-0 items-center gap-1">
@@ -116,6 +120,7 @@ export function RouteList({
                     {editable && (
                       <>
                         <LongRunButton size="sm" yard={yard} date={date} logId={c.id} containerNo={c.containerNo} on={c.longRun} />
+                        <BrokenButton size="sm" yard={yard} date={date} logId={c.id} containerNo={c.containerNo} on={c.broken} />
                         <RemarkButton size="sm" yard={yard} date={date} logId={c.id} containerNo={c.containerNo} remark={c.remark} />
                       </>
                     )}

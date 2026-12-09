@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { addDays, hkNowRounded, hkToday, slotKey } from '@/lib/dates'
 import { paramToSlot, slotToParam } from '@/lib/fridge-params'
 import {
+  isBroken,
   isLongRun,
   poFromFields,
   type CustomerOption,
@@ -141,6 +142,7 @@ export async function loadFridgeSheet(yard: string, date: string) {
           | 'readings'
           | 'remark'
           | 'long_run'
+          | 'broken'
           | 'po'
           | 'po_required'
           | 'freeze_window_start'
@@ -204,6 +206,7 @@ export async function loadFridgeSheet(yard: string, date: string) {
     .map(({ custom_fields, ...l }) => ({
       ...l,
       long_run: isLongRun(custom_fields),
+      broken: isBroken(custom_fields),
       po: poFromFields(custom_fields),
       po_required: Boolean(windowOf.get(l.customer_id)?.po_required),
       set_point: l.set_point === null ? null : Number(l.set_point),
