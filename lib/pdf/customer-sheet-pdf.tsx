@@ -1,7 +1,6 @@
 import 'server-only'
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
 import { fmtDate, fmtWeekday } from '@/lib/dates'
-import { primaryEmail } from '@/lib/emails'
 import { PDF_FONT } from '@/lib/pdf/fonts'
 import { customerReadingText, type CustomerHeader, type CustomerSheetRow, type YardHeader } from '@/lib/pdf/data'
 
@@ -71,7 +70,7 @@ export function CustomerSheetPdf({
 }) {
   const contact = [
     yard.address,
-    [yard.tel && `電話 ${yard.tel}`, yard.fax && `傳真 ${yard.fax}`, primaryEmail(yard.email)].filter(Boolean).join('　'),
+    [yard.tel && `電話 ${yard.tel}`, yard.fax && `傳真 ${yard.fax}`, yard.contactEmail].filter(Boolean).join('　'),
   ].filter(Boolean)
   const showPo = customer.po_required
   const pages = chunkRows(rows, ROWS_PER_PAGE)

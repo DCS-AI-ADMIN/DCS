@@ -15,7 +15,18 @@ export function parseEmailList(raw: string | null | undefined): string[] {
   return out
 }
 
-/** First address. PDF 抬頭同 Reply-To 用呢個，避免多個內部收件人整欄顯示。 */
+/** First address in a list. */
 export function primaryEmail(raw: string | null | undefined): string {
   return parseEmailList(raw)[0] ?? ''
+}
+
+/** 場地電郵存在 yards.custom_fields.contact_email。未填時用內部寄件電郵嘅第一個，避免舊文件冇電郵。 */
+export function storedContactEmail(fields: unknown): string {
+  if (!fields || typeof fields !== 'object') return ''
+  const value = (fields as { contact_email?: unknown }).contact_email
+  return typeof value === 'string' ? normalizeEmail(value) : ''
+}
+
+export function yardContactEmail(fields: unknown, internalList: string | null | undefined): string {
+  return storedContactEmail(fields) || primaryEmail(internalList)
 }

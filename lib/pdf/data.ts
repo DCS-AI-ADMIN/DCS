@@ -2,6 +2,7 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { fmtDate, fmtTime, slotKey } from '@/lib/dates'
 import { entryTimeLabel, poFromFields } from '@/lib/fridge-types'
+import { yardContactEmail } from '@/lib/emails'
 import { comparePdfEntry, fmtMonthDayZh, fmtPdfEntry, fmtTimeLoose } from '@/lib/pdf/legacy-format'
 
 export type YardHeader = {
@@ -10,7 +11,10 @@ export type YardHeader = {
   address: string | null
   tel: string | null
   fax: string | null
+  /** 內部寄件電郵，可多個。只用作雪櫃表同油表收件人。 */
   email: string | null
+  /** 對外文件顯示嘅場地電郵（客戶雪櫃表、過貨表）。 */
+  contactEmail: string | null
 }
 
 export type CustomerHeader = {
@@ -59,10 +63,12 @@ export async function loadYardHeader(yard: string) {
   const supabase = await createClient()
   const { data } = await supabase
     .from('yards')
-    .select('code, name, address, tel, fax, email')
+    .select('code, name, address, tel, fax, email, custom_fields')
     .eq('code', yard)
-    .maybeSingle<YardHeader>()
-  return data
+    .maybeSingle<Omit<YardHeader, 'contactEmail'> & { custom_fields: unknown }>()
+  if (!data) return null
+  const { custom_fields, ...header } = data
+  return { ...header, contactEmail: yardContactEmail(custom_fields, header.email) || null }
 }
 
 export type CustomerSheetIndexRow = CustomerHeader & { count: number }
