@@ -607,15 +607,39 @@ export async function saveRemark(input: {
   remark: string
   yard?: string
 }): Promise<ActionResult> {
-  await requireUser()
+  const session = await requireUser()
   if (!UUID_RE.test(input.logId) || !ISO_DATE_RE.test(input.date)) return { error: '資料唔齊。' }
   const supabase = await createClient()
+  const remark = input.remark.trim().slice(0, 200)
   const { error } = await supabase.rpc('save_remark', {
     p_log_id: input.logId,
     p_date: input.date,
-    p_remark: input.remark.trim().slice(0, 200),
+    p_remark: remark,
   })
   if (error) return dbError(error)
+  // An empty row means "cleared from this day on". The previous function deleted the row,
+  // which would let yesterday's remark carry forward again.
+  if (!remark) {
+    const { data: log } = await supabase
+      .from('internal_fridge_logs')
+      .select('yard_code')
+      .eq('id', input.logId)
+      .maybeSingle<{ yard_code: string }>()
+    if (log) {
+      const { error: clearError } = await supabase.from('fridge_daily_notes').upsert(
+        {
+          fridge_log_id: input.logId,
+          yard_code: log.yard_code,
+          business_date: input.date,
+          remark: '',
+          updated_at: new Date().toISOString(),
+          updated_by: session.user.id,
+        },
+        { onConflict: 'fridge_log_id,business_date' },
+      )
+      if (clearError) return dbError(clearError)
+    }
+  }
   if (input.yard) {
     refresh(input.yard)
     revalidatePath(`/${input.yard}/routes`)

@@ -2,6 +2,7 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { hkNowRounded, hkToday, slotKey } from '@/lib/dates'
 import { isBroken, isLongRun, type Reading, type ReadingStatus } from '@/lib/fridge-types'
+import { loadRemarkNotes, remarkAsOf } from '@/lib/fridge-remarks'
 
 export type Bay = {
   code: string
@@ -133,19 +134,29 @@ export async function loadRoute(
   const readingByLog = new Map<string, Reading>()
   const remarkByLog = new Map<string, string>()
   if (logIds.length) {
-    const [readingsRes, notesRes] = await Promise.all([
-      slot
-        ? supabase
-            .from('temperature_readings')
-            .select('fridge_log_id, value, status, confirmed_normal')
-            .eq('business_date', date)
-            .eq('slot_time', slot)
-            .in('fridge_log_id', logIds)
-        : Promise.resolve({ data: [] as { fridge_log_id: string; value: number | null; status: string; confirmed_normal: boolean }[] }),
-      supabase.from('fridge_daily_notes').select('fridge_log_id, remark').eq('business_date', date).in('fridge_log_id', logIds),
-    ])
-    for (const n of notesRes.data ?? []) {
-      if (n.remark) remarkByLog.set(n.fridge_log_id, n.remark)
+    const readingsRes = slot
+      ? await supabase
+          .from('temperature_readings')
+          .select('fridge_log_id, value, status, confirmed_normal')
+          .eq('business_date', date)
+          .eq('slot_time', slot)
+          .in('fridge_log_id', logIds)
+      : { data: [] as { fridge_log_id: string; value: number | null; status: string; confirmed_normal: boolean }[] }
+    try {
+      const notes = await loadRemarkNotes((from, to) =>
+        supabase
+          .from('fridge_daily_notes')
+          .select('fridge_log_id, business_date, remark')
+          .lte('business_date', date)
+          .in('fridge_log_id', logIds)
+          .order('business_date', { ascending: false })
+          .range(from, to),
+      )
+      for (const [id, remark] of remarkAsOf(notes, date)) {
+        if (remark) remarkByLog.set(id, remark)
+      }
+    } catch (error) {
+      console.error('[routes] remarks load failed', error instanceof Error ? error.message : error)
     }
     for (const r of readingsRes.data ?? []) {
       readingByLog.set(r.fridge_log_id, {
