@@ -42,7 +42,7 @@ export default async function YardsSettingsPage() {
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold">場地資料</h1>
         <p className="text-sm text-muted-foreground">
-          名稱、地址、電話、傳真、內部寄件電郵、模組開關，以及各場本機 PDF 路徑。文件庫 PDF 抬頭同寄件會用呢度嘅資料。
+          名稱、地址、電話、傳真、內部寄件電郵、模組開關，以及各場本機 PDF 路徑。內部寄件電郵可填多個，雪櫃表同油表會分別寄出；PDF 抬頭同回覆地址用第一個。
         </p>
       </header>
 

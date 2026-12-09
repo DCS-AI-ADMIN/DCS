@@ -13,6 +13,7 @@ import {
   type MailSender,
 } from '@/lib/mail/credentials'
 import { fmtDate } from '@/lib/dates'
+import { primaryEmail } from '@/lib/emails'
 import { normalizeEmail } from '@/lib/username'
 
 type SendSummary = {
@@ -165,7 +166,7 @@ async function sendOneUnit(
   }
   if (attachments.length === 0) throw new Error('冇附件可以寄')
 
-  const replyTo = yardEmail?.trim() || defaultReplyTo()
+  const replyTo = primaryEmail(yardEmail) || defaultReplyTo()
   const subject = `【港龍貨櫃】${yard} 場 ${fmtDate(date)} ${unit.label}`
   const html = `<p>${yard} 場 ${fmtDate(date)} ${unit.label}，請查收附件。</p>
 <p>如有查詢，請回覆此電郵或聯絡 <a href="mailto:${replyTo}">${replyTo}</a>。</p>`

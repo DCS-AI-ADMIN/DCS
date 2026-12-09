@@ -45,11 +45,18 @@ export function YardSettingsForm({ yard }: { yard: YardProfile }) {
         <Field id={`${p}-name`} label="場地名稱" required>
           <Input id={`${p}-name`} name="name" defaultValue={yard.name} required className="h-10" />
         </Field>
-        <Field id={`${p}-email`} label="內部寄件電郵" required>
+        <Field
+          id={`${p}-email`}
+          label="內部寄件電郵"
+          required
+          hint="可填多個，用逗號或分號分隔。雪櫃表同油表會分別寄去每個地址；PDF 抬頭同回覆地址用第一個。"
+        >
           <Input
             id={`${p}-email`}
             name="email"
-            type="email"
+            type="text"
+            inputMode="email"
+            autoComplete="off"
             defaultValue={yard.email}
             required
             className="h-10"
@@ -102,11 +109,13 @@ function Field({
   id,
   label,
   required,
+  hint,
   children,
 }: {
   id: string
   label: string
   required?: boolean
+  hint?: string
   children: React.ReactNode
 }) {
   return (
@@ -116,6 +125,7 @@ function Field({
         {required && <span className="text-destructive">*</span>}
       </Label>
       {children}
+      {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
     </div>
   )
 }

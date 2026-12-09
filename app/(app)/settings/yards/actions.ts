@@ -8,6 +8,7 @@ import {
   pdfExportPathKey,
   type PdfExportPathKind,
 } from '@/lib/pdf-export-paths'
+import { parseEmailList } from '@/lib/emails'
 import { createClient } from '@/lib/supabase/server'
 import type { YardModule } from '@/lib/yard-modules'
 
@@ -54,14 +55,17 @@ export async function saveYard(_prev: YardSettingsState, formData: FormData): Pr
   const code = (text(formData, 'code', 3) ?? '').toUpperCase()
   const name = text(formData, 'name', 60)
   const address = text(formData, 'address', 200)
-  const email = (text(formData, 'email', 120) ?? '').toLowerCase()
+  const emails = parseEmailList(text(formData, 'email', 1000))
   const tel = text(formData, 'tel', 80)
   const fax = text(formData, 'fax', 80)
 
   if (!CODE_RE.test(code)) return { error: '場地代碼唔啱。' }
   if (!name) return { error: '請輸入場地名稱。' }
   if (!address) return { error: '請輸入地址。' }
-  if (!EMAIL_RE.test(email)) return { error: '內部寄件電郵格式唔啱。' }
+  if (emails.length === 0) return { error: '請輸入內部寄件電郵。' }
+  const badEmail = emails.find((email) => !EMAIL_RE.test(email))
+  if (badEmail) return { error: `內部寄件電郵格式唔啱：${badEmail}` }
+  const email = emails.join(', ')
 
   const modules = MODULES.filter((m) => formData.get(`module_${m}`) === 'on')
   if (modules.length === 0) return { error: '至少要開一個模組。' }
