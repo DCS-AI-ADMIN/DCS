@@ -442,21 +442,49 @@ export function QuickEntry({
                 <p className="h-7 truncate font-mono text-lg leading-7 font-semibold" aria-live="polite">
                   {slot ? slotLabel(slot) : '呢個範圍冇位置'}
                 </p>
-                <p className="flex h-7 items-center gap-2 overflow-hidden text-xs whitespace-nowrap text-muted-foreground">
-                  <span className="min-w-0 flex-1 truncate">
-                    {current ? `已有 ${current.containerNo}，輸入新櫃號會換走` : '空位'}
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className={cn('shrink-0 text-destructive', !current && 'invisible')}
-                    disabled={pending || !current}
-                    tabIndex={current ? 0 : -1}
-                    onClick={() => current && removeAt(current)}
-                  >
-                    移走
-                  </Button>
-                </p>
+                <div
+                  className="flex h-8 items-center gap-1 overflow-hidden text-xs whitespace-nowrap text-muted-foreground"
+                  aria-live="polite"
+                >
+                  {pending ? (
+                    <span>錄入緊…</span>
+                  ) : query && matches.length === 0 ? (
+                    <span className="truncate text-destructive">冇櫃符合 {query}</span>
+                  ) : query && matches.length > 1 ? (
+                    <>
+                      <span className="shrink-0">{matches.length} 隻</span>
+                      <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
+                        {matches.slice(0, 8).map((c) => (
+                          <Button
+                            key={c.id}
+                            size="xs"
+                            variant="outline"
+                            className="shrink-0 font-mono"
+                            onClick={() => commit(c)}
+                          >
+                            {c.containerNo}
+                          </Button>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <span className="min-w-0 flex-1 truncate">
+                        {current ? `已有 ${current.containerNo}，輸入新櫃號會換走` : '空位'}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className={cn('shrink-0 text-destructive', !current && 'invisible')}
+                        disabled={pending || !current}
+                        tabIndex={current ? 0 : -1}
+                        onClick={() => current && removeAt(current)}
+                      >
+                        移走
+                      </Button>
+                    </>
+                  )}
+                </div>
               </div>
 
               <label htmlFor="quick-query" className="sr-only">
@@ -475,24 +503,24 @@ export function QuickEntry({
                 className="h-12 shrink-0 rounded-md border border-input bg-background px-3 font-mono text-xl tracking-widest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
               />
 
-              <div className="grid min-h-0 flex-1 grid-cols-3 grid-rows-4 gap-2" role="group" aria-label="數字鍵盤">
+              <div className="grid shrink-0 grid-cols-3 gap-2" role="group" aria-label="數字鍵盤">
                 {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
                   <Button
                     key={d}
                     variant="secondary"
-                    className="h-full min-h-12 font-mono text-xl"
+                    className="h-14 w-full font-mono text-xl"
                     disabled={pending || !slot}
                     onClick={() => updateQuery(query + d)}
                   >
                     {d}
                   </Button>
                 ))}
-                <Button variant="outline" className="h-full min-h-12" disabled={pending || !query} onClick={() => setQuery('')}>
+                <Button variant="outline" className="h-14 w-full" disabled={pending || !query} onClick={() => setQuery('')}>
                   清除
                 </Button>
                 <Button
                   variant="secondary"
-                  className="h-full min-h-12 font-mono text-xl"
+                  className="h-14 w-full font-mono text-xl"
                   disabled={pending || !slot}
                   onClick={() => updateQuery(query + '0')}
                 >
@@ -500,7 +528,7 @@ export function QuickEntry({
                 </Button>
                 <Button
                   variant="outline"
-                  className="h-full min-h-12"
+                  className="h-14 w-full"
                   disabled={pending || !query}
                   onClick={() => setQuery(query.slice(0, -1))}
                   aria-label="刪除一個數字"
@@ -509,34 +537,7 @@ export function QuickEntry({
                 </Button>
               </div>
 
-              <div
-                className={cn('max-h-14 overflow-y-auto text-xs', !pending && !query && 'max-sm:hidden')}
-                aria-live="polite"
-              >
-                {pending ? (
-                  <span className="text-muted-foreground">錄入緊…</span>
-                ) : query && matches.length === 0 ? (
-                  <span className="text-destructive">冇櫃符合 {query}</span>
-                ) : matches.length > 1 ? (
-                  <div className="flex flex-col gap-1">
-                    <span className="text-muted-foreground">{matches.length} 隻符合，再輸入或直接揀：</span>
-                    <div className="flex flex-wrap gap-1">
-                      {matches.slice(0, 8).map((c) => (
-                        <Button key={c.id} size="sm" variant="outline" className="font-mono" onClick={() => commit(c)}>
-                          {c.containerNo}
-                          <span className="font-sans text-xs text-muted-foreground">{c.at ? placedLabel(c.at) : '未擺位'}</span>
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <span className="text-muted-foreground max-sm:sr-only">
-                    輸入櫃號數字。其他底嘅櫃都會搵到，並且搬過嚟。剩返 1 隻符合就會自動錄入。
-                  </span>
-                )}
-              </div>
-
-              <div className="sticky bottom-0 z-10 grid shrink-0 grid-cols-2 gap-2 bg-popover pt-1">
+              <div className="sticky bottom-0 z-10 mt-auto grid shrink-0 grid-cols-2 gap-2 bg-popover pt-1">
                 <Button variant="outline" className="h-11" disabled={pending || active === 0} onClick={() => goTo(active - 1)}>
                   <ChevronUp className="size-4" aria-hidden="true" />
                   上一格
