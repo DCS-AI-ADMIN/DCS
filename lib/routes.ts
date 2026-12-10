@@ -2,7 +2,7 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { hkNowRounded, hkToday, slotKey } from '@/lib/dates'
 import { isBroken, isLongRun, type Reading, type ReadingStatus } from '@/lib/fridge-types'
-import { loadRemarkNotes, remarkAsOf } from '@/lib/fridge-remarks'
+import { loadLatestRemarks, remarkAsOf } from '@/lib/fridge-remarks'
 
 export type Bay = {
   code: string
@@ -71,19 +71,21 @@ export async function loadRoute(
 
   const [sheetRes, mapRes] = await Promise.all([
     supabase.from('daily_sheets').select('yard_code').eq('yard_code', yard).eq('business_date', date).maybeSingle(),
-    supabase.from('route_maps').select('id, status').eq('yard_code', yard).eq('business_date', date).maybeSingle(),
+    supabase.from('route_maps').select('id, status, prefilled').eq('yard_code', yard).eq('business_date', date).maybeSingle(),
   ])
   const hasSheet = !!sheetRes.data
 
   let map = mapRes.data
   let carriedOver = 0
-  if (!map && hasSheet && options.writer) {
+  // An empty map row must not block the copy. Opening the day, or an earlier
+  // request, can insert the row before yesterday's positions are copied.
+  if (hasSheet && options.writer && !map?.prefilled) {
     const { data: count, error } = await supabase.rpc('prefill_route', { p_yard: yard, p_date: date })
     if (error) console.error('[routes] prefill failed', error.code, error.message)
-    carriedOver = Number(count ?? 0)
+    else carriedOver = Number(count ?? 0)
     const again = await supabase
       .from('route_maps')
-      .select('id, status')
+      .select('id, status, prefilled')
       .eq('yard_code', yard)
       .eq('business_date', date)
       .maybeSingle()
@@ -143,14 +145,14 @@ export async function loadRoute(
           .in('fridge_log_id', logIds)
       : { data: [] as { fridge_log_id: string; value: number | null; status: string; confirmed_normal: boolean }[] }
     try {
-      const notes = await loadRemarkNotes((from, to) =>
+      const notes = await loadLatestRemarks(logIds, (logId) =>
         supabase
           .from('fridge_daily_notes')
           .select('fridge_log_id, business_date, remark')
+          .eq('fridge_log_id', logId)
           .lte('business_date', date)
-          .in('fridge_log_id', logIds)
           .order('business_date', { ascending: false })
-          .range(from, to),
+          .limit(1),
       )
       for (const [id, remark] of remarkAsOf(notes, date)) {
         if (remark) remarkByLog.set(id, remark)

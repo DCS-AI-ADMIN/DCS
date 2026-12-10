@@ -7,6 +7,7 @@ import type { ActionResult } from '@/lib/fridge-types'
 import { createClient } from '@/lib/supabase/server'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const BAY_CODE_RE = /^[A-Z0-9-]{1,6}$/
 
 function dbError(error: { code?: string; message: string }): ActionResult {
   console.error('[routes] rpc failed', error.code, error.message)
@@ -24,32 +25,37 @@ export async function placeContainer(input: {
   tier: number
   logId: string
   replaceId?: string
+  /** Position id when this container is already placed somewhere else and should move. */
+  fromId?: string
   source?: 'manual' | 'ocr'
   ocrUploadId?: string
 }): Promise<ActionResult> {
   await requireUser()
-  const { yard, date, bay, row, tier, logId, replaceId, source = 'manual', ocrUploadId } = input
+  const { yard, date, bay, row, tier, logId, replaceId, fromId, source = 'manual', ocrUploadId } = input
   if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
   if (!UUID_RE.test(logId)) return { error: '請揀一隻櫃。' }
   if (replaceId && !UUID_RE.test(replaceId)) return { error: '搵唔到呢個位。' }
+  if (fromId && !UUID_RE.test(fromId)) return { error: '搵唔到原來位置。' }
   if (ocrUploadId && !UUID_RE.test(ocrUploadId)) return { error: 'OCR 紀錄唔啱。' }
   if (!Number.isInteger(row) || !Number.isInteger(tier) || row < 1 || tier < 1 || tier > 9) {
     return { error: '位置唔啱。' }
   }
+  if (fromId && replaceId && fromId === replaceId) return { ok: '位置冇變' }
+
   const supabase = await createClient()
-  const place = (id: string) =>
+  const placeAt = (b: string, r: number, t: number, id: string) =>
     supabase.rpc('place_route_position', {
       p_yard: yard,
       p_date: date,
-      p_bay: bay,
-      p_row: row,
-      p_tier: tier,
+      p_bay: b,
+      p_row: r,
+      p_tier: t,
       p_log_id: id,
       p_source: source,
       p_ocr_upload_id: ocrUploadId ?? null,
     })
 
-  let previousLogId: string | null = null
+  let displacedLogId: string | null = null
   if (replaceId) {
     const { data: old } = await supabase
       .from('route_positions')
@@ -59,19 +65,43 @@ export async function placeContainer(input: {
     if (!old || old.bay_code !== bay || old.row_no !== row || old.tier !== tier) {
       return { error: '呢個位已經改咗，請重新整理。' }
     }
-    previousLogId = old.fridge_log_id
+    if (old.fridge_log_id === logId) return { ok: '位置冇變' }
+    displacedLogId = old.fridge_log_id
     const { error: removeError } = await supabase.rpc('remove_route_position', { p_id: replaceId })
     if (removeError) return dbError(removeError)
   }
 
-  const { error } = await place(logId)
+  let origin: { bay: string; row: number; tier: number } | null = null
+  if (fromId) {
+    const { data: from } = await supabase
+      .from('route_positions')
+      .select('fridge_log_id, bay_code, row_no, tier')
+      .eq('id', fromId)
+      .maybeSingle()
+    if (!from || from.fridge_log_id !== logId) {
+      if (displacedLogId) await placeAt(bay, row, tier, displacedLogId)
+      return { error: '呢隻櫃已經唔喺原位，請重新整理。' }
+    }
+    if (from.bay_code === bay && from.row_no === row && from.tier === tier) {
+      if (displacedLogId) await placeAt(bay, row, tier, displacedLogId)
+      return { ok: '位置冇變' }
+    }
+    origin = { bay: from.bay_code, row: from.row_no, tier: from.tier }
+    const { error: removeError } = await supabase.rpc('remove_route_position', { p_id: fromId })
+    if (removeError) {
+      if (displacedLogId) await placeAt(bay, row, tier, displacedLogId)
+      return dbError(removeError)
+    }
+  }
+
+  const { error } = await placeAt(bay, row, tier, logId)
   if (error) {
-    // Restore the container that was on this line so a failed edit never leaves the slot empty.
-    if (previousLogId) await place(previousLogId)
+    if (origin) await placeAt(origin.bay, origin.row, origin.tier, logId)
+    if (displacedLogId) await placeAt(bay, row, tier, displacedLogId)
     return dbError(error)
   }
   revalidatePath(`/${yard}/routes`)
-  return { ok: replaceId ? '已修改' : '已擺位' }
+  return { ok: origin ? '已搬位' : replaceId ? '已修改' : '已擺位' }
 }
 
 export async function removePosition(yard: string, id: string): Promise<ActionResult> {
@@ -134,6 +164,55 @@ export async function movePosition(input: {
   return { ok: `已搬去 ${bay} 第 ${row} 行 ${tier} 樓` }
 }
 
+export async function clearRouteArea(input: {
+  yard: string
+  date: string
+  bay: string
+  row?: number | null
+}): Promise<ActionResult> {
+  await requireUser()
+  const { yard, date, bay } = input
+  const row = input.row ?? null
+  if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
+  if (!BAY_CODE_RE.test(bay)) return { error: '揀返邊個底。' }
+  if (row !== null && (!Number.isInteger(row) || row < 1 || row > 30)) return { error: '行數唔啱。' }
+
+  const supabase = await createClient()
+  const area = row == null ? `${bay} 底` : `${bay} 第 ${row} 行`
+  const { data, error } = await supabase.rpc('clear_route_area', {
+    p_yard: yard,
+    p_date: date,
+    p_bay: bay,
+    p_row: row,
+  })
+  if (!error) {
+    revalidatePath(`/${yard}/routes`)
+    return { ok: `已清除 ${area} ${Number(data ?? 0)} 個位` }
+  }
+  // The one-shot function arrives with migration 075. Until then, remove each position.
+  if (error.code !== 'PGRST202' && !/clear_route_area/i.test(error.message)) return dbError(error)
+
+  const { data: map, error: mapError } = await supabase
+    .from('route_maps')
+    .select('id')
+    .eq('yard_code', yard)
+    .eq('business_date', date)
+    .maybeSingle()
+  if (mapError) return dbError(mapError)
+  if (!map) return { ok: `已清除 ${area} 0 個位` }
+
+  let query = supabase.from('route_positions').select('id').eq('route_map_id', map.id).eq('bay_code', bay)
+  if (row !== null) query = query.eq('row_no', row)
+  const { data: rows, error: listError } = await query
+  if (listError) return dbError(listError)
+  for (const pos of rows ?? []) {
+    const { error: removeError } = await supabase.rpc('remove_route_position', { p_id: pos.id })
+    if (removeError) return dbError(removeError)
+  }
+  revalidatePath(`/${yard}/routes`)
+  return { ok: `已清除 ${area} ${(rows ?? []).length} 個位` }
+}
+
 export async function clearRoute(yard: string, date: string): Promise<ActionResult> {
   await requireUser()
   if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
@@ -143,8 +222,6 @@ export async function clearRoute(yard: string, date: string): Promise<ActionResu
   revalidatePath(`/${yard}/routes`)
   return { ok: `已清除 ${Number(data ?? 0)} 個位` }
 }
-
-const BAY_CODE_RE = /^[A-Z0-9-]{1,6}$/
 
 export async function addTempBay(input: {
   yard: string

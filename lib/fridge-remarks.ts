@@ -4,6 +4,30 @@ export type RemarkNote = {
   remark: string | null
 }
 
+/**
+ * Latest note on or before the day, one index lookup per container.
+ * Reading every historical note blocks the route list for minutes once the yard has a long remark history.
+ */
+export async function loadLatestRemarks(
+  logIds: string[],
+  loadLatest: (logId: string) => PromiseLike<{ data: RemarkNote[] | null; error: { message: string } | null }>,
+) {
+  const notes: RemarkNote[] = []
+  const batchSize = 20
+  for (let i = 0; i < logIds.length; i += batchSize) {
+    const batch = logIds.slice(i, i + batchSize)
+    const pages = await Promise.all(
+      batch.map(async (logId) => {
+        const { data, error } = await loadLatest(logId)
+        if (error) throw new Error(error.message)
+        return data?.[0] ?? null
+      }),
+    )
+    for (const row of pages) if (row) notes.push(row)
+  }
+  return notes
+}
+
 /** Page through notes so a long history is not cut off at the API row cap. */
 export async function loadRemarkNotes(
   loadPage: (from: number, to: number) => PromiseLike<{ data: RemarkNote[] | null; error: { message: string } | null }>,

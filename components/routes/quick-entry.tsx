@@ -4,14 +4,30 @@ import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { ChevronDown, ChevronUp, Delete, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { placeContainer, removePosition } from '@/app/(app)/[yard]/routes/actions'
+import { ClearAreaButton } from '@/components/routes/clear-area-button'
 import type { Bay, LiveContainer, RoutePosition } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
 type Slot = { bay: string; row: number; tier: number; key: string }
 
+type Candidate = {
+  id: string
+  containerNo: string
+  customer: string
+  at: { positionId: string; bay: string; row: number; tier: number } | null
+}
+
 const digitsOf = (s: string) => s.replace(/\D/g, '')
 const slotLabel = (s: Slot) => `${s.bay} · ${s.row}行 · ${s.tier}樓`
+const placedLabel = (at: NonNullable<Candidate['at']>) => `${at.bay}·${at.row}行·${at.tier}樓`
 
 function buildSlots(bays: Bay[]): Slot[] {
   return bays.flatMap((b) =>
@@ -27,61 +43,142 @@ function buildSlots(bays: Bay[]): Slot[] {
   )
 }
 
+function filterSlots(all: Slot[], bay: string | null, row: number | null) {
+  return all.filter((s) => (bay == null || s.bay === bay) && (row == null || s.row === row))
+}
+
+function firstIndex(slots: Slot[], byCell: Map<string, RoutePosition>, rowFocused: boolean) {
+  if (slots.length === 0) return 0
+  if (rowFocused) return 0
+  const empty = slots.findIndex((s) => !byCell.has(s.key))
+  return empty < 0 ? 0 : empty
+}
+
+/** Scroll a row inside the popup list only. scrollIntoView would also scroll the page and the keypad. */
+function scrollRowInList(root: HTMLElement, index: number) {
+  const el = root.querySelector(`[data-index="${index}"]`)
+  if (!(el instanceof HTMLElement)) return
+  const rootRect = root.getBoundingClientRect()
+  const elRect = el.getBoundingClientRect()
+  const pad = 8
+  if (elRect.top < rootRect.top + pad) root.scrollTop -= rootRect.top + pad - elRect.top
+  else if (elRect.bottom > rootRect.bottom - pad) root.scrollTop += elRect.bottom - (rootRect.bottom - pad)
+}
+
+const POPUP =
+  'top-0 left-0 flex h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none p-0 sm:top-1/2 sm:left-1/2 sm:h-[min(900px,100dvh)] sm:max-h-[min(900px,100dvh)] sm:w-[min(960px,calc(100%-2rem))] sm:max-w-[min(960px,calc(100%-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl'
+
 export function QuickEntry({
   yard,
   date,
   bays,
   positions,
   unplaced,
+  open,
+  onOpenChange,
+  bay,
+  row,
+  onScope,
 }: {
   yard: string
   date: string
   bays: Bay[]
   positions: RoutePosition[]
   unplaced: LiveContainer[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  bay: string | null
+  row: number | null
+  onScope: (bay: string | null, row: number | null) => void
 }) {
-  const slots = useMemo(() => buildSlots(bays), [bays])
+  const allSlots = useMemo(() => buildSlots(bays), [bays])
+  const slots = useMemo(() => filterSlots(allSlots, bay, row), [allSlots, bay, row])
   const byCell = useMemo(() => new Map(positions.map((p) => [`${p.bay}|${p.row}|${p.tier}`, p])), [positions])
-  const [active, setActive] = useState(() => Math.max(0, slots.findIndex((s) => !byCell.has(s.key))))
+  const positionsRef = useRef(positions)
+  positionsRef.current = positions
+  const [active, setActive] = useState(0)
   const [query, setQuery] = useState('')
   const [pending, startTransition] = useTransition()
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const refocus = useRef(false)
+  const allSlotsRef = useRef(allSlots)
+  allSlotsRef.current = allSlots
+  const scopeKey = `${bay ?? ''}|${row ?? ''}`
+
+  const candidates = useMemo<Candidate[]>(() => {
+    const placedIds = new Set(positions.map((p) => p.logId))
+    return [
+      ...unplaced
+        .filter((c) => !placedIds.has(c.id))
+        .map((c) => ({ id: c.id, containerNo: c.containerNo, customer: c.customer, at: null })),
+      ...positions.map((p) => ({
+        id: p.logId,
+        containerNo: p.containerNo,
+        customer: p.customer,
+        at: { positionId: p.id, bay: p.bay, row: p.row, tier: p.tier },
+      })),
+    ]
+  }, [positions, unplaced])
+
+  useEffect(() => {
+    // Placement refreshes the page data. Only a bay/row change should move the cursor.
+    const map = new Map(positionsRef.current.map((p) => [`${p.bay}|${p.row}|${p.tier}`, p]))
+    setActive(firstIndex(filterSlots(allSlotsRef.current, bay, row), map, row != null))
+    setQuery('')
+  }, [bay, row])
+
+  useEffect(() => {
+    if (!open) return
+    const t = window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 80)
+    return () => window.clearTimeout(t)
+  }, [open])
 
   useEffect(() => {
     if (!pending && refocus.current) {
       refocus.current = false
-      inputRef.current?.focus()
+      inputRef.current?.focus({ preventScroll: true })
     }
   }, [pending])
 
-  const slot = slots[Math.min(active, slots.length - 1)]
+  useEffect(() => {
+    if (!open) return
+    const frame = window.requestAnimationFrame(() => {
+      if (listRef.current) scrollRowInList(listRef.current, active)
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [active, open, scopeKey])
+
+  const slot = slots[Math.min(active, Math.max(slots.length - 1, 0))]
   const current = slot ? byCell.get(slot.key) : undefined
-  const matches = query ? unplaced.filter((c) => digitsOf(c.containerNo).includes(query)) : []
+  const matches = query ? candidates.filter((c) => digitsOf(c.containerNo).includes(query)) : []
+  const bayCount = bay ? positions.filter((p) => p.bay === bay).length : 0
+  const rowCount = bay && row ? positions.filter((p) => p.bay === bay && p.row === row).length : 0
+  const scopedBay = bays.find((b) => b.code === bay)
 
   function goTo(index: number) {
     if (index < 0 || index >= slots.length) return
     setActive(index)
     setQuery('')
-    requestAnimationFrame(() => {
-      listRef.current?.querySelector(`[data-index="${index}"]`)?.scrollIntoView({ block: 'nearest' })
-    })
   }
 
   function nextGroup(sameBay: boolean) {
     if (!slot) return
-    const i = slots.findIndex(
-      (s, idx) => idx > active && (s.bay !== slot.bay || (sameBay && s.row !== slot.row)),
-    )
+    const i = slots.findIndex((s, idx) => idx > active && (s.bay !== slot.bay || (sameBay && s.row !== slot.row)))
     if (i < 0) toast.info(sameBay ? '已經係最後一行' : '已經係最後一個底')
     else goTo(i)
   }
 
-  function commit(c: LiveContainer) {
-    if (!slot) return
+  function commit(c: Candidate) {
+    if (!slot || pending) return
+    if (current && c.at?.positionId === current.id) {
+      setQuery('')
+      toast.info(`${c.containerNo} 已經喺呢格`)
+      return
+    }
     const target = slot
     const index = active
+    const occupant = current && current.logId !== c.id ? current : undefined
     refocus.current = true
     startTransition(async () => {
       const res = await placeContainer({
@@ -91,14 +188,19 @@ export function QuickEntry({
         row: target.row,
         tier: target.tier,
         logId: c.id,
-        replaceId: current?.id,
+        replaceId: occupant?.id,
+        fromId: c.at && c.at.positionId !== occupant?.id ? c.at.positionId : undefined,
       })
       if (res.error) {
         toast.error(res.error)
         return
       }
-      toast.success(`${c.containerNo} → ${slotLabel(target)}`)
-      goTo(Math.min(index + 1, slots.length - 1))
+      const from = c.at ? placedLabel(c.at) : null
+      let msg = from ? `${c.containerNo} 由 ${from} 搬去 ${slotLabel(target)}` : `${c.containerNo} → ${slotLabel(target)}`
+      if (occupant) msg += `，${occupant.containerNo} 返咗未擺位`
+      toast.success(msg)
+      setActive(Math.min(index + 1, Math.max(slots.length - 1, 0)))
+      setQuery('')
     })
   }
 
@@ -106,7 +208,7 @@ export function QuickEntry({
     if (pending) return
     const q = digitsOf(value).slice(0, 11)
     setQuery(q)
-    const found = q ? unplaced.filter((c) => digitsOf(c.containerNo).includes(q)) : []
+    const found = q ? candidates.filter((c) => digitsOf(c.containerNo).includes(q)) : []
     if (found.length === 1) commit(found[0])
   }
 
@@ -135,187 +237,334 @@ export function QuickEntry({
     }
   }
 
-  if (slots.length === 0) return null
-
   const indexOf = new Map(slots.map((s, i) => [s.key, i]))
+  const chip = (selected: boolean) =>
+    cn(
+      'shrink-0 rounded-md border px-2.5 py-1 text-xs font-medium',
+      selected ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted',
+    )
 
   return (
-    <section aria-label="快速錄入" className="flex flex-col gap-4 rounded-md border bg-card p-4 lg:flex-row">
-      <div className="flex flex-col gap-3 lg:w-72 lg:shrink-0">
-        <div className="flex flex-col gap-1">
-          <p className="text-xs text-muted-foreground">而家錄入</p>
-          <p className="font-mono text-lg font-semibold" aria-live="polite">
-            {slotLabel(slot)}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            {current ? `已有 ${current.containerNo}，輸入新櫃號會修改` : '空位'}
+    <>
+      <div className="flex items-center justify-between gap-3 rounded-lg border bg-card px-3 py-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium">錄入櫃號</p>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            固定視窗逐格輸入，換格唔會彈上彈落。可只錄一個底或一行。
           </p>
         </div>
+        <Button type="button" className="shrink-0" onClick={() => onOpenChange(true)}>
+          開始錄入
+        </Button>
+      </div>
 
-        <label htmlFor="quick-query" className="sr-only">
-          輸入部分櫃號數字
-        </label>
-        <input
-          id="quick-query"
-          ref={inputRef}
-          inputMode="none"
-          autoComplete="off"
-          value={query}
-          onChange={(e) => updateQuery(e.target.value)}
-          onKeyDown={onKeyDown}
-          disabled={pending}
-          placeholder="輸入部分櫃號"
-          className="h-12 rounded-md border border-input bg-background px-3 font-mono text-xl tracking-widest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
-        />
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className={POPUP} showCloseButton>
+          <DialogHeader className="shrink-0 border-b px-4 py-3 pr-12">
+            <DialogTitle>錄入櫃號</DialogTitle>
+            <DialogDescription>鍵盤固定喺上面。下面張清單先會自己捲。</DialogDescription>
+          </DialogHeader>
 
-        <div className="grid grid-cols-3 gap-2" role="group" aria-label="數字鍵盤">
-          {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
-            <Button
-              key={d}
-              variant="secondary"
-              className="h-12 font-mono text-lg"
-              disabled={pending}
-              onClick={() => updateQuery(query + d)}
-            >
-              {d}
-            </Button>
-          ))}
-          <Button variant="outline" className="h-12" disabled={pending || !query} onClick={() => setQuery('')}>
-            清除
-          </Button>
-          <Button
-            variant="secondary"
-            className="h-12 font-mono text-lg"
-            disabled={pending}
-            onClick={() => updateQuery(query + '0')}
-          >
-            0
-          </Button>
-          <Button
-            variant="outline"
-            className="h-12"
-            disabled={pending || !query}
-            onClick={() => setQuery(query.slice(0, -1))}
-            aria-label="刪除一個數字"
-          >
-            <Delete className="size-5" aria-hidden="true" />
-          </Button>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant="outline" disabled={pending || active === 0} onClick={() => goTo(active - 1)}>
-            <ChevronUp className="size-4" aria-hidden="true" />
-            上一格
-          </Button>
-          <Button variant="outline" disabled={pending || active >= slots.length - 1} onClick={() => goTo(active + 1)}>
-            <ChevronDown className="size-4" aria-hidden="true" />
-            下一格
-          </Button>
-          <Button disabled={pending} onClick={() => nextGroup(true)}>
-            下一行
-            <kbd className="rounded-sm bg-primary-foreground/20 px-1 font-mono text-xs">+</kbd>
-          </Button>
-          <Button disabled={pending} onClick={() => nextGroup(false)}>
-            下一底
-            <kbd className="rounded-sm bg-primary-foreground/20 px-1 font-mono text-xs">-</kbd>
-          </Button>
-        </div>
-
-        <div className="min-h-6 text-sm" aria-live="polite">
-          {pending ? (
-            <span className="text-muted-foreground">錄入緊…</span>
-          ) : query && matches.length === 0 ? (
-            <span className="text-destructive">冇未擺位嘅櫃符合 {query}</span>
-          ) : matches.length > 1 ? (
-            <div className="flex flex-col gap-1">
-              <span className="text-muted-foreground">{matches.length} 隻符合，再輸入或直接揀：</span>
-              <div className="flex flex-wrap gap-1">
-                {matches.slice(0, 6).map((c) => (
-                  <Button key={c.id} size="sm" variant="outline" className="font-mono" onClick={() => commit(c)}>
-                    {c.containerNo}
-                  </Button>
+          <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+            <div className="flex shrink-0 flex-col gap-3 border-b p-4 lg:w-96 lg:overflow-y-auto lg:border-r lg:border-b-0">
+              <div className="flex h-8 items-center gap-1 overflow-x-auto">
+                <button type="button" className={chip(bay == null)} onClick={() => onScope(null, null)}>
+                  全部底
+                </button>
+                {bays.map((b) => (
+                  <button
+                    key={b.code}
+                    type="button"
+                    className={cn(chip(b.code === bay), 'font-mono')}
+                    onClick={() => onScope(b.code, null)}
+                  >
+                    {b.code}
+                  </button>
                 ))}
               </div>
+              <div className="flex h-8 items-center gap-1 overflow-x-auto">
+                {scopedBay ? (
+                  <>
+                    <button type="button" className={chip(row == null)} onClick={() => onScope(scopedBay.code, null)}>
+                      成個底
+                    </button>
+                    {Array.from({ length: scopedBay.rowCount }, (_, i) => scopedBay.rowCount - i).map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        className={chip(r === row)}
+                        onClick={() => onScope(scopedBay.code, r)}
+                      >
+                        {r}行
+                      </button>
+                    ))}
+                  </>
+                ) : (
+                  <span className="text-xs text-muted-foreground">揀一個底之後，可以再收窄到一行。</span>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <div className="flex min-h-7 items-center justify-between gap-2">
+                  <p className="text-xs text-muted-foreground">而家錄入</p>
+                  <span className="flex items-center gap-1">
+                    {bay && (
+                      <ClearAreaButton
+                        inline
+                        compact
+                        yard={yard}
+                        date={date}
+                        bay={bay}
+                        count={bayCount}
+                        onCleared={() => {
+                          setActive(0)
+                          setQuery('')
+                        }}
+                      />
+                    )}
+                    {bay && row != null && (
+                      <ClearAreaButton
+                        inline
+                        compact
+                        yard={yard}
+                        date={date}
+                        bay={bay}
+                        row={row}
+                        count={rowCount}
+                        onCleared={() => {
+                          setActive(0)
+                          setQuery('')
+                        }}
+                      />
+                    )}
+                  </span>
+                </div>
+                <p className="font-mono text-lg font-semibold" aria-live="polite">
+                  {slot ? slotLabel(slot) : '呢個範圍冇位置'}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {current ? `已有 ${current.containerNo}，輸入新櫃號會換走` : '空位'}
+                </p>
+              </div>
+
+              <label htmlFor="quick-query" className="sr-only">
+                輸入部分櫃號數字
+              </label>
+              <input
+                id="quick-query"
+                ref={inputRef}
+                inputMode="none"
+                autoComplete="off"
+                value={query}
+                onChange={(e) => updateQuery(e.target.value)}
+                onKeyDown={onKeyDown}
+                disabled={pending || !slot}
+                placeholder="輸入部分櫃號"
+                className="h-12 rounded-md border border-input bg-background px-3 font-mono text-xl tracking-widest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+              />
+
+              <div className="grid grid-cols-3 gap-2" role="group" aria-label="數字鍵盤">
+                {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
+                  <Button
+                    key={d}
+                    variant="secondary"
+                    className="h-12 font-mono text-lg"
+                    disabled={pending || !slot}
+                    onClick={() => updateQuery(query + d)}
+                  >
+                    {d}
+                  </Button>
+                ))}
+                <Button variant="outline" className="h-12" disabled={pending || !query} onClick={() => setQuery('')}>
+                  清除
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="h-12 font-mono text-lg"
+                  disabled={pending || !slot}
+                  onClick={() => updateQuery(query + '0')}
+                >
+                  0
+                </Button>
+                <Button
+                  variant="outline"
+                  className="h-12"
+                  disabled={pending || !query}
+                  onClick={() => setQuery(query.slice(0, -1))}
+                  aria-label="刪除一個數字"
+                >
+                  <Delete className="size-5" aria-hidden="true" />
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="outline" disabled={pending || active === 0} onClick={() => goTo(active - 1)}>
+                  <ChevronUp className="size-4" aria-hidden="true" />
+                  上一格
+                </Button>
+                <Button variant="outline" disabled={pending || active >= slots.length - 1} onClick={() => goTo(active + 1)}>
+                  <ChevronDown className="size-4" aria-hidden="true" />
+                  下一格
+                </Button>
+                <Button disabled={pending || !slot} onClick={() => nextGroup(true)}>
+                  下一行
+                  <kbd className="rounded-sm bg-primary-foreground/20 px-1 font-mono text-xs">+</kbd>
+                </Button>
+                <Button disabled={pending || !slot} onClick={() => nextGroup(false)}>
+                  下一底
+                  <kbd className="rounded-sm bg-primary-foreground/20 px-1 font-mono text-xs">-</kbd>
+                </Button>
+              </div>
+
+              <div className="h-20 overflow-y-auto text-sm" aria-live="polite">
+                {pending ? (
+                  <span className="text-muted-foreground">錄入緊…</span>
+                ) : query && matches.length === 0 ? (
+                  <span className="text-destructive">冇櫃符合 {query}</span>
+                ) : matches.length > 1 ? (
+                  <div className="flex flex-col gap-1">
+                    <span className="text-muted-foreground">{matches.length} 隻符合，再輸入或直接揀：</span>
+                    <div className="flex flex-wrap gap-1">
+                      {matches.slice(0, 8).map((c) => (
+                        <Button key={c.id} size="sm" variant="outline" className="font-mono" onClick={() => commit(c)}>
+                          {c.containerNo}
+                          <span className="font-sans text-xs text-muted-foreground">{c.at ? placedLabel(c.at) : '未擺位'}</span>
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <span className="text-muted-foreground">
+                    輸入櫃號數字。其他底嘅櫃都會搵到，並且搬過嚟。剩返 1 隻符合就會自動錄入。
+                  </span>
+                )}
+              </div>
+
+              {current && (
+                <Button variant="ghost" className="text-destructive" disabled={pending} onClick={() => removeAt(current)}>
+                  <X className="size-4" aria-hidden="true" />
+                  移走 {current.containerNo}
+                </Button>
+              )}
             </div>
-          ) : (
-            <span className="text-muted-foreground">剩返 1 隻符合就會自動錄入</span>
-          )}
-        </div>
 
-        {current && (
-          <Button variant="ghost" className="text-destructive" disabled={pending} onClick={() => removeAt(current)}>
-            <X className="size-4" aria-hidden="true" />
-            移走 {current.containerNo}
-          </Button>
-        )}
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          {'鍵盤：Enter / ↓ 下一格，↑ 上一格，+ 下一行，- 下一底'}
-        </p>
-      </div>
-
-      <div ref={listRef} className="flex max-h-96 flex-1 flex-col gap-3 overflow-y-auto lg:max-h-[36rem]">
-        {bays.map((bay) => {
-          const rows = [...new Set(slots.filter((s) => s.bay === bay.code).map((s) => s.row))]
-          return (
-            <div key={bay.code} className="flex flex-col gap-2">
-              <h3 className="sticky top-0 z-10 bg-card py-1 font-mono text-sm font-semibold">{bay.code} 底</h3>
-              {rows.map((row) => (
-                <div key={row} role="group" aria-label={`${bay.code} 第 ${row} 行`} className="flex flex-col rounded-md border">
-                  <p className="border-b bg-muted/50 px-3 py-1 text-xs text-muted-foreground">{row} 行</p>
-                  <ol className="flex flex-col">
-                    {slots
-                      .filter((s) => s.bay === bay.code && s.row === row)
-                      .map((s) => {
-                        const i = indexOf.get(s.key) ?? 0
-                        const pos = byCell.get(s.key)
-                        const isActive = i === active
+            <div ref={listRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3">
+              {bays
+                .filter((b) => bay == null || b.code === bay)
+                .map((b) => {
+                  const rows = Array.from({ length: b.rowCount }, (_, i) => b.rowCount - i).filter(
+                    (r) => row == null || r === row,
+                  )
+                  const placedHere = positions.filter((p) => p.bay === b.code).length
+                  return (
+                    <div key={b.code} className="flex flex-col gap-2">
+                      <div className="sticky top-0 z-10 flex items-center justify-between gap-2 bg-popover py-1">
+                        <h3 className="font-mono text-sm font-semibold">{b.code} 底</h3>
+                        <span className="flex items-center gap-1">
+                          <button type="button" className="text-xs text-primary" onClick={() => onScope(b.code, null)}>
+                            只錄呢底
+                          </button>
+                          <ClearAreaButton
+                            inline
+                            compact
+                            yard={yard}
+                            date={date}
+                            bay={b.code}
+                            count={placedHere}
+                            onCleared={() => {
+                              if (bay == null || bay === b.code) {
+                                setActive(0)
+                                setQuery('')
+                              }
+                            }}
+                          />
+                        </span>
+                      </div>
+                      {rows.map((r) => {
+                        const placedRow = positions.filter((p) => p.bay === b.code && p.row === r).length
                         return (
-                          <li
-                            key={s.key}
-                            className={cn(
-                              'flex items-center border-b last:border-b-0',
-                              isActive && 'bg-primary/10 ring-2 ring-inset ring-primary',
-                            )}
-                          >
-                            <button
-                              type="button"
-                              data-index={i}
-                              onClick={() => goTo(i)}
-                              aria-current={isActive ? 'true' : undefined}
-                              className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left text-sm hover:bg-muted/50"
-                            >
-                              <span className="w-10 shrink-0 text-muted-foreground">{s.tier}樓</span>
-                              {pos ? (
-                                <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                                  <span className="font-mono font-semibold">{pos.containerNo}</span>
-                                  <span className="truncate text-xs text-muted-foreground">{pos.customer}</span>
-                                </span>
-                              ) : (
-                                <span className="flex-1 text-muted-foreground">—</span>
-                              )}
-                              {pos && <span className="text-xs text-muted-foreground">#{pos.sequence}</span>}
-                            </button>
-                            {pos && (
-                              <button
-                                type="button"
-                                onClick={() => removeAt(pos)}
-                                disabled={pending}
-                                aria-label={`移走 ${pos.containerNo}`}
-                                className="flex size-9 shrink-0 items-center justify-center text-destructive hover:bg-destructive/10 disabled:opacity-50"
-                              >
-                                <X className="size-4" aria-hidden="true" />
-                              </button>
-                            )}
-                          </li>
+                          <div key={r} role="group" aria-label={`${b.code} 第 ${r} 行`} className="flex flex-col rounded-md border">
+                            <div className="flex items-center justify-between gap-2 border-b bg-muted/50 px-3 py-1">
+                              <p className="text-xs text-muted-foreground">{r} 行</p>
+                              <span className="flex items-center gap-1">
+                                <button type="button" className="text-xs text-primary" onClick={() => onScope(b.code, r)}>
+                                  只錄呢行
+                                </button>
+                                <ClearAreaButton
+                                  inline
+                                  compact
+                                  yard={yard}
+                                  date={date}
+                                  bay={b.code}
+                                  row={r}
+                                  count={placedRow}
+                                  onCleared={() => {
+                                    if ((bay == null || bay === b.code) && (row == null || row === r)) {
+                                      setActive(0)
+                                      setQuery('')
+                                    }
+                                  }}
+                                />
+                              </span>
+                            </div>
+                            <ol className="flex flex-col">
+                              {slots
+                                .filter((s) => s.bay === b.code && s.row === r)
+                                .map((s) => {
+                                  const i = indexOf.get(s.key) ?? 0
+                                  const pos = byCell.get(s.key)
+                                  const isActive = i === active
+                                  return (
+                                    <li
+                                      key={s.key}
+                                      className={cn(
+                                        'flex items-center border-b last:border-b-0',
+                                        isActive && 'bg-primary/10 ring-2 ring-inset ring-primary',
+                                      )}
+                                    >
+                                      <button
+                                        type="button"
+                                        data-index={i}
+                                        onClick={() => goTo(i)}
+                                        aria-current={isActive ? 'true' : undefined}
+                                        className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left text-sm hover:bg-muted/50"
+                                      >
+                                        <span className="w-10 shrink-0 text-muted-foreground">{s.tier}樓</span>
+                                        {pos ? (
+                                          <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                                            <span className="font-mono font-semibold">{pos.containerNo}</span>
+                                            <span className="truncate text-xs text-muted-foreground">{pos.customer}</span>
+                                          </span>
+                                        ) : (
+                                          <span className="flex-1 text-muted-foreground">—</span>
+                                        )}
+                                        {pos && <span className="text-xs text-muted-foreground">#{pos.sequence}</span>}
+                                      </button>
+                                      {pos && (
+                                        <button
+                                          type="button"
+                                          onClick={() => removeAt(pos)}
+                                          disabled={pending}
+                                          aria-label={`移走 ${pos.containerNo}`}
+                                          className="flex size-9 shrink-0 items-center justify-center text-destructive hover:bg-destructive/10 disabled:opacity-50"
+                                        >
+                                          <X className="size-4" aria-hidden="true" />
+                                        </button>
+                                      )}
+                                    </li>
+                                  )
+                                })}
+                            </ol>
+                          </div>
                         )
                       })}
-                  </ol>
-                </div>
-              ))}
+                    </div>
+                  )
+                })}
             </div>
-          )
-        })}
-      </div>
-    </section>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

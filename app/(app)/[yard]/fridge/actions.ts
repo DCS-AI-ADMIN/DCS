@@ -83,7 +83,10 @@ export async function openDay(yard: string, date: string): Promise<ActionResult>
   const supabase = await createClient()
   const { error } = await supabase.rpc('open_day', { p_yard: yard, p_date: date })
   if (error) return dbError(error)
+  const { error: prefillError } = await supabase.rpc('prefill_route', { p_yard: yard, p_date: date })
+  if (prefillError) console.error('[fridge] route prefill failed', prefillError.code, prefillError.message)
   refresh(yard)
+  revalidatePath(`/${yard}/routes`)
   return { ok: '已開日' }
 }
 
