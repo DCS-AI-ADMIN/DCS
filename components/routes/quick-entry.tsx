@@ -55,6 +55,17 @@ function firstIndex(slots: Slot[], byCell: Map<string, RoutePosition>, rowFocuse
 }
 
 /** Scroll a row inside the popup list only. scrollIntoView would also scroll the page and the keypad. */
+function scrollChipIntoStrip(root: HTMLElement | null, selector: string) {
+  if (!root) return
+  const el = root.querySelector(selector)
+  if (!(el instanceof HTMLElement)) return
+  const rootRect = root.getBoundingClientRect()
+  const elRect = el.getBoundingClientRect()
+  const pad = 8
+  if (elRect.left < rootRect.left + pad) root.scrollLeft -= rootRect.left + pad - elRect.left
+  else if (elRect.right > rootRect.right - pad) root.scrollLeft += elRect.right - (rootRect.right - pad)
+}
+
 function scrollRowInList(root: HTMLElement, index: number) {
   const el = root.querySelector(`[data-index="${index}"]`)
   if (!(el instanceof HTMLElement)) return
@@ -104,6 +115,9 @@ export function QuickEntry({
   const refocus = useRef(false)
   const allSlotsRef = useRef(allSlots)
   allSlotsRef.current = allSlots
+  const pendingKey = useRef<string | null>(null)
+  const bayStripRef = useRef<HTMLDivElement>(null)
+  const rowStripRef = useRef<HTMLDivElement>(null)
   const scopeKey = `${bay ?? ''}|${row ?? ''}`
 
   const candidates = useMemo<Candidate[]>(() => {
@@ -123,8 +137,16 @@ export function QuickEntry({
 
   useEffect(() => {
     // Placement refreshes the page data. Only a bay/row change should move the cursor.
-    const map = new Map(positionsRef.current.map((p) => [`${p.bay}|${p.row}|${p.tier}`, p]))
-    setActive(firstIndex(filterSlots(allSlotsRef.current, bay, row), map, row != null))
+    const nextSlots = filterSlots(allSlotsRef.current, bay, row)
+    const key = pendingKey.current
+    pendingKey.current = null
+    if (key) {
+      const i = nextSlots.findIndex((s) => s.key === key)
+      setActive(i >= 0 ? i : 0)
+    } else {
+      const map = new Map(positionsRef.current.map((p) => [`${p.bay}|${p.row}|${p.tier}`, p]))
+      setActive(firstIndex(nextSlots, map, row != null))
+    }
     setQuery('')
   }, [bay, row])
 
@@ -145,6 +167,8 @@ export function QuickEntry({
     if (!open) return
     const frame = window.requestAnimationFrame(() => {
       if (listRef.current) scrollRowInList(listRef.current, active)
+      scrollChipIntoStrip(bayStripRef.current, '[data-current-bay="true"]')
+      scrollChipIntoStrip(rowStripRef.current, '[data-current-row="true"]')
     })
     return () => window.cancelAnimationFrame(frame)
   }, [active, open, scopeKey])
@@ -154,7 +178,6 @@ export function QuickEntry({
   const matches = query ? candidates.filter((c) => digitsOf(c.containerNo).includes(query)) : []
   const bayCount = bay ? positions.filter((p) => p.bay === bay).length : 0
   const rowCount = bay && row ? positions.filter((p) => p.bay === bay && p.row === row).length : 0
-  const scopedBay = bays.find((b) => b.code === bay)
 
   function goTo(index: number) {
     if (index < 0 || index >= slots.length) return
@@ -162,11 +185,45 @@ export function QuickEntry({
     setQuery('')
   }
 
-  function nextGroup(sameBay: boolean) {
+  function stepGroup(toBay: boolean, forward: boolean) {
     if (!slot) return
-    const i = slots.findIndex((s, idx) => idx > active && (s.bay !== slot.bay || (sameBay && s.row !== slot.row)))
-    if (i < 0) toast.info(sameBay ? '已經係最後一行' : '已經係最後一個底')
-    else goTo(i)
+    const from = allSlots.findIndex((s) => s.key === slot.key)
+    if (from < 0) return
+    const otherGroup = (s: (typeof allSlots)[number]) =>
+      toBay ? s.bay !== slot.bay : s.bay !== slot.bay || s.row !== slot.row
+    let target: (typeof allSlots)[number] | undefined
+    if (forward) {
+      target = allSlots.find((s, idx) => idx > from && otherGroup(s))
+    } else {
+      let i = from - 1
+      while (i >= 0 && !otherGroup(allSlots[i])) i -= 1
+      if (i >= 0) {
+        const group = allSlots[i]
+        while (i > 0) {
+          const earlier = allSlots[i - 1]
+          const same = toBay ? earlier.bay === group.bay : earlier.bay === group.bay && earlier.row === group.row
+          if (!same) break
+          i -= 1
+        }
+        target = allSlots[i]
+      }
+    }
+    if (!target) {
+      toast.info(
+        toBay ? (forward ? '已經係最後一個底' : '已經係第一個底') : forward ? '已經係最後一行' : '已經係第一行',
+      )
+      return
+    }
+    const visible = (bay == null || bay === target.bay) && (row == null || row === target.row)
+    if (visible) {
+      const i = slots.findIndex((s) => s.key === target.key)
+      if (i >= 0) {
+        goTo(i)
+        return
+      }
+    }
+    pendingKey.current = target.key
+    onScope(bay == null ? null : target.bay, row == null ? null : target.row)
   }
 
   function commit(c: Candidate) {
@@ -227,8 +284,8 @@ export function QuickEntry({
       Enter: () => goTo(active + 1),
       ArrowDown: () => goTo(active + 1),
       ArrowUp: () => goTo(active - 1),
-      '+': () => nextGroup(true),
-      '-': () => nextGroup(false),
+      '+': () => stepGroup(false, true),
+      '-': () => stepGroup(false, false),
     }
     const run = actions[e.key]
     if (run) {
@@ -238,6 +295,9 @@ export function QuickEntry({
   }
 
   const indexOf = new Map(slots.map((s, i) => [s.key, i]))
+  const hereBay = slot?.bay ?? bay
+  const hereRow = slot?.row ?? row
+  const rowBay = bays.find((b) => b.code === hereBay)
   const chip = (selected: boolean) =>
     cn(
       'shrink-0 rounded-md border px-2.5 py-1 text-xs font-medium',
@@ -267,33 +327,37 @@ export function QuickEntry({
 
           <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
             <div className="flex shrink-0 flex-col gap-3 border-b p-4 lg:w-96 lg:overflow-y-auto lg:border-r lg:border-b-0">
-              <div className="flex h-8 items-center gap-1 overflow-x-auto">
-                <button type="button" className={chip(bay == null)} onClick={() => onScope(null, null)}>
+              <div ref={bayStripRef} className="flex h-8 items-center gap-1 overflow-x-auto">
+                <button type="button" className={chip(bay == null && hereBay == null)} onClick={() => onScope(null, null)}>
                   全部底
                 </button>
                 {bays.map((b) => (
                   <button
                     key={b.code}
                     type="button"
-                    className={cn(chip(b.code === bay), 'font-mono')}
+                    data-current-bay={b.code === hereBay ? 'true' : undefined}
+                    aria-current={b.code === hereBay ? 'true' : undefined}
+                    className={cn(chip(b.code === hereBay), 'font-mono')}
                     onClick={() => onScope(b.code, null)}
                   >
                     {b.code}
                   </button>
                 ))}
               </div>
-              <div className="flex h-8 items-center gap-1 overflow-x-auto">
-                {scopedBay ? (
+              <div ref={rowStripRef} className="flex h-8 items-center gap-1 overflow-x-auto">
+                {rowBay ? (
                   <>
-                    <button type="button" className={chip(row == null)} onClick={() => onScope(scopedBay.code, null)}>
+                    <button type="button" className={chip(hereRow == null)} onClick={() => onScope(rowBay.code, null)}>
                       成個底
                     </button>
-                    {Array.from({ length: scopedBay.rowCount }, (_, i) => scopedBay.rowCount - i).map((r) => (
+                    {Array.from({ length: rowBay.rowCount }, (_, i) => rowBay.rowCount - i).map((r) => (
                       <button
                         key={r}
                         type="button"
-                        className={chip(r === row)}
-                        onClick={() => onScope(scopedBay.code, r)}
+                        data-current-row={r === hereRow ? 'true' : undefined}
+                        aria-current={r === hereRow ? 'true' : undefined}
+                        className={chip(r === hereRow)}
+                        onClick={() => onScope(rowBay.code, r)}
                       >
                         {r}行
                       </button>
@@ -406,13 +470,21 @@ export function QuickEntry({
                   <ChevronDown className="size-4" aria-hidden="true" />
                   下一格
                 </Button>
-                <Button disabled={pending || !slot} onClick={() => nextGroup(true)}>
+                <Button className="px-2" disabled={pending || !slot} onClick={() => stepGroup(false, false)}>
+                  上一行
+                  <kbd className="rounded-sm bg-primary-foreground/20 px-1 font-mono text-xs">-</kbd>
+                </Button>
+                <Button className="px-2" disabled={pending || !slot} onClick={() => stepGroup(false, true)}>
                   下一行
                   <kbd className="rounded-sm bg-primary-foreground/20 px-1 font-mono text-xs">+</kbd>
                 </Button>
-                <Button disabled={pending || !slot} onClick={() => nextGroup(false)}>
-                  下一底
+                <Button className="px-2" disabled={pending || !slot} onClick={() => stepGroup(true, false)}>
+                  上一底
                   <kbd className="rounded-sm bg-primary-foreground/20 px-1 font-mono text-xs">-</kbd>
+                </Button>
+                <Button className="px-2" disabled={pending || !slot} onClick={() => stepGroup(true, true)}>
+                  下一底
+                  <kbd className="rounded-sm bg-primary-foreground/20 px-1 font-mono text-xs">+</kbd>
                 </Button>
               </div>
 
