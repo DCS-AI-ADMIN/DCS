@@ -508,19 +508,19 @@ export function QuickEntry({
                   <Button
                     key={d}
                     variant="secondary"
-                    className="h-12 w-full font-mono text-xl"
+                    className="h-11 w-full font-mono text-xl"
                     disabled={pending || !slot}
                     onClick={() => updateQuery(query + d)}
                   >
                     {d}
                   </Button>
                 ))}
-                <Button variant="outline" className="h-12 w-full" disabled={pending || !query} onClick={() => setQuery('')}>
+                <Button variant="outline" className="h-11 w-full" disabled={pending || !query} onClick={() => setQuery('')}>
                   清除
                 </Button>
                 <Button
                   variant="secondary"
-                  className="h-12 w-full font-mono text-xl"
+                  className="h-11 w-full font-mono text-xl"
                   disabled={pending || !slot}
                   onClick={() => updateQuery(query + '0')}
                 >
@@ -528,7 +528,7 @@ export function QuickEntry({
                 </Button>
                 <Button
                   variant="outline"
-                  className="h-12 w-full"
+                  className="h-11 w-full"
                   disabled={pending || !query}
                   onClick={() => setQuery(query.slice(0, -1))}
                   aria-label="刪除一個數字"
