@@ -362,7 +362,7 @@ export function QuickEntry({
           </DialogHeader>
 
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
-            <div className="flex min-h-0 shrink flex-col gap-1.5 overflow-y-auto overscroll-contain border-b px-3 py-2 sm:gap-3 sm:p-4 lg:w-96 lg:shrink-0 lg:border-r lg:border-b-0">
+            <div className="flex min-h-0 w-full flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-3 py-2 sm:gap-3 sm:p-4 lg:w-96 lg:flex-none lg:border-r lg:border-b-0">
               <div ref={bayStripRef} className="flex h-8 items-center gap-1 overflow-x-auto">
                 <button type="button" className={chip(bay == null && hereBay == null)} onClick={() => onScope(null, null)}>
                   全部底
@@ -405,8 +405,8 @@ export function QuickEntry({
               </div>
 
               <div className="flex flex-col gap-1">
-                <div className="flex min-h-7 items-center justify-between gap-2">
-                  <p className="text-xs text-muted-foreground">而家錄入</p>
+                <div className="flex h-7 items-center justify-between gap-2 overflow-hidden">
+                  <p className="shrink-0 text-xs text-muted-foreground">而家錄入</p>
                   <span className="flex items-center gap-1">
                     {bay && (
                       <ClearAreaButton
@@ -439,24 +439,23 @@ export function QuickEntry({
                     )}
                   </span>
                 </div>
-                <p className="font-mono text-lg font-semibold" aria-live="polite">
+                <p className="h-7 truncate font-mono text-lg leading-7 font-semibold" aria-live="polite">
                   {slot ? slotLabel(slot) : '呢個範圍冇位置'}
                 </p>
-                <p className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                  <span className="min-w-0 truncate">
+                <p className="flex h-7 items-center gap-2 overflow-hidden text-xs whitespace-nowrap text-muted-foreground">
+                  <span className="min-w-0 flex-1 truncate">
                     {current ? `已有 ${current.containerNo}，輸入新櫃號會換走` : '空位'}
                   </span>
-                  {current && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="shrink-0 text-destructive"
-                      disabled={pending}
-                      onClick={() => removeAt(current)}
-                    >
-                      移走
-                    </Button>
-                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={cn('shrink-0 text-destructive', !current && 'invisible')}
+                    disabled={pending || !current}
+                    tabIndex={current ? 0 : -1}
+                    onClick={() => current && removeAt(current)}
+                  >
+                    移走
+                  </Button>
                 </p>
               </div>
 
@@ -473,27 +472,27 @@ export function QuickEntry({
                 onKeyDown={onKeyDown}
                 disabled={pending || !slot}
                 placeholder="輸入部分櫃號"
-                className="h-10 rounded-md border border-input bg-background px-3 font-mono text-lg tracking-widest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+                className="h-12 shrink-0 rounded-md border border-input bg-background px-3 font-mono text-xl tracking-widest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
               />
 
-              <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="數字鍵盤">
+              <div className="grid min-h-0 flex-1 grid-cols-3 grid-rows-4 gap-2" role="group" aria-label="數字鍵盤">
                 {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
                   <Button
                     key={d}
                     variant="secondary"
-                    className="h-10 font-mono text-lg"
+                    className="h-full min-h-12 font-mono text-xl"
                     disabled={pending || !slot}
                     onClick={() => updateQuery(query + d)}
                   >
                     {d}
                   </Button>
                 ))}
-                <Button variant="outline" className="h-10" disabled={pending || !query} onClick={() => setQuery('')}>
+                <Button variant="outline" className="h-full min-h-12" disabled={pending || !query} onClick={() => setQuery('')}>
                   清除
                 </Button>
                 <Button
                   variant="secondary"
-                  className="h-10 font-mono text-lg"
+                  className="h-full min-h-12 font-mono text-xl"
                   disabled={pending || !slot}
                   onClick={() => updateQuery(query + '0')}
                 >
@@ -501,7 +500,7 @@ export function QuickEntry({
                 </Button>
                 <Button
                   variant="outline"
-                  className="h-10"
+                  className="h-full min-h-12"
                   disabled={pending || !query}
                   onClick={() => setQuery(query.slice(0, -1))}
                   aria-label="刪除一個數字"
@@ -537,28 +536,28 @@ export function QuickEntry({
                 )}
               </div>
 
-              <div className="sticky bottom-0 z-10 grid grid-cols-2 gap-1.5 bg-popover pt-1">
-                <Button variant="outline" disabled={pending || active === 0} onClick={() => goTo(active - 1)}>
+              <div className="sticky bottom-0 z-10 grid shrink-0 grid-cols-2 gap-2 bg-popover pt-1">
+                <Button variant="outline" className="h-11" disabled={pending || active === 0} onClick={() => goTo(active - 1)}>
                   <ChevronUp className="size-4" aria-hidden="true" />
                   上一格
                 </Button>
-                <Button variant="outline" disabled={pending || active >= slots.length - 1} onClick={() => goTo(active + 1)}>
+                <Button variant="outline" className="h-11" disabled={pending || active >= slots.length - 1} onClick={() => goTo(active + 1)}>
                   <ChevronDown className="size-4" aria-hidden="true" />
                   下一格
                 </Button>
-                <Button className="px-2" disabled={pending || !slot} onClick={() => stepGroup(false, false)}>
+                <Button className="h-11 px-2" disabled={pending || !slot} onClick={() => stepGroup(false, false)}>
                   上一行
                   <kbd className="rounded-sm bg-primary-foreground/20 px-1 font-mono text-xs">-</kbd>
                 </Button>
-                <Button className="px-2" disabled={pending || !slot} onClick={() => stepGroup(false, true)}>
+                <Button className="h-11 px-2" disabled={pending || !slot} onClick={() => stepGroup(false, true)}>
                   下一行
                   <kbd className="rounded-sm bg-primary-foreground/20 px-1 font-mono text-xs">+</kbd>
                 </Button>
-                <Button className="px-2" disabled={pending || !slot} onClick={() => stepGroup(true, false)}>
+                <Button className="h-11 px-2" disabled={pending || !slot} onClick={() => stepGroup(true, false)}>
                   上一底
                   <kbd className="rounded-sm bg-primary-foreground/20 px-1 font-mono text-xs">-</kbd>
                 </Button>
-                <Button className="px-2" disabled={pending || !slot} onClick={() => stepGroup(true, true)}>
+                <Button className="h-11 px-2" disabled={pending || !slot} onClick={() => stepGroup(true, true)}>
                   下一底
                   <kbd className="rounded-sm bg-primary-foreground/20 px-1 font-mono text-xs">+</kbd>
                 </Button>
@@ -566,7 +565,7 @@ export function QuickEntry({
 
             </div>
 
-            <div ref={listRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3 max-lg:min-h-12">
+            <div ref={listRef} className="hidden min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3 lg:flex">
               {bays
                 .filter((b) => bay == null || b.code === bay)
                 .map((b) => {
