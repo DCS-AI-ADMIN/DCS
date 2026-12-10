@@ -55,6 +55,25 @@ function firstIndex(slots: Slot[], byCell: Map<string, RoutePosition>, rowFocuse
 }
 
 /** Scroll a row inside the popup list only. scrollIntoView would also scroll the page and the keypad. */
+/** Phone browser chrome can cover a 100dvh popup. Pin it to the visible viewport. */
+function fitEntryPopup() {
+  const popup = document.querySelector('[data-slot="dialog-content"]')
+  if (!(popup instanceof HTMLElement)) return
+  const narrow = window.matchMedia('(max-width: 639px)').matches
+  if (!narrow) {
+    popup.style.top = ''
+    popup.style.height = ''
+    popup.style.maxHeight = ''
+    return
+  }
+  const viewport = window.visualViewport
+  const top = viewport?.offsetTop ?? 0
+  const height = Math.round(viewport?.height ?? window.innerHeight)
+  popup.style.top = `${top}px`
+  popup.style.height = `${height}px`
+  popup.style.maxHeight = `${height}px`
+}
+
 function scrollChipIntoStrip(root: HTMLElement | null, selector: string) {
   if (!root) return
   const el = root.querySelector(selector)
@@ -154,6 +173,23 @@ export function QuickEntry({
     if (!open) return
     const t = window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 80)
     return () => window.clearTimeout(t)
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    fitEntryPopup()
+    const frame = window.requestAnimationFrame(fitEntryPopup)
+    const t = window.setTimeout(fitEntryPopup, 50)
+    window.visualViewport?.addEventListener('resize', fitEntryPopup)
+    window.visualViewport?.addEventListener('scroll', fitEntryPopup)
+    window.addEventListener('resize', fitEntryPopup)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      window.clearTimeout(t)
+      window.visualViewport?.removeEventListener('resize', fitEntryPopup)
+      window.visualViewport?.removeEventListener('scroll', fitEntryPopup)
+      window.removeEventListener('resize', fitEntryPopup)
+    }
   }, [open])
 
   useEffect(() => {
@@ -320,13 +356,13 @@ export function QuickEntry({
 
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className={POPUP} showCloseButton>
-          <DialogHeader className="shrink-0 border-b px-4 py-3 pr-12">
+          <DialogHeader className="shrink-0 gap-1 border-b px-3 py-2 pr-12 sm:px-4 sm:py-3">
             <DialogTitle>錄入櫃號</DialogTitle>
-            <DialogDescription>鍵盤固定喺上面。下面張清單先會自己捲。</DialogDescription>
+            <DialogDescription className="max-sm:hidden">鍵盤固定喺上面。下面張清單先會自己捲。</DialogDescription>
           </DialogHeader>
 
-          <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-            <div className="flex shrink-0 flex-col gap-3 border-b p-4 lg:w-96 lg:overflow-y-auto lg:border-r lg:border-b-0">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
+            <div className="flex min-h-0 shrink flex-col gap-1.5 overflow-y-auto overscroll-contain border-b px-3 py-2 sm:gap-3 sm:p-4 lg:w-96 lg:shrink-0 lg:border-r lg:border-b-0">
               <div ref={bayStripRef} className="flex h-8 items-center gap-1 overflow-x-auto">
                 <button type="button" className={chip(bay == null && hereBay == null)} onClick={() => onScope(null, null)}>
                   全部底
@@ -406,8 +442,21 @@ export function QuickEntry({
                 <p className="font-mono text-lg font-semibold" aria-live="polite">
                   {slot ? slotLabel(slot) : '呢個範圍冇位置'}
                 </p>
-                <p className="text-sm text-muted-foreground">
-                  {current ? `已有 ${current.containerNo}，輸入新櫃號會換走` : '空位'}
+                <p className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span className="min-w-0 truncate">
+                    {current ? `已有 ${current.containerNo}，輸入新櫃號會換走` : '空位'}
+                  </span>
+                  {current && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="shrink-0 text-destructive"
+                      disabled={pending}
+                      onClick={() => removeAt(current)}
+                    >
+                      移走
+                    </Button>
+                  )}
                 </p>
               </div>
 
@@ -424,27 +473,27 @@ export function QuickEntry({
                 onKeyDown={onKeyDown}
                 disabled={pending || !slot}
                 placeholder="輸入部分櫃號"
-                className="h-12 rounded-md border border-input bg-background px-3 font-mono text-xl tracking-widest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+                className="h-10 rounded-md border border-input bg-background px-3 font-mono text-lg tracking-widest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
               />
 
-              <div className="grid grid-cols-3 gap-2" role="group" aria-label="數字鍵盤">
+              <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="數字鍵盤">
                 {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
                   <Button
                     key={d}
                     variant="secondary"
-                    className="h-12 font-mono text-lg"
+                    className="h-10 font-mono text-lg"
                     disabled={pending || !slot}
                     onClick={() => updateQuery(query + d)}
                   >
                     {d}
                   </Button>
                 ))}
-                <Button variant="outline" className="h-12" disabled={pending || !query} onClick={() => setQuery('')}>
+                <Button variant="outline" className="h-10" disabled={pending || !query} onClick={() => setQuery('')}>
                   清除
                 </Button>
                 <Button
                   variant="secondary"
-                  className="h-12 font-mono text-lg"
+                  className="h-10 font-mono text-lg"
                   disabled={pending || !slot}
                   onClick={() => updateQuery(query + '0')}
                 >
@@ -452,7 +501,7 @@ export function QuickEntry({
                 </Button>
                 <Button
                   variant="outline"
-                  className="h-12"
+                  className="h-10"
                   disabled={pending || !query}
                   onClick={() => setQuery(query.slice(0, -1))}
                   aria-label="刪除一個數字"
@@ -461,7 +510,34 @@ export function QuickEntry({
                 </Button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div
+                className={cn('max-h-14 overflow-y-auto text-xs', !pending && !query && 'max-sm:hidden')}
+                aria-live="polite"
+              >
+                {pending ? (
+                  <span className="text-muted-foreground">錄入緊…</span>
+                ) : query && matches.length === 0 ? (
+                  <span className="text-destructive">冇櫃符合 {query}</span>
+                ) : matches.length > 1 ? (
+                  <div className="flex flex-col gap-1">
+                    <span className="text-muted-foreground">{matches.length} 隻符合，再輸入或直接揀：</span>
+                    <div className="flex flex-wrap gap-1">
+                      {matches.slice(0, 8).map((c) => (
+                        <Button key={c.id} size="sm" variant="outline" className="font-mono" onClick={() => commit(c)}>
+                          {c.containerNo}
+                          <span className="font-sans text-xs text-muted-foreground">{c.at ? placedLabel(c.at) : '未擺位'}</span>
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <span className="text-muted-foreground max-sm:sr-only">
+                    輸入櫃號數字。其他底嘅櫃都會搵到，並且搬過嚟。剩返 1 隻符合就會自動錄入。
+                  </span>
+                )}
+              </div>
+
+              <div className="sticky bottom-0 z-10 grid grid-cols-2 gap-1.5 bg-popover pt-1">
                 <Button variant="outline" disabled={pending || active === 0} onClick={() => goTo(active - 1)}>
                   <ChevronUp className="size-4" aria-hidden="true" />
                   上一格
@@ -488,39 +564,9 @@ export function QuickEntry({
                 </Button>
               </div>
 
-              <div className="h-20 overflow-y-auto text-sm" aria-live="polite">
-                {pending ? (
-                  <span className="text-muted-foreground">錄入緊…</span>
-                ) : query && matches.length === 0 ? (
-                  <span className="text-destructive">冇櫃符合 {query}</span>
-                ) : matches.length > 1 ? (
-                  <div className="flex flex-col gap-1">
-                    <span className="text-muted-foreground">{matches.length} 隻符合，再輸入或直接揀：</span>
-                    <div className="flex flex-wrap gap-1">
-                      {matches.slice(0, 8).map((c) => (
-                        <Button key={c.id} size="sm" variant="outline" className="font-mono" onClick={() => commit(c)}>
-                          {c.containerNo}
-                          <span className="font-sans text-xs text-muted-foreground">{c.at ? placedLabel(c.at) : '未擺位'}</span>
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <span className="text-muted-foreground">
-                    輸入櫃號數字。其他底嘅櫃都會搵到，並且搬過嚟。剩返 1 隻符合就會自動錄入。
-                  </span>
-                )}
-              </div>
-
-              {current && (
-                <Button variant="ghost" className="text-destructive" disabled={pending} onClick={() => removeAt(current)}>
-                  <X className="size-4" aria-hidden="true" />
-                  移走 {current.containerNo}
-                </Button>
-              )}
             </div>
 
-            <div ref={listRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3">
+            <div ref={listRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3 max-lg:min-h-12">
               {bays
                 .filter((b) => bay == null || b.code === bay)
                 .map((b) => {
