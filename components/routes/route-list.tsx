@@ -8,6 +8,7 @@ import { BrokenButton, LongRunButton, RemarkButton } from '@/components/routes/c
 import { BrokenMark } from '@/components/broken-mark'
 import { LongRunMark } from '@/components/long-run-mark'
 import { ScreenshotFill } from '@/components/routes/screenshot-fill'
+import { ClearAreaButton } from '@/components/routes/clear-area-button'
 import type { Bay, LiveContainer, RoutePosition } from '@/lib/routes'
 
 function RemarkLine({ remark }: { remark: string }) {
@@ -27,6 +28,7 @@ export function RouteList({
   positions,
   unplaced,
   editable,
+  onFocusEntry,
 }: {
   yard: string
   date: string
@@ -34,6 +36,7 @@ export function RouteList({
   positions: RoutePosition[]
   unplaced: LiveContainer[]
   editable: boolean
+  onFocusEntry?: (bay: string, row?: number) => void
 }) {
   const [target, setTarget] = useState<MoveTarget | null>(null)
 
@@ -47,57 +50,107 @@ export function RouteList({
           <h2 id="route-order-heading" className="text-base font-semibold">
             巡櫃次序
           </h2>
-          <ol className="flex flex-col divide-y">
-            {positions.map((p) => (
-              <li key={p.id} className="flex items-center gap-3 py-2.5 text-sm">
-                <span className="w-7 shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">
-                  {p.sequence}
-                </span>
-                <div className="flex min-w-0 flex-1 flex-col">
-                  <span className="flex items-center gap-1.5 font-mono font-semibold">
-                    {p.longRun && <LongRunMark />}
-                    {p.broken && <BrokenMark />}
-                    {p.containerNo}
-                  </span>
-                  <span className="flex min-w-0 items-center gap-1">
-                    <span className="truncate text-xs text-muted-foreground">{p.customer}</span>
-                    {p.reading && p.reading.status !== 'normal' && <StatusIcon status={p.reading.status} />}
-                    {editable && (
-                      <>
-                        <LongRunButton size="sm" yard={yard} date={date} logId={p.logId} containerNo={p.containerNo} on={p.longRun} />
-                        <BrokenButton size="sm" yard={yard} date={date} logId={p.logId} containerNo={p.containerNo} on={p.broken} />
-                        <RemarkButton size="sm" yard={yard} date={date} logId={p.logId} containerNo={p.containerNo} remark={p.remark} />
-                      </>
-                    )}
-                  </span>
-                  {p.remark && <RemarkLine remark={p.remark} />}
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            同一底、同一行夾埋。清除後櫃返去未擺位，可以只重錄嗰一截。
+          </p>
+          <div className="flex flex-col gap-3">
+            {groupWalk(positions).map((group) => (
+              <div key={group.bay} className="overflow-hidden rounded-md border">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-3 py-2">
+                  <h3 className="font-mono text-sm font-semibold">
+                    {group.bay} 底
+                    <span className="ml-2 font-sans text-xs font-normal text-muted-foreground">{group.count} 隻</span>
+                  </h3>
+                  {editable && (
+                    <span className="flex items-center gap-1.5">
+                      {onFocusEntry && (
+                        <button type="button" className="text-xs font-medium text-primary" onClick={() => onFocusEntry(group.bay)}>
+                          錄入此底
+                        </button>
+                      )}
+                      <ClearAreaButton yard={yard} date={date} bay={group.bay} count={group.count} />
+                    </span>
+                  )}
                 </div>
-                {editable ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setTarget({
-                        positionId: p.id,
-                        logId: p.logId,
-                        containerNo: p.containerNo,
-                        bay: p.bay,
-                        row: p.row,
-                        tier: p.tier,
-                      })
-                    }
-                    className="flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 font-mono text-xs hover:border-primary hover:text-primary"
-                    aria-label={`修改 ${p.containerNo} 位置，而家喺 ${p.bay} 第 ${p.row} 行 ${p.tier} 樓`}
-                  >
-                    {p.bay}・{p.row}行・{p.tier}樓
-                  </button>
-                ) : (
-                  <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                    {p.bay}・{p.row}行・{p.tier}樓
-                  </span>
-                )}
-              </li>
+                {group.rows.map((groupRow) => (
+                  <div key={groupRow.row}>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/20 px-3 py-1.5">
+                      <p className="text-xs text-muted-foreground">第 {groupRow.row} 行</p>
+                      {editable && (
+                        <span className="flex items-center gap-1.5">
+                          {onFocusEntry && (
+                            <button
+                              type="button"
+                              className="text-xs font-medium text-primary"
+                              onClick={() => onFocusEntry(group.bay, groupRow.row)}
+                            >
+                              錄入此行
+                            </button>
+                          )}
+                          <ClearAreaButton
+                            yard={yard}
+                            date={date}
+                            bay={group.bay}
+                            row={groupRow.row}
+                            count={groupRow.items.length}
+                          />
+                        </span>
+                      )}
+                    </div>
+                    <ol className="flex flex-col divide-y">
+                      {groupRow.items.map((p) => (
+                        <li key={p.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
+                          <span className="w-7 shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">
+                            {p.sequence}
+                          </span>
+                          <div className="flex min-w-0 flex-1 flex-col">
+                            <span className="flex items-center gap-1.5 font-mono font-semibold">
+                              {p.longRun && <LongRunMark />}
+                              {p.broken && <BrokenMark />}
+                              {p.containerNo}
+                            </span>
+                            <span className="flex min-w-0 items-center gap-1">
+                              <span className="truncate text-xs text-muted-foreground">{p.customer}</span>
+                              {p.reading && p.reading.status !== 'normal' && <StatusIcon status={p.reading.status} />}
+                              {editable && (
+                                <>
+                                  <LongRunButton size="sm" yard={yard} date={date} logId={p.logId} containerNo={p.containerNo} on={p.longRun} />
+                                  <BrokenButton size="sm" yard={yard} date={date} logId={p.logId} containerNo={p.containerNo} on={p.broken} />
+                                  <RemarkButton size="sm" yard={yard} date={date} logId={p.logId} containerNo={p.containerNo} remark={p.remark} />
+                                </>
+                              )}
+                            </span>
+                            {p.remark && <RemarkLine remark={p.remark} />}
+                          </div>
+                          {editable ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setTarget({
+                                  positionId: p.id,
+                                  logId: p.logId,
+                                  containerNo: p.containerNo,
+                                  bay: p.bay,
+                                  row: p.row,
+                                  tier: p.tier,
+                                })
+                              }
+                              className="flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 font-mono text-xs hover:border-primary hover:text-primary"
+                              aria-label={`修改 ${p.containerNo} 位置，而家喺 ${p.bay} 第 ${p.row} 行 ${p.tier} 樓`}
+                            >
+                              {p.tier}樓
+                            </button>
+                          ) : (
+                            <span className="shrink-0 font-mono text-xs text-muted-foreground">{p.tier}樓</span>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                ))}
+              </div>
             ))}
-          </ol>
+          </div>
         </section>
       )}
 
@@ -146,4 +199,18 @@ export function RouteList({
       <MoveDialog yard={yard} date={date} bays={bays} target={target} onClose={() => setTarget(null)} />
     </div>
   )
+}
+
+function groupWalk(positions: RoutePosition[]) {
+  const groups: { bay: string; count: number; rows: { row: number; items: RoutePosition[] }[] }[] = []
+  for (const p of positions) {
+    const last = groups[groups.length - 1]
+    if (!last || last.bay !== p.bay) groups.push({ bay: p.bay, count: 0, rows: [] })
+    const group = groups[groups.length - 1]
+    group.count += 1
+    const lastRow = group.rows[group.rows.length - 1]
+    if (!lastRow || lastRow.row !== p.row) group.rows.push({ row: p.row, items: [] })
+    group.rows[group.rows.length - 1].items.push(p)
+  }
+  return groups
 }

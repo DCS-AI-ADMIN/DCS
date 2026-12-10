@@ -19,6 +19,8 @@ import {
 import { BrokenMark, CrossIcon } from '@/components/broken-mark'
 import { LongRunMark } from '@/components/long-run-mark'
 import { MoveDialog, type MoveTarget } from '@/components/routes/move-dialog'
+import { ClearAreaButton } from '@/components/routes/clear-area-button'
+import { routeEntryHref } from '@/components/routes/entry-href'
 import { cellToneClass } from '@/components/routes/tone'
 import { STATUS_LABELS } from '@/lib/fridge-types'
 import type { Bay, LiveContainer, RoutePosition, RouteSlot } from '@/lib/routes'
@@ -96,11 +98,19 @@ export function RouteBoard({
                 </h2>
                 <BayStatusCounts positions={positions.filter((p) => p.bay === bay.code)} />
               </div>
-              <span className="shrink-0 text-xs text-muted-foreground">{count} 隻</span>
+              <div className="flex shrink-0 items-center gap-2">
+                {editable && (
+                  <Link href={routeEntryHref(yard, date, bay.code)} className="text-xs font-medium text-primary">
+                    列表錄入
+                  </Link>
+                )}
+                {editable && <ClearAreaButton yard={yard} date={date} bay={bay.code} count={count} />}
+                <span className="text-xs text-muted-foreground">{count} 隻</span>
+              </div>
             </div>
             <div className="overflow-x-auto pb-1">
               <div className="flex w-max gap-2">
-                <div className="flex flex-col gap-1 pt-5">
+                <div className={cn('flex flex-col gap-1', editable ? 'pt-11' : 'pt-5')}>
                   {tiers.map((t) => (
                     <span key={t} className="flex h-16 items-center pr-1 text-xs text-muted-foreground">
                       {t}樓
@@ -109,7 +119,32 @@ export function RouteBoard({
                 </div>
                 {rows.map((row) => (
                   <div key={row} className="flex flex-col gap-1">
-                    <span className="h-5 text-center text-xs font-medium text-muted-foreground">{row} 行</span>
+                    <div
+                      className={cn(
+                        'flex flex-col items-center justify-end gap-0.5',
+                        editable ? 'h-11' : 'h-5',
+                      )}
+                    >
+                      <span className="text-center text-xs font-medium leading-none text-muted-foreground">{row} 行</span>
+                      {editable && (
+                        <span className="flex items-center gap-1.5">
+                          <Link
+                            href={routeEntryHref(yard, date, bay.code, row)}
+                            className="text-[10px] leading-none text-primary"
+                          >
+                            錄入
+                          </Link>
+                          <ClearAreaButton
+                            compact
+                            yard={yard}
+                            date={date}
+                            bay={bay.code}
+                            row={row}
+                            count={positions.filter((p) => p.bay === bay.code && p.row === row).length}
+                          />
+                        </span>
+                      )}
+                    </div>
                     {tiers.map((tier) => {
                       const blocked = row === 1 && tier > bay.firstRowMaxTier
                       const pos = byCell.get(`${bay.code}|${row}|${tier}`)

@@ -2,7 +2,7 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { addDays, hkNowRounded, hkToday, slotKey } from '@/lib/dates'
 import { paramToSlot, slotToParam } from '@/lib/fridge-params'
-import { loadRemarkNotes, remarkAsOf } from '@/lib/fridge-remarks'
+import { loadLatestRemarks, remarkAsOf } from '@/lib/fridge-remarks'
 import {
   isBroken,
   isLongRun,
@@ -171,14 +171,14 @@ export async function loadFridgeSheet(yard: string, date: string) {
   let notes: { fridge_log_id: string; business_date: string; remark: string | null }[] = []
   if (ids.length) {
     try {
-      notes = await loadRemarkNotes((from, to) =>
+      notes = await loadLatestRemarks(ids, (logId) =>
         supabase
           .from('fridge_daily_notes')
           .select('fridge_log_id, business_date, remark')
+          .eq('fridge_log_id', logId)
           .lte('business_date', date)
-          .in('fridge_log_id', ids)
           .order('business_date', { ascending: false })
-          .range(from, to),
+          .limit(1),
       )
     } catch (error) {
       console.error('[fridge] remarks load failed', error instanceof Error ? error.message : error)

@@ -3,9 +3,8 @@ import { LayoutGrid, ListOrdered, Thermometer } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { DateBar } from '@/components/fridge/date-bar'
 import { RouteBoard } from '@/components/routes/route-board'
-import { RouteList } from '@/components/routes/route-list'
+import { RouteListEditor } from '@/components/routes/route-list-editor'
 import { RouteReading } from '@/components/routes/route-reading'
-import { QuickEntry } from '@/components/routes/quick-entry'
 import { RouteListHint } from '@/components/routes/route-list-hint'
 import { ClearRouteButton } from '@/components/routes/clear-route-button'
 import { TempLayoutButton } from '@/components/routes/temp-layout-button'
@@ -31,16 +30,20 @@ export default async function RoutesPage({
   searchParams,
 }: {
   params: Promise<{ yard: string }>
-  searchParams: Promise<{ date?: string; tab?: string; slot?: string; view?: string }>
+  searchParams: Promise<{ date?: string; tab?: string; slot?: string; view?: string; entryBay?: string; entryRow?: string }>
 }) {
   const { role } = await requireUser()
   const yard = await requireYardModule(params, 'route_map')
-  const { date: rawDate, tab: rawTab, slot, view } = await searchParams
+  const { date: rawDate, tab: rawTab, slot, view, entryBay: rawEntryBay, entryRow: rawEntryRow } = await searchParams
   const date = rawDate && ISO_DATE_RE.test(rawDate) ? rawDate : await resolveDefaultDate(yard.code)
   const tab: Tab = TABS.some((t) => t.key === rawTab) ? (rawTab as Tab) : 'list'
   const writer = canWrite(role)
   const data = await loadRoute(yard.code, date, { slot, writer })
   const listLocked = data.status === 'published'
+  const entryBay = data.bays.some((b) => b.code === rawEntryBay) ? (rawEntryBay ?? null) : null
+  const entryRowParsed = rawEntryRow && /^[1-9]\d?$/.test(rawEntryRow) ? Number(rawEntryRow) : null
+  const entryBaySpec = data.bays.find((b) => b.code === entryBay)
+  const entryRow = entryBaySpec && entryRowParsed && entryRowParsed <= entryBaySpec.rowCount ? entryRowParsed : null
 
   return (
     <div className="flex flex-col gap-5">
@@ -109,22 +112,15 @@ export default async function RoutesPage({
                   locked={listLocked}
                 />
               )}
-              {writer && !listLocked && (
-                <QuickEntry
-                  yard={yard.code}
-                  date={date}
-                  bays={data.bays}
-                  positions={data.positions}
-                  unplaced={data.unplaced}
-                />
-              )}
-              <RouteList
+              <RouteListEditor
                 yard={yard.code}
                 date={date}
                 bays={data.bays}
                 positions={data.positions}
                 unplaced={data.unplaced}
                 editable={writer && !listLocked}
+                entryBay={entryBay}
+                entryRow={entryRow}
               />
             </>
           )}
