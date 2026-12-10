@@ -363,7 +363,7 @@ export function QuickEntry({
 
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
             <div className="flex min-h-0 w-full flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-3 py-2 sm:gap-3 sm:p-4 lg:w-96 lg:flex-none lg:border-r lg:border-b-0">
-              <div ref={bayStripRef} className="flex h-8 items-center gap-1 overflow-x-auto">
+              <div ref={bayStripRef} className="flex h-8 min-h-8 shrink-0 items-center gap-1 overflow-x-auto">
                 <button type="button" className={chip(bay == null && hereBay == null)} onClick={() => onScope(null, null)}>
                   全部底
                 </button>
@@ -380,7 +380,7 @@ export function QuickEntry({
                   </button>
                 ))}
               </div>
-              <div ref={rowStripRef} className="flex h-8 items-center gap-1 overflow-x-auto">
+              <div ref={rowStripRef} className="flex h-8 min-h-8 shrink-0 items-center gap-1 overflow-x-auto">
                 {rowBay ? (
                   <>
                     <button type="button" className={chip(hereRow == null)} onClick={() => onScope(rowBay.code, null)}>
@@ -404,7 +404,7 @@ export function QuickEntry({
                 )}
               </div>
 
-              <div className="flex flex-col gap-1">
+              <div className="flex shrink-0 flex-col gap-1">
                 <div className="flex h-7 items-center justify-between gap-2 overflow-hidden">
                   <p className="shrink-0 text-xs text-muted-foreground">而家錄入</p>
                   <span className="flex items-center gap-1">
@@ -508,19 +508,19 @@ export function QuickEntry({
                   <Button
                     key={d}
                     variant="secondary"
-                    className="h-14 w-full font-mono text-xl"
+                    className="h-12 w-full font-mono text-xl"
                     disabled={pending || !slot}
                     onClick={() => updateQuery(query + d)}
                   >
                     {d}
                   </Button>
                 ))}
-                <Button variant="outline" className="h-14 w-full" disabled={pending || !query} onClick={() => setQuery('')}>
+                <Button variant="outline" className="h-12 w-full" disabled={pending || !query} onClick={() => setQuery('')}>
                   清除
                 </Button>
                 <Button
                   variant="secondary"
-                  className="h-14 w-full font-mono text-xl"
+                  className="h-12 w-full font-mono text-xl"
                   disabled={pending || !slot}
                   onClick={() => updateQuery(query + '0')}
                 >
@@ -528,7 +528,7 @@ export function QuickEntry({
                 </Button>
                 <Button
                   variant="outline"
-                  className="h-14 w-full"
+                  className="h-12 w-full"
                   disabled={pending || !query}
                   onClick={() => setQuery(query.slice(0, -1))}
                   aria-label="刪除一個數字"
