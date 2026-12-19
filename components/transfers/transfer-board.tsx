@@ -127,7 +127,7 @@ function Choice({
   )
 }
 
-/** Prefer this customer’s on-yard boxes, but keep other unused boxes searchable. */
+/** Only this customer’s unused on-yard boxes. Keep the current selection visible. */
 function pairLadenOptions(
   pair: CargoTransfer['pairs'][number],
   available: LadenCandidate[],
@@ -135,13 +135,12 @@ function pairLadenOptions(
   customerId: string | null,
 ) {
   const preferred = available.filter((c) => !customerId || c.customer_id === customerId)
-  const others = available.filter((c) => customerId && c.customer_id !== customerId)
   const selectedId = pair.laden_fridge_log_id
   const selectedExtra =
-    selectedId && !available.some((c) => c.id === selectedId)
+    selectedId && !preferred.some((c) => c.id === selectedId)
       ? all.filter((c) => c.id === selectedId)
       : []
-  return [...preferred, ...others, ...selectedExtra].filter(
+  return [...preferred, ...selectedExtra].filter(
     (c, i, arr) => arr.findIndex((x) => x.id === c.id) === i,
   )
 }
