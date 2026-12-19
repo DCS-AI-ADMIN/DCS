@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils'
 import { rowHasMissing } from '@/lib/fridge-eligibility'
 import type { FridgeRow, SheetSlot } from '@/lib/fridge-types'
 
-type FilterKey = 'all' | 'missing' | 'bk' | 'new' | 'long_run' | 'broken' | 'po'
+type FilterKey = 'all' | 'missing' | 'bk' | 'new' | 'exited' | 'long_run' | 'broken' | 'po'
 type SortKey = 'entry' | 'company'
 
 const FILTERS: { key: FilterKey; label: string }[] = [
@@ -19,6 +19,7 @@ const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'missing', label: '未抄' },
   { key: 'bk', label: 'BK' },
   { key: 'new', label: '今日入場' },
+  { key: 'exited', label: '今日離場' },
   { key: 'long_run', label: '長打' },
   { key: 'broken', label: '壞櫃' },
   { key: 'po', label: '未填 PO' },
@@ -82,6 +83,7 @@ export function FridgeSheetWithFilters({
     const q = query.trim().toLowerCase()
     const list = rows.filter((row) => {
       if (filter === 'new' && !row.isNewToday) return false
+      if (filter === 'exited' && row.exit_date !== date) return false
       if (filter === 'bk' && !row.bk_remind_at) return false
       if (filter === 'missing' && !rowHasMissing(row, slots, date)) return false
       if (filter === 'long_run' && !row.long_run) return false
