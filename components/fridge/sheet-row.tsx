@@ -159,7 +159,7 @@ export function SheetRow({
         {slots.map((s, slotIndex) => {
           const key = slotKey(s.slot_time)
           const kind = slotCellKind(row, s, date)
-          const fixedText = kind === 'out' ? '(OUT)' : kind === 'nil' ? '<NIL>' : null
+          const fixedText = kind === 'out' ? 'OUT' : kind === 'nil' ? 'NIL' : null
           return (
             <div role="cell" key={s.slot_time} data-slot={key} className="flex flex-col gap-1 md:block">
               <span className="font-mono text-xs text-muted-foreground md:hidden">{s.forced_label ?? s.label}</span>

@@ -55,7 +55,7 @@ export function FloatingDataButton({
       for (const s of slots) {
         const key = slotKey(s.slot_time)
 
-        // Skip if before entry (<NIL>) or after exit ((OUT))
+        // Skip if before entry (NIL) or after exit (OUT)
         const isOut = exitTime != null && key > exitTime
         const isNil = !isOut && entryTime != null && key < entryTime
         if (isOut || isNil) continue

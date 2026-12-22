@@ -126,11 +126,11 @@ function readingText(reading: Reading | undefined) {
   return { text: value ? `${value} ${label}` : label, alert: reading.status === 'alarm' || reading.status === 'tripped' }
 }
 
-/** Match on-screen fridge sheet: (OUT) / <NIL> / forced slot label / reading. */
+/** Match on-screen fridge sheet: OUT / NIL / forced slot label / reading. */
 function cellDisplay(row: FridgeRow, slot: SheetSlot, date: string) {
   const kind = slotCellKind(row, slot, date)
-  if (kind === 'out') return { text: '(OUT)', alert: false }
-  if (kind === 'nil') return { text: '<NIL>', alert: false }
+  if (kind === 'out') return { text: 'OUT', alert: false }
+  if (kind === 'nil') return { text: 'NIL', alert: false }
   if (kind === 'forced') return { text: slot.forced_label ?? '', alert: false }
   const reading = row.readings[slotKey(slot.slot_time)]
   const shown = readingText(reading)
