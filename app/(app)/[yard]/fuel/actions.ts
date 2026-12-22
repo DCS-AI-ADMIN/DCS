@@ -13,7 +13,7 @@ const UUID_RE = /^[0-9a-f-]{36}$/i
 function dbError(error: { code?: string; message: string }): ActionResult {
   console.error('[fuel] failed', error.code, error.message)
   if (error.code === 'P0001' || error.code === '42501') return { error: error.message }
-  if (error.code === '23505') return { error: '呢日已經有順差紀錄。' }
+  if (error.code === '23505') return { error: '順序號衝突，請再試。' }
   if (error.code === '23503') return { error: '呢日未開日，請先喺雪櫃表開日。' }
   return { error: '操作失敗，請再試。' }
 }
@@ -87,6 +87,47 @@ export async function addFuelLog(input: {
   if (error) return dbError(error)
   refresh(input.yard)
   return { ok: '已加入油表' }
+}
+
+export async function updateFuelLog(input: {
+  yard: string
+  fuelLogId: string
+  amount: number | null
+  companyName: string
+  equipmentLabel: string | null
+  hourMeter: number | null
+  eventTime: string | null
+  vehiclePlate: string | null
+  supplierName: string | null
+  equipmentCompany: string | null
+  note: string | null
+  refillTarget: string | null
+  affectsTank: boolean | null
+}): Promise<ActionResult> {
+  await requireUser()
+  if (!UUID_RE.test(input.fuelLogId)) return { error: '紀錄無效。' }
+  if (input.eventTime && !TIME_RE.test(input.eventTime)) return { error: '時間格式唔啱。' }
+  if (!input.companyName.trim()) return { error: '請填公司。' }
+  if (input.amount == null || input.amount <= 0) return { error: '數量要大於 0。' }
+
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('update_fuel_log', {
+    p_fuel_log_id: input.fuelLogId,
+    p_amount: input.amount,
+    p_company_name: input.companyName,
+    p_equipment_label: input.equipmentLabel,
+    p_hour_meter: input.hourMeter,
+    p_event_time: input.eventTime,
+    p_vehicle_plate: input.vehiclePlate,
+    p_supplier_name: input.supplierName,
+    p_equipment_company: input.equipmentCompany,
+    p_note: input.note,
+    p_refill_target: input.refillTarget,
+    p_affects_tank: input.affectsTank,
+  })
+  if (error) return dbError(error)
+  refresh(input.yard)
+  return { ok: '已修改油表' }
 }
 
 export async function deleteFuelLog(yard: string, fuelLogId: string): Promise<ActionResult> {
