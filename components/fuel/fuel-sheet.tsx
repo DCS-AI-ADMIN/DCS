@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { addFuelLog, deleteFuelLog, ensureFuelBalance } from '@/app/(app)/[yard]/fuel/actions'
+import { addFuelLog, deleteFuelLog, ensureFuelBalance, updateFuelLog } from '@/app/(app)/[yard]/fuel/actions'
 import { SheetEmpty } from '@/components/sheet/sheet-empty'
 import { hkNowRounded, roundHHmmTo5 } from '@/lib/dates'
 import { focusNextField } from '@/lib/form-focus'
@@ -76,6 +76,7 @@ export function FuelSheet({
 }) {
   const [pending, start] = useTransition()
   const [deleteTarget, setDeleteTarget] = useState<FuelLog | null>(null)
+  const [editTarget, setEditTarget] = useState<FuelLog | null>(null)
   const [ensureError, setEnsureError] = useState<string | null>(null)
   const ensured = useRef(false)
 
@@ -121,7 +122,7 @@ export function FuelSheet({
         <StatCompact label="結餘油缸" value={totals.closingTank} />
         {varianceDefault != null && (
           <span className="text-xs text-muted-foreground">
-            出油令油缸結餘低於 {formatFuelQty(varianceDefault)} 會自動補回 {formatFuelQty(varianceDefault)}。之後入油唔會令順差消失。出油入錯刪走後，剩餘順差要人手刪除。
+            每次出油令油缸低於 {formatFuelQty(varianceDefault)}，會另加一筆固定順差，補回 {formatFuelQty(varianceDefault)}。該筆數字唔會再加大；再跌低會再加一筆。之後入油唔會令順差消失。出油入錯刪走後，剩餘順差要人手刪除。
           </span>
         )}
       </div>
@@ -215,16 +216,28 @@ export function FuelSheet({
                     : log.note || '—'}
                 </p>
                 {canEdit && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="self-start"
-                    disabled={pending}
-                    onClick={() => setDeleteTarget(log)}
-                  >
-                    刪除
-                  </Button>
+                  <div className="flex flex-wrap gap-1">
+                    {log.entry_type !== 'variance' && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={pending}
+                        onClick={() => setEditTarget(log)}
+                      >
+                        修改
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={pending}
+                      onClick={() => setDeleteTarget(log)}
+                    >
+                      刪除
+                    </Button>
+                  </div>
                 )}
               </li>
             ))}
@@ -276,15 +289,28 @@ export function FuelSheet({
                     </td>
                     {canEdit && (
                       <td className="px-3 py-2">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          disabled={pending}
-                          onClick={() => setDeleteTarget(log)}
-                        >
-                          刪除
-                        </Button>
+                        <div className="flex flex-wrap gap-1">
+                          {log.entry_type !== 'variance' && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              disabled={pending}
+                              onClick={() => setEditTarget(log)}
+                            >
+                              修改
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            disabled={pending}
+                            onClick={() => setDeleteTarget(log)}
+                          >
+                            刪除
+                          </Button>
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -295,13 +321,22 @@ export function FuelSheet({
         </>
       )}
 
+      <EditFuelDialog
+        yard={yard}
+        log={editTarget}
+        parties={parties}
+        pending={pending}
+        start={start}
+        onClose={() => setEditTarget(null)}
+      />
+
       <Dialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>刪除油表紀錄？</DialogTitle>
             <DialogDescription>
               {deleteTarget?.entry_type === 'variance'
-                ? `會刪除 #${deleteTarget.day_seq} 順差。出油入錯並刪走之後，順差唔會自動消失，要喺度人手刪除。如果油缸仍然低於目標，刪走之後會再自動補返。`
+                ? `會刪除 #${deleteTarget.day_seq} 順差。出油入錯並刪走之後，順差唔會自動消失，要喺度人手刪除。如果該處油缸仍然低於目標，刪走之後會再自動補返一筆固定順差。`
                 : deleteTarget?.entry_type === 'consumption' && logs.some((log) => log.entry_type === 'variance')
                   ? `會刪除 #${deleteTarget.day_seq}（${FUEL_ENTRY_LABELS[deleteTarget.entry_type]} · ${displayCompany(deleteTarget)}）。順序號會自動補上。如果呢筆出油曾經令油缸跌破目標，刪走之後剩餘順差要人手再刪。`
                   : deleteTarget
@@ -333,6 +368,224 @@ export function FuelSheet({
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+function EditFuelDialog({
+  yard,
+  log,
+  parties,
+  pending,
+  start,
+  onClose,
+}: {
+  yard: string
+  log: FuelLog | null
+  parties: FuelParty[]
+  pending: boolean
+  start: (fn: () => void) => void
+  onClose: () => void
+}) {
+  const formRef = useRef<HTMLFormElement>(null)
+  const [amount, setAmount] = useState('')
+  const [companyName, setCompanyName] = useState('')
+  const [equipmentLabel, setEquipmentLabel] = useState('')
+  const [hourMeter, setHourMeter] = useState('')
+  const [eventTime, setEventTime] = useState('')
+  const [vehiclePlate, setVehiclePlate] = useState('')
+  const [refillTarget, setRefillTarget] = useState(FUEL_MAIN_TANK_NAME)
+  const [supplierName, setSupplierName] = useState('')
+  const [note, setNote] = useState('')
+
+  useEffect(() => {
+    if (!log) return
+    const refill = log.entry_type === 'refill'
+    setAmount(String(refill ? log.tank_delta : log.meter_delta))
+    setCompanyName(log.company_name || '')
+    setEquipmentLabel(log.equipment_label || '')
+    setHourMeter(log.hour_meter == null ? '' : String(log.hour_meter))
+    setEventTime(log.event_time?.slice(0, 5) || '')
+    setVehiclePlate(log.vehicle_plate || '')
+    setRefillTarget(log.refill_target?.trim() || FUEL_MAIN_TANK_NAME)
+    setSupplierName(log.supplier_name || log.company_name || '')
+    setNote(log.note || '')
+  }, [log])
+
+  const companyOptions = parties.filter((p) => p.kind === 'equipment_company').map((p) => p.name)
+  const supplierOptions = parties.filter((p) => p.kind === 'supplier').map((p) => p.name)
+  const equipmentOptions = parties.filter((p) => p.kind === 'equipment').map((p) => p.name)
+  const refillTargetOptions = uniquePreserve([
+    FUEL_MAIN_TANK_NAME,
+    ...parties.filter((p) => p.kind === 'refill_target').map((p) => p.name),
+  ])
+  const isRefill = log?.entry_type === 'refill'
+  const affectsTank = refillAffectsTank(refillTarget)
+
+  function onFieldEnter(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.nativeEvent.isComposing || e.keyCode === 229 || e.key !== 'Enter') return
+    e.preventDefault()
+    const moved = focusNextField(e.currentTarget, FUEL_FIELD, formRef.current)
+    if (!moved) formRef.current?.requestSubmit()
+  }
+
+  return (
+    <Dialog open={log !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>修改油表紀錄</DialogTitle>
+          <DialogDescription>
+            {log
+              ? `修改 #${log.day_seq} ${FUEL_ENTRY_LABELS[log.entry_type]}。改數量之後，緊接嗰筆自動順差會按新結餘重計；如果改完油缸已唔再低過目標，剩餘順差要人手刪除。`
+              : ''}
+          </DialogDescription>
+        </DialogHeader>
+        {log && (
+          <form
+            ref={formRef}
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const company = isRefill ? supplierName.trim() : companyName.trim()
+              const target = isRefill ? refillTarget.trim() || FUEL_MAIN_TANK_NAME : null
+              start(async () => {
+                const result = await updateFuelLog({
+                  yard,
+                  fuelLogId: log.fuel_log_id,
+                  amount: num(amount),
+                  companyName: company,
+                  equipmentLabel: isRefill ? null : equipmentLabel || null,
+                  hourMeter: isRefill ? null : num(hourMeter),
+                  eventTime: eventTime.trim() ? roundHHmmTo5(eventTime) : null,
+                  vehiclePlate: isRefill ? vehiclePlate || null : null,
+                  supplierName: isRefill ? company : null,
+                  equipmentCompany: isRefill ? null : company,
+                  note: note || null,
+                  refillTarget: target,
+                  affectsTank: isRefill ? refillAffectsTank(target) : true,
+                })
+                if (result.error) toast.error(result.error)
+                else {
+                  toast.success(result.ok)
+                  onClose()
+                }
+              })
+            }}
+          >
+            {isRefill ? (
+              <>
+                <SuggestField
+                  label="油公司"
+                  htmlFor="fuel-edit-supplier"
+                  listId="fuel-edit-suppliers"
+                  value={supplierName}
+                  options={supplierOptions}
+                  onChange={setSupplierName}
+                  onKeyDown={onFieldEnter}
+                  required
+                />
+                <SuggestField
+                  label="入油設備"
+                  htmlFor="fuel-edit-refill-target"
+                  listId="fuel-edit-refill-targets"
+                  value={refillTarget}
+                  options={refillTargetOptions}
+                  onChange={setRefillTarget}
+                  onKeyDown={onFieldEnter}
+                  required
+                />
+                <Field label="車牌" htmlFor="fuel-edit-plate">
+                  <Input
+                    id="fuel-edit-plate"
+                    data-fuel-field
+                    value={vehiclePlate}
+                    onChange={(e) => setVehiclePlate(e.target.value)}
+                    onKeyDown={onFieldEnter}
+                    className="h-10"
+                    placeholder={affectsTank ? '油車車牌（可選）' : '可留空'}
+                  />
+                </Field>
+              </>
+            ) : (
+              <>
+                <SuggestField
+                  label="用油公司"
+                  htmlFor="fuel-edit-company"
+                  listId="fuel-edit-companies"
+                  value={companyName}
+                  options={companyOptions}
+                  onChange={setCompanyName}
+                  onKeyDown={onFieldEnter}
+                  required
+                />
+                <SuggestField
+                  label="設備"
+                  htmlFor="fuel-edit-equip"
+                  listId="fuel-edit-equipment"
+                  value={equipmentLabel}
+                  options={equipmentOptions}
+                  onChange={setEquipmentLabel}
+                  onKeyDown={onFieldEnter}
+                />
+                <Field label="機鐘" htmlFor="fuel-edit-hour">
+                  <Input
+                    id="fuel-edit-hour"
+                    data-fuel-field
+                    inputMode="decimal"
+                    value={hourMeter}
+                    onChange={(e) => setHourMeter(e.target.value)}
+                    onKeyDown={onFieldEnter}
+                    className="h-10"
+                  />
+                </Field>
+              </>
+            )}
+            <Field label="數量" htmlFor="fuel-edit-amount">
+              <Input
+                id="fuel-edit-amount"
+                data-fuel-field
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                onKeyDown={onFieldEnter}
+                className="h-10"
+                required
+              />
+            </Field>
+            <Field label="時間" htmlFor="fuel-edit-time">
+              <Input
+                id="fuel-edit-time"
+                data-fuel-field
+                type="time"
+                step={300}
+                value={eventTime}
+                onChange={(e) => setEventTime(e.target.value)}
+                onBlur={() => {
+                  if (eventTime.trim()) setEventTime(roundHHmmTo5(eventTime))
+                }}
+                onKeyDown={onFieldEnter}
+                className="h-10"
+              />
+            </Field>
+            <Field label="備註" htmlFor="fuel-edit-note">
+              <Input
+                id="fuel-edit-note"
+                data-fuel-field
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                onKeyDown={onFieldEnter}
+                className="h-10"
+              />
+            </Field>
+            <DialogFooter>
+              <DialogClose render={<Button type="button" variant="outline" />}>取消</DialogClose>
+              <Button type="submit" disabled={pending}>
+                {pending ? '儲存中…' : '儲存修改'}
+              </Button>
+            </DialogFooter>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -433,6 +686,7 @@ function AddFuelForm({
     if (type === 'refill') {
       if (!supplierName.trim()) setSupplierName(defaultSupplier)
       if (!refillTarget.trim()) setRefillTarget(defaultRefillTarget)
+      if (!eventTime.trim()) setEventTime(hkNowRounded())
     }
     if (type === 'consumption') {
       if (!companyName.trim()) setCompanyName(defaultCompany)
@@ -452,8 +706,7 @@ function AddFuelForm({
             entryType === 'refill' ? supplierName.trim() || defaultSupplier : companyName.trim()
           const target =
             entryType === 'refill' ? refillTarget.trim() || defaultRefillTarget : null
-          const roundedTime =
-            entryType === 'consumption' && eventTime.trim() ? roundHHmmTo5(eventTime) : eventTime.trim() || null
+          const roundedTime = eventTime.trim() ? roundHHmmTo5(eventTime) : null
           const result = await addFuelLog({
             yard,
             date,
@@ -492,7 +745,7 @@ function AddFuelForm({
       <div className="flex flex-col gap-1">
         <h2 className="font-semibold">新增紀錄</h2>
         <p className="text-sm text-muted-foreground">
-          直線輸入；Enter 跳下一欄，最後 Enter 加入。出油令油缸低於目標會自動補回目標；之後入油唔會令順差消失。出油入錯刪走後，剩餘順差要人手刪除。入油揀「大油缸」先會改大油缸結餘，發電機等只作記錄。
+          直線輸入；Enter 跳下一欄，最後 Enter 加入。每次出油令油缸低於目標，會另加一筆固定順差補回目標；該筆數字唔會再加大。之後入油唔會令順差消失。出油入錯刪走後，剩餘順差要人手刪除。入油揀「大油缸」先會改大油缸結餘，發電機等只作記錄。
         </p>
       </div>
 
@@ -639,6 +892,22 @@ function AddFuelForm({
                 required
               />
               {derivedHint && <p className="text-xs text-muted-foreground">{derivedHint}</p>}
+            </Field>
+            <Field label="時間" htmlFor="fuel-refill-time">
+              <Input
+                id="fuel-refill-time"
+                data-fuel-field
+                type="time"
+                step={300}
+                enterKeyHint="next"
+                value={eventTime}
+                onChange={(e) => setEventTime(e.target.value)}
+                onBlur={() => {
+                  if (eventTime.trim()) setEventTime(roundHHmmTo5(eventTime))
+                }}
+                onKeyDown={onFieldEnter}
+                className="h-10"
+              />
             </Field>
             <Field label="備註" htmlFor="fuel-note">
               <Input
