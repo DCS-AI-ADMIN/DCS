@@ -61,6 +61,11 @@ export type FridgeRow = {
   bk_transfer: boolean
 }
 
+/** 入場日期：只由今日起修改時用 declared_entry_date。 */
+export function shownEntryDate(row: { entry_date: string; declared_entry_date?: string | null }) {
+  return row.declared_entry_date ?? row.entry_date
+}
+
 /** 入場時間欄顯示：過貨打凍匯入一律「過貨」，唔顯示 08:00。 */
 export function entryTimeLabel(row: {
   entry_label: string | null
