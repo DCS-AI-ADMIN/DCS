@@ -184,6 +184,7 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
             ? fmtTimeLoose(fmtTime(exitAt))
             : '',
         entry_at: entryAt,
+        readings: fillPreEntryNil(r.readings, date, internal_fridge_logs?.entry_date ?? null, entryAt),
       }
     })
     .sort((a, b) => comparePdfEntry(a.entry_at, b.entry_at, a.container_no, b.container_no))
@@ -204,4 +205,21 @@ export function customerReadingText(value: CustomerReading | string | undefined)
   if (value === undefined || value === null) return ''
   if (typeof value === 'string') return value
   return value.display ?? ''
+}
+
+/** 今日入場、未入場時段：客戶表顯示 NIL，即使舊資料仍係空白。 */
+function fillPreEntryNil(
+  readings: CustomerSheetRow['readings'] | undefined,
+  date: string,
+  entryDate: string | null,
+  entryAt: string | null,
+) {
+  if (!readings || entryDate !== date || !entryAt) return readings ?? {}
+  const entryTime = fmtTime(entryAt)
+  const next = { ...readings }
+  for (const [key, value] of Object.entries(next)) {
+    if (key === '_last' || key >= entryTime) continue
+    if (!customerReadingText(value)) next[key] = { display: 'NIL', source: 'label' }
+  }
+  return next
 }
