@@ -1,7 +1,7 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import { fmtDate, fmtTime, slotKey } from '@/lib/dates'
-import { entryTimeLabel, poFromFields } from '@/lib/fridge-types'
+import { entryTimeLabel, poFromFields, shownEntryDate } from '@/lib/fridge-types'
 import { yardContactEmail } from '@/lib/emails'
 import { comparePdfEntry, fmtMonthDayZh, fmtPdfEntry, fmtTimeLoose } from '@/lib/pdf/legacy-format'
 
@@ -50,6 +50,7 @@ type InternalJoin = {
   custom_fields: Record<string, unknown> | null
   set_point: number | string | null
   entry_date: string | null
+  declared_entry_date: string | null
   entry_at: string | null
   exit_date: string | null
   exit_at: string | null
@@ -128,7 +129,7 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
     supabase
       .from('customer_fridge_logs')
       .select(
-        'container_no, readings, custom_fields, internal_fridge_logs(custom_fields, set_point, entry_date, entry_at, exit_date, exit_at, entry_label, exit_label, source, freeze_start_label)',
+        'container_no, readings, custom_fields, internal_fridge_logs(custom_fields, set_point, entry_date, declared_entry_date, entry_at, exit_date, exit_at, entry_label, exit_label, source, freeze_start_label)',
       )
       .eq('yard_code', yard)
       .eq('business_date', date)
@@ -152,6 +153,13 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
           : Number(internal_fridge_logs.set_point)
       const entryAt = internal_fridge_logs?.entry_at ?? null
       const exitAt = internal_fridge_logs?.exit_at ?? null
+      const shownDate =
+        internal_fridge_logs?.entry_date != null
+          ? shownEntryDate({
+              entry_date: internal_fridge_logs.entry_date,
+              declared_entry_date: internal_fridge_logs.declared_entry_date,
+            })
+          : null
       const entryLabel = internal_fridge_logs
         ? entryTimeLabel({
             entry_label: internal_fridge_logs.entry_label,
@@ -163,8 +171,8 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
         ...r,
         po: poFromFields(internal_fridge_logs?.custom_fields ?? r.custom_fields),
         set_point: Number.isFinite(setPoint) ? setPoint : null,
-        entry_display: internal_fridge_logs?.entry_date ? fmtMonthDayZh(internal_fridge_logs.entry_date) : '',
-        entry_pdf: fmtPdfEntry(internal_fridge_logs?.entry_date, entryAt, entryLabel),
+        entry_display: shownDate ? fmtMonthDayZh(shownDate) : '',
+        entry_pdf: fmtPdfEntry(shownDate, entryAt, entryLabel),
         exit_display: internal_fridge_logs?.exit_date ? fmtDate(internal_fridge_logs.exit_date) : '',
         entry_time_display: (() => {
           if (entryLabel) return entryLabel

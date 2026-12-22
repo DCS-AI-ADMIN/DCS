@@ -5,6 +5,7 @@ import { slotCellKind } from '@/lib/fridge-eligibility'
 import {
   STATUS_LABELS,
   entryTimeLabel,
+  shownEntryDate,
   type FridgeRow,
   type Reading,
   type SheetInfo,
@@ -211,7 +212,7 @@ export function InternalSheetPdf({
 
             {pageRows.map((row, i) => {
               const rowNo = pageIndex * ROWS_PER_PAGE + i + 1
-              const entryText = fmtPdfEntry(row.entry_date, row.entry_at, entryTimeLabel(row))
+              const entryText = fmtPdfEntry(shownEntryDate(row), row.entry_at, entryTimeLabel(row))
               const exitText = moment(row.exit_date ?? date, row.exit_at, row.exit_label, date)
               const remarkText = [row.long_run ? '長打' : '', row.broken ? '壞櫃' : '', row.remark].filter(Boolean).join(' ')
               return (
