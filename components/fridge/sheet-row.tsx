@@ -41,6 +41,7 @@ export function SheetRow({
   const exitTime = exited ? fmtTime(row.exit_at) : null
   const shownEntryDate = row.declared_entry_date ?? row.entry_date
   const entryDisplay = entryTimeLabel(row) ?? fmtTime(row.entry_at)
+  const showPo = row.po_required || Boolean(row.po?.trim())
 
   return (
     <div
@@ -76,7 +77,7 @@ export function SheetRow({
             {row.customer_name}・入場 {fmtDate(shownEntryDate).slice(0, 5)} {entryDisplay}
             {!rowEditable && row.set_point !== null && `・Set ${row.set_point.toFixed(1)}`}
           </span>
-          {row.po_required && (
+          {showPo && (
             <span className="flex items-center gap-2 text-base text-muted-foreground md:hidden">
               P.O
               <PoCell yard={yard} date={date} logId={row.id} initial={row.po ?? ''} disabled={!rowEditable} />
@@ -136,7 +137,7 @@ export function SheetRow({
         </div>
         <div role="cell" className="hidden min-w-0 overflow-hidden md:block">
           <span className="block truncate text-base font-medium">{row.customer_name}</span>
-          {row.po_required && (
+          {showPo && (
             <div className="mt-1 min-w-0">
               <PoCell yard={yard} date={date} logId={row.id} initial={row.po ?? ''} disabled={!rowEditable} compact />
             </div>

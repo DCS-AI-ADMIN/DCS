@@ -266,10 +266,8 @@ export async function checkIn(_prev: ActionResult, fd: FormData): Promise<Action
 
   let poNote = ''
   if (po) {
-    const { error: poError } = savedLogId
-      ? await supabase.rpc('save_log_po', { p_log_id: savedLogId, p_po: po, p_date: date })
-      : { error: true }
-    poNote = poError ? '（P.O 未能寫入，請喺雪櫃表再填）' : ''
+    const poRes = savedLogId ? await savePo({ yard, logId: savedLogId, po, date }) : { error: '搵唔到呢隻櫃。' }
+    poNote = poRes.error ? '（P.O 未能寫入，請喺雪櫃表再填）' : ''
   }
 
   let bkNote = ''
