@@ -6,12 +6,14 @@ import { DateBar } from '@/components/fridge/date-bar'
 import { OpenDayPanel } from '@/components/fridge/open-day-panel'
 import { OperatorSelect } from '@/components/fridge/operator-select'
 import { FuelSheet } from '@/components/fuel/fuel-sheet'
+import { FuelTankRemaining } from '@/components/fuel/fuel-tank-remaining'
 import { canWrite, requireUser } from '@/lib/auth'
 import { addDays, canReopenDate, hkToday, ISO_DATE_RE } from '@/lib/dates'
 import { resolveDefaultDate } from '@/lib/fridge'
 import { earlierOpenSheetDate } from '@/lib/closing'
 import { PreviousDayOpenNotice } from '@/components/fridge/previous-day-open-notice'
 import { loadFuelPage } from '@/lib/fuel'
+import { fuelClosingTank } from '@/lib/fuel-types'
 import { getOperators } from '@/lib/operators'
 import { requireYardModule } from '@/lib/yard'
 
@@ -35,6 +37,7 @@ export default async function FuelPage({
   ])
   const writer = canWrite(role)
   const editable = writer && data.sheet?.status === 'open' && !earlierOpen
+  const closingTank = fuelClosingTank(data.balance, data.logs)
   const canOpen =
     !data.sheet &&
     (data.lastDate === null
@@ -52,6 +55,7 @@ export default async function FuelPage({
               <ClosedBadge yard={yard.code} date={date} canReopen={writer && canReopenDate(date)} />
             )}
           </h1>
+          {data.sheet && <FuelTankRemaining value={closingTank} />}
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <DateBar yard={yard.code} date={date} basePath="fuel" />
