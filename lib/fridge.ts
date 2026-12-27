@@ -4,6 +4,7 @@ import { addDays, hkNowRounded, hkToday, slotKey } from '@/lib/dates'
 import { paramToSlot, slotToParam } from '@/lib/fridge-params'
 import { loadLatestRemarks, remarkAsOf } from '@/lib/fridge-remarks'
 import {
+  compareCheckInCustomers,
   isBroken,
   isLongRun,
   poFromFields,
@@ -91,11 +92,14 @@ export async function loadFridgeSheet(yard: string, date: string) {
     getSheetDates(yard),
     supabase
       .from('customers')
-      .select('id, name, is_active, freeze_window_start, freeze_window_end, instant_freeze_stop, po_required, po_requirement')
-      .order('name')
+      .select(
+        'id, name, is_active, is_vip, vip_order, freeze_window_start, freeze_window_end, instant_freeze_stop, po_required, po_requirement',
+      )
       .returns<
         (CustomerOption & {
           is_active: boolean
+          is_vip: boolean
+          vip_order: number | null
           freeze_window_start: string | null
           freeze_window_end: string | null
           instant_freeze_stop: boolean
@@ -105,7 +109,7 @@ export async function loadFridgeSheet(yard: string, date: string) {
       >(),
   ])
 
-  const customerList = customers ?? []
+  const customerList = [...(customers ?? [])].sort(compareCheckInCustomers)
   const lastDate = last?.business_date ?? null
   const lastStatus = last?.status ?? null
   const canOpen =
