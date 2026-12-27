@@ -113,3 +113,15 @@ export function tankDeltaForBalance(log: Pick<FuelLog, 'tank_delta' | 'affects_t
   if (log.affects_tank === false) return 0
   return Number(log.tank_delta) || 0
 }
+
+/** 油缸結餘低於此數時，油表頁會紅色閃爍提示。 */
+export const FUEL_TANK_LOW_THRESHOLD = 500
+
+/** 當日油缸結餘：開市油缸 + 計入大油缸嘅變動。 */
+export function fuelClosingTank(
+  balance: Pick<FuelBalance, 'opening_tank'> | null | undefined,
+  logs: Pick<FuelLog, 'tank_delta' | 'affects_tank'>[],
+) {
+  const openingTank = balance?.opening_tank ?? 0
+  return openingTank + logs.reduce((sum, log) => sum + tankDeltaForBalance(log), 0)
+}

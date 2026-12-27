@@ -26,8 +26,8 @@ import {
   formatFuelDelta,
   formatFuelPlateOrHour,
   formatFuelQty,
+  fuelClosingTank,
   refillAffectsTank,
-  tankDeltaForBalance,
   type FuelBalance,
   type FuelEntryType,
   type FuelLog,
@@ -98,7 +98,6 @@ export function FuelSheet({
     const openingMeter = balance?.opening_meter ?? 0
     const openingTank = balance?.opening_tank ?? 0
     const meterDelta = logs.reduce((s, l) => s + Number(l.meter_delta), 0)
-    const tankDelta = logs.reduce((s, l) => s + tankDeltaForBalance(l), 0)
     const inTotal = logs.filter((l) => l.entry_type === 'refill').reduce((s, l) => s + Number(l.tank_delta), 0)
     const outTotal = logs.filter((l) => l.entry_type === 'consumption').reduce((s, l) => s + Number(l.meter_delta), 0)
     const varianceTotal = logs.filter((l) => l.entry_type === 'variance').reduce((s, l) => s + Number(l.tank_delta), 0)
@@ -106,7 +105,7 @@ export function FuelSheet({
       openingMeter,
       openingTank,
       closingMeter: openingMeter + meterDelta,
-      closingTank: openingTank + tankDelta,
+      closingTank: fuelClosingTank(balance, logs),
       inTotal,
       outTotal,
       varianceTotal,
