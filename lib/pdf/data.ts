@@ -1,5 +1,5 @@
 import 'server-only'
-import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { fmtDate, fmtTime, hkDateOf, slotKey } from '@/lib/dates'
 import { overlayCustomerStatusReadings, type CustomerStatusCell } from '@/lib/customer-sheet-status'
 import { overlayCustomerFreezeStopReadings, type FreezeStopSlotReading } from '@/lib/customer-sheet-stop'
@@ -64,7 +64,7 @@ type InternalJoin = {
 }
 
 export async function loadYardHeader(yard: string) {
-  const supabase = await createClient()
+  const supabase = createAdminClient()
   const { data } = await supabase
     .from('yards')
     .select('code, name, address, tel, fax, email, custom_fields')
@@ -87,7 +87,7 @@ export async function loadCustomerSheetIndexesForDates(yard: string, dates: stri
   const out = new Map<string, CustomerSheetIndexRow[]>()
   if (dates.length === 0) return out
 
-  const supabase = await createClient()
+  const supabase = createAdminClient()
   const { data, error } = await supabase
     .from('customer_fridge_logs')
     .select(
@@ -122,7 +122,7 @@ export async function loadCustomerSheetIndexesForDates(yard: string, dates: stri
 }
 
 export async function loadCustomerSheet(yard: string, date: string, customerId: string) {
-  const supabase = await createClient()
+  const supabase = createAdminClient()
   const [{ data: customer }, { data: rows }, { data: slots }] = await Promise.all([
     supabase
       .from('customers')
@@ -247,7 +247,7 @@ async function loadFlaggedReadings(date: string, logIds: string[]) {
   const ids = [...new Set(logIds.filter(Boolean))]
   if (ids.length === 0) return out
 
-  const supabase = await createClient()
+  const supabase = createAdminClient()
   for (let i = 0; i < ids.length; i += 80) {
     const { data, error } = await supabase
       .from('temperature_readings')
@@ -277,7 +277,7 @@ async function loadSlotReadings(date: string, logIds: string[]) {
   const ids = [...new Set(logIds.filter(Boolean))]
   if (ids.length === 0) return out
 
-  const supabase = await createClient()
+  const supabase = createAdminClient()
   for (let i = 0; i < ids.length; i += 80) {
     const { data, error } = await supabase
       .from('temperature_readings')

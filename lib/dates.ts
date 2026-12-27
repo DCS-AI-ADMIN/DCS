@@ -37,6 +37,43 @@ export function hkDateOf(ts: string) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(ts))
 }
 
+export function hkClock(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: TZ,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).formatToParts(now)
+  const pick = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '00'
+  const hour = pick('hour') === '24' ? '00' : pick('hour')
+  return {
+    date: `${pick('year')}-${pick('month')}-${pick('day')}`,
+    hour: Number(hour),
+    minute: Number(pick('minute')),
+    second: Number(pick('second')),
+  }
+}
+
+/** 23:51–23:59 HK: show the 10-minute auto-close countdown. */
+export function isAutoCloseCountdownWindow(now = new Date()) {
+  const clock = hkClock(now)
+  return clock.hour === 23 && clock.minute >= 51
+}
+
+export function secondsUntilHkMidnight(now = new Date()) {
+  const clock = hkClock(now)
+  return Math.max(0, (23 - clock.hour) * 3600 + (59 - clock.minute) * 60 + (60 - clock.second))
+}
+
+/** After midnight, skip auto-close only when staff cancelled during last night's countdown. */
+export function autoCloseWasCancelled(cancelledOn: string | null | undefined, today = hkToday()) {
+  return Boolean(cancelledOn && cancelledOn === addDays(today, -1))
+}
+
 /** Round HH:MM to nearest 5 minutes (四捨五入；最高 23:55). */
 export function roundHHmmTo5(hhmm: string) {
   const [hRaw, mRaw] = hhmm.trim().slice(0, 5).split(':')

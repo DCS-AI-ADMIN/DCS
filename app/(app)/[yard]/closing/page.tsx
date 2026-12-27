@@ -11,6 +11,8 @@ import { loadClosing } from '@/lib/closing'
 import { canReopenDate, ISO_DATE_RE, fmtDate } from '@/lib/dates'
 import { resolveDefaultDate } from '@/lib/fridge'
 import { loadFuelOverview } from '@/lib/fuel'
+import { previewClosingEmailPlan } from '@/lib/mail/dispatch'
+import { getOperators } from '@/lib/operators'
 import { getYardOrNotFound, yardHasModule } from '@/lib/yard'
 
 export const metadata = { title: '埋數｜港龍貨櫃' }
@@ -30,9 +32,11 @@ export default async function ClosingPage({
   const writer = canWrite(role)
   const showFuel = yardHasModule(yard, 'fuel')
 
-  const [data, fuel] = await Promise.all([
+  const [data, fuel, operators, mailItems] = await Promise.all([
     loadClosing(yard.code, date, writer),
     showFuel ? loadFuelOverview(yard.code, date) : Promise.resolve(null),
+    getOperators(),
+    writer ? previewClosingEmailPlan(yard.code, date) : Promise.resolve([]),
   ])
   const closed = data.sheet?.status === 'closed'
   const canFinalize = writer && !closed && !!data.check && data.check.blockers.length === 0
@@ -74,7 +78,7 @@ export default async function ClosingPage({
                     埋數前檢查
                   </h2>
                   <p className="text-sm text-muted-foreground">
-                    未抄溫度會自動補上；確認後雪櫃表同油表一併鎖定，並開下一日。
+                    撳一次埋數，揀使用者同要寄嘅電郵，確認後雪櫃表同油表一併鎖定，並開下一日。未埋數唔可以開下一日。
                   </p>
                 </div>
                 <FinalizeButton
@@ -83,6 +87,10 @@ export default async function ClosingPage({
                   disabled={!canFinalize}
                   includeFuel={showFuel}
                   customers={data.customers.map((c) => ({ id: c.id, name: c.name }))}
+                  operators={operators}
+                  operatorId={data.sheet.operator_id}
+                  operatorName={data.sheet.operator_name}
+                  mailItems={mailItems}
                 />
               </div>
               {data.checkError ? (

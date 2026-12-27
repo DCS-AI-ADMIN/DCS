@@ -1,10 +1,11 @@
 'use client'
 
-import { useRef, useState, useTransition } from 'react'
+import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Download, Lock, LockOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogClose,
@@ -14,14 +15,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { EmailPickerDialog } from '@/components/mail/email-picker-dialog'
-import {
-  finalizeClosing,
-  refreshAfterClosing,
-  reopenDay,
-  type ClosingDispatchItem,
-} from '@/app/(app)/[yard]/closing/actions'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { finalizeClosing, reopenDay, type ClosingDispatchItem } from '@/app/(app)/[yard]/closing/actions'
 import { fmtDate } from '@/lib/dates'
+import type { OperatorOption } from '@/lib/fridge-types'
 import { saveSheetBundleLocally, type SheetBundleCustomer } from '@/lib/sheet-pdf-export'
 
 export function FinalizeButton({
@@ -30,21 +27,27 @@ export function FinalizeButton({
   disabled,
   includeFuel,
   customers,
+  operators,
+  operatorId,
+  operatorName,
+  mailItems,
 }: {
   yard: string
   date: string
   disabled: boolean
   includeFuel: boolean
   customers: SheetBundleCustomer[]
+  operators: OperatorOption[]
+  operatorId: string | null
+  operatorName: string | null
+  mailItems: ClosingDispatchItem[]
 }) {
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const [mailOpen, setMailOpen] = useState(false)
   const [pending, start] = useTransition()
   const [downloading, startDownload] = useTransition()
-  const [dispatches, setDispatches] = useState<ClosingDispatchItem[]>([])
-  const [mailNote, setMailNote] = useState<string | null>(null)
-  const [nextDate, setNextDate] = useState<string | null>(null)
-  const finishing = useRef(false)
+  const [pickedOperator, setPickedOperator] = useState(operatorId)
+  const allMailIds = useMemo(() => mailItems.map((i) => i.id), [mailItems])
+  const [selectedMail, setSelectedMail] = useState<Set<string>>(() => new Set(allMailIds))
   const router = useRouter()
 
   const downloadBundle = () =>
@@ -65,93 +68,141 @@ export function FinalizeButton({
       }
     })
 
-  const reset = () => {
-    setDispatches([])
-    setMailNote(null)
-    setNextDate(null)
-    finishing.current = false
-  }
-
-  const finishAndGo = async (next?: string | null) => {
-    if (finishing.current) return
-    finishing.current = true
-    const target = next ?? nextDate ?? date
-    setMailOpen(false)
-    setConfirmOpen(false)
-    try {
-      await refreshAfterClosing(yard)
-    } catch {
-      // ignore refresh errors
-    }
-    toast.success(`${fmtDate(date)} 已埋數，已開 ${fmtDate(target)}`)
-    reset()
-    router.push(`/${yard}/fridge?date=${target}`)
+  const openDialog = () => {
+    setPickedOperator(operatorId)
+    setSelectedMail(new Set(allMailIds))
+    setConfirmOpen(true)
   }
 
   const confirm = () =>
     start(async () => {
-      const res = await finalizeClosing(yard, date)
+      if (!pickedOperator) {
+        toast.error('請先揀使用者')
+        return
+      }
+      const res = await finalizeClosing(yard, date, {
+        operatorId: pickedOperator,
+        mailKeys: [...selectedMail],
+      })
       if (res.error) {
         toast.error(res.error)
         return
       }
-      setNextDate(res.next ?? null)
-      setDispatches(res.dispatches ?? [])
-      setMailNote(res.mailNote ?? null)
-      // Close confirm dialog first, then show a separate overlay (avoids Dialog dismiss race)
       setConfirmOpen(false)
-      setMailOpen(true)
       downloadBundle()
+      toast.success(
+        `${fmtDate(date)} 已埋數，已開 ${fmtDate(res.next ?? date)}${res.mailNote ? `。${res.mailNote}` : ''}`,
+      )
+      router.push(`/${yard}/fridge?date=${res.next ?? date}`)
     })
+
+  const operatorItems = operators.map((o) => ({ value: o.id, label: o.name }))
+  const knownOperator = pickedOperator && operators.some((o) => o.id === pickedOperator)
 
   return (
     <>
-      <Button
-        onClick={() => {
-          reset()
-          setConfirmOpen(true)
-        }}
-        disabled={disabled}
-        className="shrink-0"
-      >
+      <Button onClick={openDialog} disabled={disabled} className="shrink-0">
         <Lock className="size-4 text-lock" strokeWidth={2.5} aria-hidden="true" />
-        確認埋數
+        埋數
       </Button>
 
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>確認埋 {fmtDate(date)} 嘅數？</DialogTitle>
+            <DialogTitle>要埋 {fmtDate(date)} 嘅數？</DialogTitle>
             <DialogDescription>
-              埋數之後呢日嘅雪櫃表{includeFuel ? '同油表' : ''}會鎖定，未抄嘅溫度會自動補上，並開下一日。確認後會一齊下載雪櫃表、
-              {includeFuel ? '油表同' : ''}客戶雪櫃表，再列出可寄電郵畀你勾選。員工可以喺最近 7 日內重開修改。
+              確認一次就會鎖定雪櫃表{includeFuel ? '同油表' : ''}、補上未抄溫度，並開下一日。請揀使用者，同決定要寄邊啲電郵。
             </DialogDescription>
           </DialogHeader>
+
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={`closing-operator-${yard}-${date}`} className="text-sm font-medium">
+                使用者
+              </label>
+              <Select
+                items={operatorItems}
+                value={knownOperator ? pickedOperator : null}
+                onValueChange={(value) => setPickedOperator(value ?? null)}
+              >
+                <SelectTrigger id={`closing-operator-${yard}-${date}`} className="w-full">
+                  <SelectValue placeholder={operatorName ?? '揀使用者'} />
+                </SelectTrigger>
+                <SelectContent>
+                  {operators.map((o) => (
+                    <SelectItem key={o.id} value={o.id}>
+                      {o.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-medium">發電郵</p>
+                {mailItems.length > 0 && (
+                  <div className="flex gap-2">
+                    <Button type="button" variant="secondary" size="sm" onClick={() => setSelectedMail(new Set(allMailIds))}>
+                      全部
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" onClick={() => setSelectedMail(new Set())}>
+                      唔寄
+                    </Button>
+                  </div>
+                )}
+              </div>
+              {mailItems.length === 0 ? (
+                <p className="text-sm text-muted-foreground">而家冇可寄電郵。</p>
+              ) : (
+                <ul className="flex max-h-48 flex-col gap-2 overflow-y-auto">
+                  {mailItems.map((item) => {
+                    const checked = selectedMail.has(item.id)
+                    const id = `closing-mail-${item.id}`
+                    return (
+                      <li key={item.id}>
+                        <label
+                          htmlFor={id}
+                          className="flex cursor-pointer items-start gap-3 rounded-md border bg-card px-3 py-2 text-sm"
+                        >
+                          <Checkbox
+                            id={id}
+                            checked={checked}
+                            onCheckedChange={(v) => {
+                              setSelectedMail((prev) => {
+                                const next = new Set(prev)
+                                if (v === true) next.add(item.id)
+                                else next.delete(item.id)
+                                return next
+                              })
+                            }}
+                            className="mt-0.5"
+                          />
+                          <span className="flex min-w-0 flex-col">
+                            <span className="font-medium">{item.label}</span>
+                            <span className="truncate font-mono text-xs text-muted-foreground">{item.recipient}</span>
+                          </span>
+                        </label>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+          </div>
+
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>取消</DialogClose>
-            <Button onClick={confirm} disabled={pending}>
+            <Button type="button" variant="outline" onClick={downloadBundle} disabled={downloading || pending}>
+              <Download className="size-4" aria-hidden="true" />
+              {downloading ? '下載中…' : '先下載'}
+            </Button>
+            <Button onClick={confirm} disabled={pending || !pickedOperator}>
               {pending ? '埋數中…' : '確認埋數'}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      <EmailPickerDialog
-        open={mailOpen}
-        items={dispatches}
-        note={mailNote}
-        yard={yard}
-        date={date}
-        onFinished={() => {
-          void finishAndGo(nextDate)
-        }}
-        extra={
-          <Button type="button" variant="outline" size="sm" onClick={downloadBundle} disabled={downloading}>
-            <Download className="size-4" aria-hidden="true" />
-            {downloading ? '下載中…' : includeFuel ? '再下載雪櫃／油表／客戶表' : '再下載雪櫃／客戶表'}
-          </Button>
-        }
-      />
     </>
   )
 }

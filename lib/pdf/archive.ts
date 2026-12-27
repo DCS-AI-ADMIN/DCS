@@ -1,5 +1,4 @@
 import 'server-only'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { pdfResponse } from '@/lib/pdf/response'
 
@@ -22,7 +21,7 @@ function objectKey(storagePath: string) {
 }
 
 export async function listPdfArchives(yard: string, date: string) {
-  const supabase = await createClient()
+  const supabase = createAdminClient()
   const { data, error } = await supabase
     .from('pdf_documents')
     .select('id, doc_type, customer_id, storage_path, display_name, revision, generated_at')
@@ -42,7 +41,7 @@ export async function findPdfArchive(
   docType: PdfDocType,
   customerId: string | null = null,
 ) {
-  const supabase = await createClient()
+  const supabase = createAdminClient()
   let query = supabase
     .from('pdf_documents')
     .select('id, doc_type, customer_id, storage_path, display_name, revision, generated_at')
@@ -70,7 +69,7 @@ export async function downloadPdfArchive(meta: PdfArchiveMeta) {
 }
 
 export async function sheetNeedsPdfRegen(yard: string, date: string) {
-  const supabase = await createClient()
+  const supabase = createAdminClient()
   const { data, error } = await supabase
     .from('daily_sheets')
     .select('needs_pdf_regen')

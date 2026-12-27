@@ -1,7 +1,6 @@
 import 'server-only'
 import { assertFridgeSheetCompleteForEmail } from '@/lib/fridge-fill-estimated'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { createClient } from '@/lib/supabase/server'
 import { listPdfArchives, type PdfArchiveMeta } from '@/lib/pdf/archive'
 import { parseEmailList } from '@/lib/emails'
 import { EMAIL_RE } from '@/lib/username'
@@ -64,7 +63,7 @@ function isKindConstraintError(message: string) {
 }
 
 export async function listEmailDispatches(yard: string, date: string) {
-  const supabase = await createClient()
+  const supabase = createAdminClient()
   const full = await supabase
     .from('email_dispatches')
     .select('id, kind, recipient, pdf_ids, status, error, sent_at, customer_id')
@@ -232,7 +231,7 @@ export async function buildEmailDispatchQueue(
   date: string,
   opts?: { resetSent?: boolean },
 ) {
-  const supabase = await createClient()
+  const supabase = createAdminClient()
   const { data: sheet, error: sheetError } = await supabase
     .from('daily_sheets')
     .select('status')
@@ -455,7 +454,7 @@ export async function listEmailPickerItems(yard: string, date: string) {
   const pdfIds = [...new Set(visible.flatMap((r) => r.pdf_ids))]
   const nameById = new Map<string, string>()
   const archivesById = new Map<string, { id: string; doc_type: PdfArchiveMeta['doc_type'] }>()
-  const supabase = await createClient()
+  const supabase = createAdminClient()
   if (customerIds.length) {
     const { data: customers } = await supabase
       .from('customers')
@@ -577,5 +576,112 @@ export function expandDispatchesForPicker(
   }
 
   return out
+}
+
+export function closingMailKey(kind: string, recipient: string, customerId: string | null) {
+  return `${kind}::${recipient}::${customerId ?? ''}`
+}
+
+/** Recipients that 埋數 can offer before PDFs exist. */
+export async function previewClosingEmailPlan(yard: string, date: string) {
+  try {
+    return await previewClosingEmailPlanInner(yard, date)
+  } catch (err) {
+    console.error('[mail.dispatch] closing preview failed', yard, date, err)
+    return []
+  }
+}
+
+async function previewClosingEmailPlanInner(yard: string, date: string) {
+  const supabase = createAdminClient()
+  const [{ data: yardRow }, { data: logs }, { data: transfers }, { data: companyCustomers }] = await Promise.all([
+    supabase.from('yards').select('email, modules').eq('code', yard).maybeSingle<{ email: string | null; modules: string[] | null }>(),
+    supabase
+      .from('internal_fridge_logs')
+      .select('customer_id, customer:customers(id, name, short_code, emails, print_customer_sheet)')
+      .eq('yard_code', yard)
+      .lte('entry_date', date)
+      .or(`exit_date.is.null,exit_date.gte.${date}`),
+    supabase
+      .from('cargo_transfers')
+      .select('customer_id')
+      .eq('yard_code', yard)
+      .eq('transfer_date', date)
+      .neq('status', 'cancelled'),
+    supabase
+      .from('customers')
+      .select('id, name, short_code, emails')
+      .eq('short_code', 'DCS')
+      .eq('is_active', true)
+      .returns<{ id: string; name: string; short_code: string | null; emails: string[] }[]>(),
+  ])
+
+  const items: {
+    id: string
+    kind: DispatchKind
+    recipient: string
+    pdfCount: number
+    label: string
+    customerId: string | null
+  }[] = []
+  const seen = new Set<string>()
+  const push = (kind: DispatchKind, recipient: string, customerId: string | null, label: string, pdfCount: number) => {
+    const id = closingMailKey(kind, recipient, customerId)
+    if (seen.has(id)) return
+    seen.add(id)
+    items.push({ id, kind, recipient, pdfCount, label, customerId })
+  }
+
+  const companyRecipients = new Set<string>([
+    ...validEmails(parseEmailList(yardRow?.email)),
+    ...(companyCustomers ?? []).flatMap((c) => validEmails(c.emails)),
+  ])
+  const hasFuel = !yardRow?.modules?.length || yardRow.modules.includes('fuel')
+  for (const email of companyRecipients) {
+    push('internal_fridge', email, null, DISPATCH_KIND_LABEL.internal_fridge, 1)
+    if (hasFuel) push('fuel', email, null, DISPATCH_KIND_LABEL.fuel, 1)
+  }
+
+  for (const log of logs ?? []) {
+    const customer = (Array.isArray(log.customer) ? log.customer[0] : log.customer) as {
+      id: string
+      name: string
+      short_code: string | null
+      emails: string[] | null
+      print_customer_sheet: boolean
+    } | null
+    if (!customer?.print_customer_sheet) continue
+    if ((customer.short_code ?? '').trim().toUpperCase() === 'DCS' || customer.name === '公司') continue
+    const tag = (customer.short_code ?? '').trim() || customer.name
+    for (const email of validEmails(customer.emails)) {
+      push('customer_sheet', email, customer.id, `${DISPATCH_KIND_LABEL.customer_sheet} · ${tag}`, 1)
+    }
+  }
+
+  const transferCustomerIds = [...new Set((transfers ?? []).map((r) => r.customer_id).filter(Boolean))]
+  if (transferCustomerIds.length) {
+    const { data: transferCustomers } = await supabase
+      .from('customers')
+      .select('id, name, short_code, emails, print_transfer_sheet')
+      .in('id', transferCustomerIds)
+      .returns<
+        {
+          id: string
+          name: string
+          short_code: string | null
+          emails: string[] | null
+          print_transfer_sheet: boolean
+        }[]
+      >()
+    for (const customer of transferCustomers ?? []) {
+      if (!customer.print_transfer_sheet) continue
+      const tag = (customer.short_code ?? '').trim() || customer.name
+      for (const email of validEmails(customer.emails)) {
+        push('customer_transfer', email, customer.id, `${DISPATCH_KIND_LABEL.customer_transfer} · ${tag}`, 1)
+      }
+    }
+  }
+
+  return items
 }
 

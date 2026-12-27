@@ -9,6 +9,8 @@ import { FuelSheet } from '@/components/fuel/fuel-sheet'
 import { canWrite, requireUser } from '@/lib/auth'
 import { addDays, canReopenDate, hkToday, ISO_DATE_RE } from '@/lib/dates'
 import { resolveDefaultDate } from '@/lib/fridge'
+import { earlierOpenSheetDate } from '@/lib/closing'
+import { PreviousDayOpenNotice } from '@/components/fridge/previous-day-open-notice'
 import { loadFuelPage } from '@/lib/fuel'
 import { getOperators } from '@/lib/operators'
 import { requireYardModule } from '@/lib/yard'
@@ -26,13 +28,18 @@ export default async function FuelPage({
   const yard = await requireYardModule(params, 'fuel')
   const { date: rawDate } = await searchParams
   const date = rawDate && ISO_DATE_RE.test(rawDate) ? rawDate : await resolveDefaultDate(yard.code)
-  const [data, operators] = await Promise.all([loadFuelPage(yard.code, date), getOperators()])
+  const [data, operators, earlierOpen] = await Promise.all([
+    loadFuelPage(yard.code, date),
+    getOperators(),
+    earlierOpenSheetDate(yard.code, date),
+  ])
   const writer = canWrite(role)
-  const editable = writer && data.sheet?.status === 'open'
-  const hasOperator = Boolean(data.sheet?.operator_name?.trim())
+  const editable = writer && data.sheet?.status === 'open' && !earlierOpen
   const canOpen =
     !data.sheet &&
-    (data.lastDate === null ? date <= addDays(hkToday(), 1) : date === addDays(data.lastDate, 1))
+    (data.lastDate === null
+      ? date <= addDays(hkToday(), 1)
+      : data.lastStatus === 'closed' && date === addDays(data.lastDate, 1))
 
   return (
     <div className="flex flex-col gap-6">
@@ -50,21 +57,14 @@ export default async function FuelPage({
           <DateBar yard={yard.code} date={date} basePath="fuel" />
           {data.sheet && (
             <>
-              {data.sheet.status === 'closed' || hasOperator ? (
-                <Button
-                  variant="outline"
-                  nativeButton={false}
-                  render={<Link href={`/${yard.code}/closing?date=${date}`} />}
-                >
-                  <Lock className="size-4 text-lock" strokeWidth={2.5} aria-hidden="true" />
-                  {data.sheet.status === 'closed' ? '埋數頁' : '埋數'}
-                </Button>
-              ) : (
-                <Button variant="outline" disabled title="請先揀使用者先可以埋數">
-                  <Lock className="size-4 text-lock" strokeWidth={2.5} aria-hidden="true" />
-                  埋數
-                </Button>
-              )}
+              <Button
+                variant="outline"
+                nativeButton={false}
+                render={<Link href={`/${yard.code}/closing?date=${date}`} />}
+              >
+                <Lock className="size-4 text-lock" strokeWidth={2.5} aria-hidden="true" />
+                {data.sheet.status === 'closed' ? '埋數頁' : '埋數'}
+              </Button>
               <Button
                 variant="outline"
                 nativeButton={false}
@@ -81,13 +81,18 @@ export default async function FuelPage({
       </header>
 
       {!data.sheet ? (
-        <OpenDayPanel yard={yard.code} date={date} lastDate={data.lastDate} canOpen={canOpen} canEdit={writer} />
+        <OpenDayPanel
+          yard={yard.code}
+          date={date}
+          lastDate={data.lastDate}
+          lastStatus={data.lastStatus}
+          canOpen={canOpen}
+          canEdit={writer}
+        />
       ) : (
         <>
+          {earlierOpen && <PreviousDayOpenNotice yard={yard.code} date={date} earlierDate={earlierOpen} />}
           <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
-            {editable && !hasOperator && (
-              <p className="text-sm text-destructive">埋數前一定要揀使用者。</p>
-            )}
             <div className="ml-auto">
               <OperatorSelect
                 yard={yard.code}

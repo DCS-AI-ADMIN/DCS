@@ -107,12 +107,18 @@ export async function loadFridgeSheet(yard: string, date: string) {
 
   const customerList = customers ?? []
   const lastDate = last?.business_date ?? null
-  const canOpen = !sheet && (lastDate === null ? date <= addDays(hkToday(), 1) : date === addDays(lastDate, 1))
+  const lastStatus = last?.status ?? null
+  const canOpen =
+    !sheet &&
+    (lastDate === null
+      ? date <= addDays(hkToday(), 1)
+      : lastStatus === 'closed' && date === addDays(lastDate, 1))
 
   if (!sheet) {
     return {
       sheet: null,
       lastDate,
+      lastStatus,
       canOpen,
       slots: [] as SheetSlot[],
       rows: [] as FridgeRow[],
@@ -239,6 +245,7 @@ export async function loadFridgeSheet(yard: string, date: string) {
   return {
     sheet,
     lastDate,
+    lastStatus,
     canOpen: false,
     slots: slots ?? [],
     rows,

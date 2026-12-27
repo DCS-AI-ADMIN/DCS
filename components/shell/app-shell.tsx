@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { NAV_MODULE, yardHasModule } from '@/lib/yard-modules'
+import { AutoCloseWatcher } from '@/components/closing/auto-close-watcher'
 import { UserMenu } from '@/components/shell/user-menu'
 import { YardSwitcher } from '@/components/shell/yard-switcher'
 
@@ -90,6 +91,7 @@ export function AppShell({
 
   return (
     <div className="app-shell flex h-full min-h-0 w-full flex-col overflow-hidden lg:flex-row">
+      <AutoCloseWatcher />
       <aside
         className={cn(
           'hidden shrink-0 flex-col gap-6 overflow-y-auto bg-sidebar py-5 text-sidebar-foreground transition-[width] lg:flex lg:h-full',
