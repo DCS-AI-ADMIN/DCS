@@ -241,6 +241,22 @@
   animation: status-blink 1.1s ease-in-out infinite;
 }
 
+@keyframes tank-low-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0.12;
+  }
+}
+
+.blink-tank-low {
+  color: var(--destructive);
+  animation: tank-low-blink 1s step-end infinite;
+}
+
 @keyframes status-cycle {
   0%,
   100% {
@@ -334,6 +350,7 @@
   .blink-longrun,
   .blink-broken,
   .blink-operator,
+  .blink-tank-low,
   .blink-cycle-longrun,
   .blink-cycle-broken,
   .blink-cycle-longrun-broken,
