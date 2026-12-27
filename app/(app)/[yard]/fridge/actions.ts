@@ -204,6 +204,7 @@ export async function checkIn(_prev: ActionResult, fd: FormData): Promise<Action
   const isTransfer = str(fd, 'entry_label') === '過貨'
   const entryTime = isTransfer ? '00:00' : str(fd, 'entry_time')
   const entryDate = str(fd, 'entry_date') || date
+  const po = str(fd, 'po').trim().slice(0, 60)
   const isManual = customerId === NEW_CUSTOMER
 
   if (!ISO_DATE_RE.test(date) || !ISO_DATE_RE.test(entryDate)) return { error: '日期格式唔啱。' }
@@ -237,7 +238,7 @@ export async function checkIn(_prev: ActionResult, fd: FormData): Promise<Action
   }
 
   const supabase = await createClient()
-  const { error } = await supabase.rpc('check_in', {
+  const { data: logId, error } = await supabase.rpc('check_in', {
     p_yard: yard,
     p_date: date,
     p_container_no: containerNo,
@@ -249,8 +250,8 @@ export async function checkIn(_prev: ActionResult, fd: FormData): Promise<Action
   })
   if (error) return dbError(error)
 
-  let bkNote = ''
-  if (bkIso) {
+  let savedLogId = typeof logId === 'string' ? logId : null
+  if ((po || bkIso) && !savedLogId) {
     const { data: log } = await supabase
       .from('internal_fridge_logs')
       .select('id')
@@ -260,16 +261,29 @@ export async function checkIn(_prev: ActionResult, fd: FormData): Promise<Action
       .order('entry_at', { ascending: false })
       .limit(1)
       .maybeSingle<{ id: string }>()
-    const { error: bkError } = log
+    savedLogId = log?.id ?? null
+  }
+
+  let poNote = ''
+  if (po) {
+    const { error: poError } = savedLogId
+      ? await supabase.rpc('save_log_po', { p_log_id: savedLogId, p_po: po, p_date: date })
+      : { error: true }
+    poNote = poError ? '（P.O 未能寫入，請喺雪櫃表再填）' : ''
+  }
+
+  let bkNote = ''
+  if (bkIso) {
+    const { error: bkError } = savedLogId
       ? await supabase
           .from('internal_fridge_logs')
           .update({ bk_at: bkIso, bk_remind_at: bkIso, bk_transfer: bkTransfer, updated_by: session.user.id })
-          .eq('id', log.id)
+          .eq('id', savedLogId)
       : { error: true }
     bkNote = bkError ? '（設定 BK 未能設定，請喺「⋯」再設定）' : `，已設定${bkTransfer ? '過貨' : ' BK'}`
   }
   refresh(yard)
-  return { ok: `${containerNo} 已入場${bkNote}` }
+  return { ok: `${containerNo} 已入場${bkNote}${poNote}` }
 }
 
 export async function checkOut(_prev: ActionResult, fd: FormData): Promise<ActionResult> {

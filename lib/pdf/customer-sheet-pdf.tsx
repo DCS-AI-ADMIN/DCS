@@ -2,12 +2,14 @@ import 'server-only'
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
 import { fmtDate, fmtWeekday } from '@/lib/dates'
 import { PDF_FONT } from '@/lib/pdf/fonts'
+import { isCustomerStatusAlert } from '@/lib/customer-sheet-status'
 import { customerReadingText, type CustomerHeader, type CustomerSheetRow, type YardHeader } from '@/lib/pdf/data'
 
 const INK = '#1f2328'
 const MUTED = '#5b6470'
 const RULE = '#9aa3ad'
 const HEAD_BG = '#e8edf2'
+const ALERT = '#b42318'
 const ROWS_PER_PAGE = 30
 
 /** Keep a whole token on one line. Script breaks (e.g. "*" vs letters) must not gain a hyphen. */
@@ -36,6 +38,7 @@ const s = StyleSheet.create({
   th: { backgroundColor: HEAD_BG, fontWeight: 700 },
   cell: { borderRightWidth: 0.75, borderBottomWidth: 0.75, borderColor: RULE, paddingVertical: 3, paddingHorizontal: 2, justifyContent: 'center', overflow: 'hidden' },
   center: { textAlign: 'center' },
+  alert: { color: ALERT, fontWeight: 700 },
   footer: {
     position: 'absolute',
     bottom: 16,
@@ -186,11 +189,25 @@ export function CustomerSheetPdf({
                   <View style={[s.cell, { width: metaW.set }]}>
                     <Text style={s.center}>{row.set_point == null ? '' : row.set_point.toFixed(1)}</Text>
                   </View>
-                  {columns.map((c) => (
-                    <View key={c.key} style={[s.cell, { flex: 1, minWidth: 26 }]}>
-                      <Text style={[s.center, { fontSize: 8 }]}>{customerReadingText(row.readings?.[c.key])}</Text>
-                    </View>
-                  ))}
+                  {columns.map((c) => {
+                    const cell = row.readings?.[c.key]
+                    const text = customerReadingText(cell)
+                    return (
+                      <View key={c.key} style={[s.cell, { flex: 1, minWidth: 26 }]}>
+                        <Text
+                          hyphenationCallback={noHyphen}
+                          wrap={false}
+                          style={[
+                            s.center,
+                            { fontSize: fitFontSize(text, 28, 8, 0.62) },
+                            isCustomerStatusAlert(cell) ? s.alert : {},
+                          ]}
+                        >
+                          {text}
+                        </Text>
+                      </View>
+                    )
+                  })}
                 </View>
               )
             })}

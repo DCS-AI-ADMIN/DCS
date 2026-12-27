@@ -79,3 +79,42 @@ export async function deleteScheduleOverride(yard: string, date: string): Promis
   revalidatePath(`/${yard}/fridge`)
   return {}
 }
+
+export async function savePlannedHolidays(_prev: ScheduleFormState, formData: FormData): Promise<ScheduleFormState> {
+  await requireRole('admin')
+  const yards = [...new Set(formData.getAll('yard').map((v) => String(v).trim()).filter(Boolean))]
+  const dates = [...new Set(formData.getAll('date').map((v) => String(v).trim()).filter(Boolean))].sort()
+  if (yards.length === 0) return { error: '請揀場。' }
+  if (dates.length === 0) return { error: '請輸入日子。' }
+  if (dates.some((d) => !DATE_RE.test(d))) return { error: '日期格式唔啱。' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('save_planned_holidays', { p_yards: yards, p_dates: dates })
+  if (error) return { error: error.message }
+
+  const result = data as { saved: number; locked: string[]; blocked: string[] } | null
+  revalidatePath('/settings/schedule')
+  for (const yard of yards) {
+    revalidatePath(`/${yard}/fridge`)
+    revalidatePath(`/${yard}/readings`)
+  }
+
+  const locked = result?.locked?.length ? `（${result.locked.join('、')} 已埋數，開日時會跟假期）` : ''
+  if (result?.blocked?.length) {
+    return { error: `已儲存，但未能即時改時段：${result.blocked.join('；')}${locked}`, savedAt: Date.now() }
+  }
+  return { ok: `已設為假期時段${locked}`, savedAt: Date.now() }
+}
+
+export async function deletePlannedHoliday(yard: string, date: string): Promise<{ error?: string }> {
+  await requireRole('admin')
+  if (!yard) return { error: '請揀場。' }
+  if (!DATE_RE.test(date)) return { error: '日期唔啱。' }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('delete_planned_holiday', { p_yard: yard, p_date: date })
+  if (error) return { error: error.message }
+  revalidatePath('/settings/schedule')
+  revalidatePath(`/${yard}/fridge`)
+  revalidatePath(`/${yard}/readings`)
+  return {}
+}

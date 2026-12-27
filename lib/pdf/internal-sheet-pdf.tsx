@@ -2,6 +2,7 @@ import 'server-only'
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
 import { fmtDate, fmtTime, fmtWeekday, hkDateOf, slotKey } from '@/lib/dates'
 import { slotCellKind } from '@/lib/fridge-eligibility'
+import { freezeStopLabel, freezeStopLabelSlot } from '@/lib/fridge-stop-slot'
 import {
   STATUS_LABELS,
   entryTimeLabel,
@@ -126,12 +127,24 @@ function readingText(reading: Reading | undefined) {
   return { text: value ? `${value} ${label}` : label, alert: reading.status === 'alarm' || reading.status === 'tripped' }
 }
 
+function freezeStopTimeOnDate(row: FridgeRow, date: string) {
+  if (!row.freeze_stop_at || hkDateOf(row.freeze_stop_at) !== date) return null
+  return fmtTime(row.freeze_stop_at) || null
+}
+
 /** Match on-screen fridge sheet: OUT / NIL / forced slot label / reading. */
-function cellDisplay(row: FridgeRow, slot: SheetSlot, date: string) {
+function cellDisplay(row: FridgeRow, slot: SheetSlot, date: string, slotKeys: string[]) {
   const kind = slotCellKind(row, slot, date)
+  if (kind === 'forced') return { text: slot.forced_label ?? '', alert: false }
+  const stopTime = freezeStopTimeOnDate(row, date)
+  const key = slotKey(slot.slot_time)
+  if (stopTime) {
+    const labelSlot = freezeStopLabelSlot(slotKeys, stopTime)
+    if (labelSlot && key === labelSlot) return { text: freezeStopLabel(stopTime), alert: false }
+    if (key > stopTime) return { text: 'OUT', alert: false }
+  }
   if (kind === 'out') return { text: 'OUT', alert: false }
   if (kind === 'nil') return { text: 'NIL', alert: false }
-  if (kind === 'forced') return { text: slot.forced_label ?? '', alert: false }
   const reading = row.readings[slotKey(slot.slot_time)]
   const shown = readingText(reading)
   const manual = Boolean(reading && reading.value != null && !reading.isEstimated)
@@ -166,6 +179,7 @@ export function InternalSheetPdf({
   const pages = chunkRows(ordered, ROWS_PER_PAGE)
   const totalPages = pages.length
   const cols = columnWidths(slots.length)
+  const slotKeys = slots.map((slot) => slotKey(slot.slot_time))
 
   return (
     <Document title={`雪櫃表 ${yard.code} ${date}`} author="港龍貨櫃">
@@ -228,7 +242,7 @@ export function InternalSheetPdf({
                   />
                   <BodyCell width={W.setPoint} text={row.set_point === null ? '' : row.set_point.toFixed(1)} center />
                   {slots.map((slot) => {
-                    const r = cellDisplay(row, slot, date)
+                    const r = cellDisplay(row, slot, date, slotKeys)
                     const text = oneLine(r.text)
                     return (
                       <View key={slot.slot_time} style={[s.cell, { width: cols.temp }]}>

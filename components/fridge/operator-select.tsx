@@ -36,6 +36,7 @@ export function OperatorSelect({
   }
 
   const known = operatorId && operators.some((o) => o.id === operatorId)
+  const missing = !operatorName?.trim()
   const items = operators.map((o) => ({ value: o.id, label: o.name }))
 
   function change(value: string | null) {
@@ -48,16 +49,31 @@ export function OperatorSelect({
   }
 
   return (
-    <div className="flex items-center gap-2">
-      <label htmlFor={`sheet-operator-${yard}-${date}`} className="flex items-center gap-1.5 text-sm text-muted-foreground">
+    <div
+      className={cn(
+        'flex items-center gap-2 rounded-md border border-transparent px-2 py-1',
+        missing && 'blink-operator',
+      )}
+    >
+      <label
+        htmlFor={`sheet-operator-${yard}-${date}`}
+        className={cn(
+          'flex items-center gap-1.5 text-sm',
+          missing ? 'font-semibold text-destructive' : 'text-muted-foreground',
+        )}
+      >
         <UserRound className="size-4" aria-hidden="true" />
         使用者
       </label>
       <Select items={items} value={known ? operatorId : null} onValueChange={change} disabled={pending}>
         <SelectTrigger
           id={`sheet-operator-${yard}-${date}`}
-          className={cn('min-w-32', !operatorName && 'border-destructive text-destructive')}
-          aria-invalid={!operatorName}
+          className={cn(
+            'min-w-32',
+            missing &&
+              'border-destructive bg-background font-semibold text-destructive data-placeholder:text-destructive [&_svg]:text-destructive',
+          )}
+          aria-invalid={missing}
         >
           <SelectValue placeholder={operatorName ?? (operators.length ? '揀使用者' : '未有使用者名單')} />
         </SelectTrigger>

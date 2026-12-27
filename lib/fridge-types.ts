@@ -94,7 +94,12 @@ export function poFromFields(customFields: unknown) {
   return text || null
 }
 
-export type CustomerOption = { id: string; name: string }
+export type CustomerOption = {
+  id: string
+  name: string
+  po_required?: boolean
+  po_requirement?: string | null
+}
 
 export type SheetInfo = {
   status: 'open' | 'closed'

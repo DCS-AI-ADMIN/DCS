@@ -43,9 +43,13 @@ export function CheckInDialog({
   const closeAfterSave = useRef(false)
   const [customerChoice, setCustomerChoice] = useState(customers.length === 0 ? NEW_CUSTOMER : '')
   const isManual = customerChoice === NEW_CUSTOMER
+  const selectedCustomer = customers.find((c) => c.id === customerChoice)
+  const poRequired = Boolean(selectedCustomer?.po_required)
+  const poHint = selectedCustomer?.po_requirement?.trim()
   const [containerNo, setContainerNo] = useState('')
   const [customerName, setCustomerName] = useState('')
   const [setPoint, setSetPoint] = useState('')
+  const [po, setPo] = useState('')
   const [entryTime, setEntryTime] = useState(hkNowRounded)
   const [entryDate, setEntryDate] = useState(date)
   const [isTransfer, setIsTransfer] = useState(false)
@@ -75,6 +79,7 @@ export function CheckInDialog({
     setContainerNo('')
     setCustomerName('')
     setSetPoint('')
+    setPo('')
     setEntryTime(hkNowRounded())
     setEntryDate(date)
     setIsTransfer(false)
@@ -200,6 +205,24 @@ export function CheckInDialog({
                   />
                   <p className="text-xs text-muted-foreground">會自動加入客戶清單（非 VIP），管理員之後可以喺「客戶管理」修改。</p>
                 </>
+              )}
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="ci-po">P.O（可留空，之後喺雪櫃表補）</Label>
+              <Input
+                id="ci-po"
+                name="po"
+                value={po}
+                onChange={(e) => setPo(e.target.value)}
+                autoComplete="off"
+                maxLength={60}
+                placeholder="可後補"
+                className="h-11 text-base"
+              />
+              {(poRequired || poHint) && (
+                <p className="text-xs text-muted-foreground">
+                  {poHint ? `${poHint} 未有可以之後再補。` : '呢個客戶需要 P.O，未有可以之後喺雪櫃表補。'}
+                </p>
               )}
             </div>
             <div className="grid grid-cols-2 gap-4">
