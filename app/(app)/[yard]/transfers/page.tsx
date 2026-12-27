@@ -5,6 +5,8 @@ import { TransferBoard } from '@/components/transfers/transfer-board'
 import { canWrite, requireUser } from '@/lib/auth'
 import { addDays, hkToday, ISO_DATE_RE } from '@/lib/dates'
 import { resolveDefaultDate } from '@/lib/fridge'
+import { earlierOpenSheetDate } from '@/lib/closing'
+import { PreviousDayOpenNotice } from '@/components/fridge/previous-day-open-notice'
 import { loadTransfersPage } from '@/lib/transfers'
 import { requireYardModule } from '@/lib/yard'
 
@@ -21,12 +23,17 @@ export default async function TransfersPage({
   const yard = await requireYardModule(params, 'transfer')
   const { date: rawDate } = await searchParams
   const date = rawDate && ISO_DATE_RE.test(rawDate) ? rawDate : await resolveDefaultDate(yard.code)
-  const data = await loadTransfersPage(yard.code, date)
+  const [data, earlierOpen] = await Promise.all([
+    loadTransfersPage(yard.code, date),
+    earlierOpenSheetDate(yard.code, date),
+  ])
   const writer = canWrite(role)
-  const editable = writer && data.sheetStatus === 'open'
+  const editable = writer && data.sheetStatus === 'open' && !earlierOpen
   const canOpen =
     !data.sheetStatus &&
-    (data.lastDate === null ? date <= addDays(hkToday(), 1) : date === addDays(data.lastDate, 1))
+    (data.lastDate === null
+      ? date <= addDays(hkToday(), 1)
+      : data.lastStatus === 'closed' && date === addDays(data.lastDate, 1))
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
@@ -43,8 +50,17 @@ export default async function TransfersPage({
       </header>
 
       {!data.sheetStatus ? (
-        <OpenDayPanel yard={yard.code} date={date} lastDate={data.lastDate} canOpen={canOpen} canEdit={writer} />
+        <OpenDayPanel
+          yard={yard.code}
+          date={date}
+          lastDate={data.lastDate}
+          lastStatus={data.lastStatus}
+          canOpen={canOpen}
+          canEdit={writer}
+        />
       ) : (
+        <>
+        {earlierOpen && <PreviousDayOpenNotice yard={yard.code} date={date} earlierDate={earlierOpen} />}
         <TransferBoard
           yard={yard.code}
           date={date}
@@ -54,6 +70,7 @@ export default async function TransfersPage({
           ladenCandidates={data.ladenCandidates}
           sheetStatus={data.sheetStatus}
         />
+        </>
       )}
     </div>
   )

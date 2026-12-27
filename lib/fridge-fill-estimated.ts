@@ -4,7 +4,6 @@ import { estimateFromSetPoint } from '@/lib/fridge-estimate'
 import { isReadingRecorded, isSlotMissing, slotCellKind } from '@/lib/fridge-eligibility'
 import { isBroken, type FridgeRow, type Reading, type SheetSlot } from '@/lib/fridge-types'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { createClient } from '@/lib/supabase/server'
 
 async function loadSheetForFill(yard: string, date: string) {
   const admin = createAdminClient()
@@ -209,7 +208,7 @@ export async function fillEstimatedReadingsForDay(yard: string, date: string) {
 /** Refuse email / queue when internal sheet still has blank editable cells. */
 export async function assertFridgeSheetCompleteForEmail(yard: string, date: string) {
   // Prefer session client path only for auth-facing errors; completeness uses admin load above.
-  const supabase = await createClient()
+  const supabase = createAdminClient()
   const { data: sheet } = await supabase
     .from('daily_sheets')
     .select('status')

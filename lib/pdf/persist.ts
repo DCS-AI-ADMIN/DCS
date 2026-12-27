@@ -1,7 +1,6 @@
 import 'server-only'
 import { fillEstimatedReadingsForDay } from '@/lib/fridge-fill-estimated'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { createClient } from '@/lib/supabase/server'
 import { clearNeedsPdfRegen, type PdfDocType } from '@/lib/pdf/archive'
 import { loadCustomerSheetIndex } from '@/lib/pdf/data'
 import {
@@ -112,8 +111,8 @@ async function uploadAndRecord(args: {
 export async function persistClosingPdfs(yard: string, date: string, generatedBy: string | null) {
   const results = { internal: false, customers: 0, fuel: false, transfer: false, errors: [] as string[] }
 
-  const supabase = await createClient()
-  const { data: yardRow } = await supabase
+  const admin = createAdminClient()
+  const { data: yardRow } = await admin
     .from('yards')
     .select('modules')
     .eq('code', yard)

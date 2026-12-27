@@ -118,11 +118,11 @@ export async function loadFuelPage(yard: string, date: string) {
 
   const { data: lastSheet } = await supabase
     .from('daily_sheets')
-    .select('business_date')
+    .select('business_date, status')
     .eq('yard_code', yard)
     .order('business_date', { ascending: false })
     .limit(1)
-    .maybeSingle<{ business_date: string }>()
+    .maybeSingle<{ business_date: string; status: 'open' | 'closed' }>()
 
   const historyRows = history ?? []
   const todayLogs = logs ?? []
@@ -187,6 +187,7 @@ export async function loadFuelPage(yard: string, date: string) {
   return {
     sheet,
     lastDate: lastSheet?.business_date ?? null,
+    lastStatus: lastSheet?.status ?? null,
     logs: normalizeFuelLogs(todayLogs),
     balance,
     parties: activeParties,

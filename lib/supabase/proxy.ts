@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { supabaseCookieOptions } from './cookie-options'
 
-const PUBLIC_PREFIXES = ['/login', '/setup', '/auth']
+const PUBLIC_PREFIXES = ['/login', '/setup', '/auth', '/api/cron']
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request })

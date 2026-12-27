@@ -1,7 +1,6 @@
 import 'server-only'
 import nodemailer from 'nodemailer'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { createClient } from '@/lib/supabase/server'
 import { assertFridgeSheetCompleteForEmail } from '@/lib/fridge-fill-estimated'
 import { downloadPdfArchive, type PdfArchiveMeta } from '@/lib/pdf/archive'
 import { listEmailDispatches, type EmailDispatch } from '@/lib/mail/dispatch'
@@ -89,7 +88,7 @@ function buildSendUnits(rows: EmailDispatch[]): SendUnit[] {
 
 async function loadArchivesById(ids: string[]) {
   if (ids.length === 0) return new Map<string, PdfArchiveMeta>()
-  const supabase = await createClient()
+  const supabase = createAdminClient()
   const { data, error } = await supabase
     .from('pdf_documents')
     .select('id, doc_type, customer_id, storage_path, display_name, revision, generated_at')
@@ -197,7 +196,7 @@ export async function sendDayEmailDispatches(
   }
   const loginCc = await resolveLoginEmail(actingUserId)
 
-  const supabase = await createClient()
+  const supabase = createAdminClient()
   const [{ data: sheet }, { data: yardRow }] = await Promise.all([
     supabase
       .from('daily_sheets')

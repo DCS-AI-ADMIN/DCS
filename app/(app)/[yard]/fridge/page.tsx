@@ -17,7 +17,9 @@ import { SlotReminder } from '@/components/fridge/slot-reminder'
 import { canWrite, requireUser } from '@/lib/auth'
 import { canReopenDate, hkDateOf, ISO_DATE_RE } from '@/lib/dates'
 import { missingContainersBySlot } from '@/lib/fridge-eligibility'
+import { earlierOpenSheetDate } from '@/lib/closing'
 import { loadFridgeSheet, resolveDefaultDate } from '@/lib/fridge'
+import { PreviousDayOpenNotice } from '@/components/fridge/previous-day-open-notice'
 import { getYardOrNotFound } from '@/lib/yard'
 
 export const metadata = { title: '雪櫃表｜港龍貨櫃' }
@@ -34,10 +36,14 @@ export default async function FridgePage({
   const { date: rawDate } = await searchParams
   const date = rawDate && ISO_DATE_RE.test(rawDate) ? rawDate : await resolveDefaultDate(yard.code)
 
-  const [data, operators] = await Promise.all([loadFridgeSheet(yard.code, date), getOperators()])
+  const [data, operators, earlierOpen] = await Promise.all([
+    loadFridgeSheet(yard.code, date),
+    getOperators(),
+    earlierOpenSheetDate(yard.code, date),
+  ])
   const writer = canWrite(role)
-  const editable = writer && data.sheet?.status === 'open'
-  const reclose = Boolean(data.sheet?.status === 'open' && data.sheet.needs_pdf_regen && writer)
+  const editable = writer && data.sheet?.status === 'open' && !earlierOpen
+  const reclose = Boolean(data.sheet?.status === 'open' && data.sheet.needs_pdf_regen && writer && !earlierOpen)
   const onSite = data.rows.filter((r) => r.exit_date !== date).length
   const exitedToday = data.rows.length - onSite
   const newToday = data.rows.filter((r) => r.isNewToday).length
@@ -108,9 +114,17 @@ export default async function FridgePage({
       </header>
 
       {!data.sheet ? (
-        <OpenDayPanel yard={yard.code} date={date} lastDate={data.lastDate} canOpen={data.canOpen} canEdit={writer} />
+        <OpenDayPanel
+          yard={yard.code}
+          date={date}
+          lastDate={data.lastDate}
+          lastStatus={data.lastStatus}
+          canOpen={data.canOpen}
+          canEdit={writer}
+        />
       ) : (
         <>
+          {earlierOpen && <PreviousDayOpenNotice yard={yard.code} date={date} earlierDate={earlierOpen} />}
           <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
             <FridgeStatsSummary
               opening={data.sheet.opening_fridge_count}
