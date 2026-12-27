@@ -101,6 +101,21 @@ export type CustomerOption = {
   po_requirement?: string | null
 }
 
+/** 入場客戶名單：VIP 按號碼 1→最尾，之後先係非 VIP。 */
+export function compareCheckInCustomers(
+  a: { name: string; is_vip?: boolean | null; vip_order?: number | null },
+  b: { name: string; is_vip?: boolean | null; vip_order?: number | null },
+) {
+  const aVip = Boolean(a.is_vip)
+  const bVip = Boolean(b.is_vip)
+  if (aVip !== bVip) return aVip ? -1 : 1
+  if (aVip && bVip) {
+    const byOrder = (a.vip_order ?? 9999) - (b.vip_order ?? 9999)
+    if (byOrder) return byOrder
+  }
+  return a.name.localeCompare(b.name, 'zh-HK')
+}
+
 export type SheetInfo = {
   status: 'open' | 'closed'
   /** True after a closed day is reopened, until it is closed again. */
