@@ -91,7 +91,7 @@ export async function loadFridgeSheet(yard: string, date: string) {
     getSheetDates(yard),
     supabase
       .from('customers')
-      .select('id, name, is_active, freeze_window_start, freeze_window_end, instant_freeze_stop, po_required')
+      .select('id, name, is_active, freeze_window_start, freeze_window_end, instant_freeze_stop, po_required, po_requirement')
       .order('name')
       .returns<
         (CustomerOption & {
@@ -100,6 +100,7 @@ export async function loadFridgeSheet(yard: string, date: string) {
           freeze_window_end: string | null
           instant_freeze_stop: boolean
           po_required: boolean
+          po_requirement: string | null
         })[]
       >(),
   ])

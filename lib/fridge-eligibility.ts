@@ -40,7 +40,7 @@ export function slotCellKind(row: FridgeRow, slot: SheetSlot, date: string): Slo
     (exitTime != null && key > exitTime) || (freezeStopTime != null && key > freezeStopTime && !hasReading)
   if (isOut) return 'out'
 
-  // 過貨打凍：07:30／10:30（nil_on_transfer）一律 <NIL>，即使入場係 08:00
+  // 過貨打凍：07:30／10:30（nil_on_transfer）一律 NIL，即使入場係 08:00
   const transferNil = isTransferFreezeEntry(row, date) && Boolean(slot.nil_on_transfer)
   const isNil =
     !hasReading &&

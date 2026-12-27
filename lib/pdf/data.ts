@@ -1,7 +1,9 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
-import { fmtDate, fmtTime, slotKey } from '@/lib/dates'
-import { entryTimeLabel, poFromFields, shownEntryDate } from '@/lib/fridge-types'
+import { fmtDate, fmtTime, hkDateOf, slotKey } from '@/lib/dates'
+import { overlayCustomerStatusReadings, type CustomerStatusCell } from '@/lib/customer-sheet-status'
+import { overlayCustomerFreezeStopReadings, type FreezeStopSlotReading } from '@/lib/customer-sheet-stop'
+import { entryTimeLabel, poFromFields, shownEntryDate, type ReadingStatus } from '@/lib/fridge-types'
 import { yardContactEmail } from '@/lib/emails'
 import { comparePdfEntry, fmtMonthDayZh, fmtPdfEntry, fmtTimeLoose } from '@/lib/pdf/legacy-format'
 
@@ -29,7 +31,7 @@ export type CustomerHeader = {
   po_required: boolean
 }
 
-export type CustomerReading = { display?: string; source?: string; is_fallback?: boolean }
+export type CustomerReading = CustomerStatusCell
 
 export type CustomerSheetRow = {
   container_no: string
@@ -58,6 +60,7 @@ type InternalJoin = {
   exit_label: string | null
   source: string | null
   freeze_start_label: string | null
+  freeze_stop_at: string | null
 }
 
 export async function loadYardHeader(yard: string) {
@@ -129,13 +132,13 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
     supabase
       .from('customer_fridge_logs')
       .select(
-        'container_no, readings, custom_fields, internal_fridge_logs(custom_fields, set_point, entry_date, declared_entry_date, entry_at, exit_date, exit_at, entry_label, exit_label, source, freeze_start_label)',
+        'internal_log_id, container_no, readings, custom_fields, internal_fridge_logs(custom_fields, set_point, entry_date, declared_entry_date, entry_at, exit_date, exit_at, entry_label, exit_label, source, freeze_start_label, freeze_stop_at)',
       )
       .eq('yard_code', yard)
       .eq('business_date', date)
       .eq('customer_id', customerId)
       .order('container_no')
-      .returns<(CustomerSheetRow & { internal_fridge_logs: InternalJoin | null })[]>(),
+      .returns<(CustomerSheetRow & { internal_log_id: string; internal_fridge_logs: InternalJoin | null })[]>(),
     supabase
       .from('daily_sheet_slots')
       .select('slot_time, label')
@@ -145,14 +148,29 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
       .returns<{ slot_time: string; label: string }[]>(),
   ])
 
+  const logIds = (rows ?? []).map((r) => r.internal_log_id)
+  const [flaggedByLog, slotReadingsByLog] = await Promise.all([
+    loadFlaggedReadings(date, logIds),
+    loadSlotReadings(date, logIds),
+  ])
+  const slotKeys = (slots ?? []).map((s) => slotKey(s.slot_time))
+
   const rowList = (rows ?? [])
-    .map(({ internal_fridge_logs, ...r }) => {
+    .map(({ internal_fridge_logs, internal_log_id, ...r }) => {
       const setPoint =
         internal_fridge_logs?.set_point === null || internal_fridge_logs?.set_point === undefined
           ? null
           : Number(internal_fridge_logs.set_point)
       const entryAt = internal_fridge_logs?.entry_at ?? null
       const exitAt = internal_fridge_logs?.exit_at ?? null
+      const freezeStopAt = internal_fridge_logs?.freeze_stop_at ?? null
+      const stopOnDate = freezeStopAt && hkDateOf(freezeStopAt) === date
+      const stopBefore = Boolean(freezeStopAt && hkDateOf(freezeStopAt) < date)
+      const lastValidRaw = r.readings?._last
+      const lastValid =
+        typeof lastValidRaw === 'string' && lastValidRaw !== '' && Number.isFinite(Number(lastValidRaw))
+          ? Number(lastValidRaw)
+          : null
       const shownDate =
         internal_fridge_logs?.entry_date != null
           ? shownEntryDate({
@@ -184,6 +202,24 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
             ? fmtTimeLoose(fmtTime(exitAt))
             : '',
         entry_at: entryAt,
+        readings: fillPreEntryNil(
+          overlayCustomerFreezeStopReadings(
+            overlayCustomerStatusReadings(r.readings, flaggedByLog.get(internal_log_id) ?? {}),
+            {
+              slotKeys,
+              stopTime: stopOnDate && freezeStopAt ? fmtTime(freezeStopAt) : null,
+              stopBefore,
+              entryTime:
+                internal_fridge_logs?.entry_date === date && entryAt ? fmtTime(entryAt) : null,
+              setPoint: Number.isFinite(setPoint) ? setPoint : null,
+              lastValid,
+              slotReadings: slotReadingsByLog.get(internal_log_id) ?? {},
+            },
+          ),
+          date,
+          internal_fridge_logs?.entry_date ?? null,
+          entryAt,
+        ),
       }
     })
     .sort((a, b) => comparePdfEntry(a.entry_at, b.entry_at, a.container_no, b.container_no))
@@ -204,4 +240,89 @@ export function customerReadingText(value: CustomerReading | string | undefined)
   if (value === undefined || value === null) return ''
   if (typeof value === 'string') return value
   return value.display ?? ''
+}
+
+async function loadFlaggedReadings(date: string, logIds: string[]) {
+  const out = new Map<string, Record<string, { status: ReadingStatus; value: number | null }>>()
+  const ids = [...new Set(logIds.filter(Boolean))]
+  if (ids.length === 0) return out
+
+  const supabase = await createClient()
+  for (let i = 0; i < ids.length; i += 80) {
+    const { data, error } = await supabase
+      .from('temperature_readings')
+      .select('fridge_log_id, slot_time, value, status')
+      .eq('business_date', date)
+      .in('fridge_log_id', ids.slice(i, i + 80))
+      .neq('status', 'normal')
+      .returns<{ fridge_log_id: string; slot_time: string; value: number | string | null; status: ReadingStatus }[]>()
+    if (error) {
+      console.error('[pdf.data] flagged readings failed', date, error.message)
+      continue
+    }
+    for (const row of data ?? []) {
+      const slots = out.get(row.fridge_log_id) ?? {}
+      slots[slotKey(row.slot_time)] = {
+        status: row.status,
+        value: row.value === null || row.value === undefined ? null : Number(row.value),
+      }
+      out.set(row.fridge_log_id, slots)
+    }
+  }
+  return out
+}
+
+async function loadSlotReadings(date: string, logIds: string[]) {
+  const out = new Map<string, Record<string, FreezeStopSlotReading>>()
+  const ids = [...new Set(logIds.filter(Boolean))]
+  if (ids.length === 0) return out
+
+  const supabase = await createClient()
+  for (let i = 0; i < ids.length; i += 80) {
+    const { data, error } = await supabase
+      .from('temperature_readings')
+      .select('fridge_log_id, slot_time, value, status, confirmed_normal')
+      .eq('business_date', date)
+      .in('fridge_log_id', ids.slice(i, i + 80))
+      .returns<
+        {
+          fridge_log_id: string
+          slot_time: string
+          value: number | string | null
+          status: ReadingStatus
+          confirmed_normal: boolean | null
+        }[]
+      >()
+    if (error) {
+      console.error('[pdf.data] slot readings failed', date, error.message)
+      continue
+    }
+    for (const row of data ?? []) {
+      const slots = out.get(row.fridge_log_id) ?? {}
+      slots[slotKey(row.slot_time)] = {
+        status: row.status,
+        value: row.value === null || row.value === undefined ? null : Number(row.value),
+        confirmed: Boolean(row.confirmed_normal),
+      }
+      out.set(row.fridge_log_id, slots)
+    }
+  }
+  return out
+}
+
+/** 今日入場、未入場時段：客戶表顯示 NIL，即使舊資料仍係空白。 */
+function fillPreEntryNil(
+  readings: CustomerSheetRow['readings'] | undefined,
+  date: string,
+  entryDate: string | null,
+  entryAt: string | null,
+) {
+  if (!readings || entryDate !== date || !entryAt) return readings ?? {}
+  const entryTime = fmtTime(entryAt)
+  const next = { ...readings }
+  for (const [key, value] of Object.entries(next)) {
+    if (key === '_last' || key >= entryTime) continue
+    if (!customerReadingText(value)) next[key] = { display: 'NIL', source: 'label' }
+  }
+  return next
 }

@@ -75,11 +75,13 @@ function Cell({ cell }: { cell: CustomerCell | undefined }) {
     )
   }
   const filled = cell.source === 'estimated' || cell.source === 'set_point' || cell.source === 'previous'
+  const alert = cell.source === 'status' && (cell.display.includes('警報') || cell.display.includes('跳掣'))
   return (
     <span
       className={cn(
         'inline-block whitespace-nowrap px-1 font-mono tabular-nums',
         cell.source === 'label' && 'text-muted-foreground',
+        alert && 'font-semibold text-destructive',
       )}
     >
       {cell.display}

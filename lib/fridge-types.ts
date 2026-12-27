@@ -24,7 +24,7 @@ export type SheetSlot = {
   slot_time: string
   label: string
   forced_label: string | null
-  /** 過貨打凍櫃喺呢個時段顯示 <NIL>（通常 07:30、10:30） */
+  /** 過貨打凍櫃喺呢個時段顯示 NIL（通常 07:30、10:30） */
   nil_on_transfer?: boolean
 }
 
@@ -94,7 +94,12 @@ export function poFromFields(customFields: unknown) {
   return text || null
 }
 
-export type CustomerOption = { id: string; name: string }
+export type CustomerOption = {
+  id: string
+  name: string
+  po_required?: boolean
+  po_requirement?: string | null
+}
 
 export type SheetInfo = {
   status: 'open' | 'closed'
