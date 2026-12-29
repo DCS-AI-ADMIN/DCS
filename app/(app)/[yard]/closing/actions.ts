@@ -12,6 +12,7 @@ import {
   type DispatchKind,
 } from '@/lib/mail/dispatch'
 import { isMailConfigured, sendDayEmailDispatches } from '@/lib/mail/send'
+import { fillEstimatedReadingsForDay } from '@/lib/fridge-fill-estimated'
 import { persistClosingPdfs } from '@/lib/pdf/persist'
 import { createClient } from '@/lib/supabase/server'
 
@@ -69,6 +70,16 @@ export async function finalizeClosing(
   }
 
   await supabase.rpc('sync_auto_fuel_variance', { p_yard: yard, p_date: date })
+  try {
+    const fill = await fillEstimatedReadingsForDay(yard, date)
+    if (fill.filled > 0) {
+      console.info('[closing] filled estimated readings before close', yard, date, fill)
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    console.error('[closing] fill estimated failed', yard, date, message)
+    return { error: '自動數據失敗，未有埋數。請再試。' }
+  }
   const { data, error } = await supabase.rpc('finalize_closing', { p_yard: yard, p_date: date })
   if (error) return dbError(error)
 

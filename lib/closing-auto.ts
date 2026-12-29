@@ -2,6 +2,7 @@ import 'server-only'
 import { autoCloseWasCancelled, hkToday } from '@/lib/dates'
 import { buildEmailDispatchQueue } from '@/lib/mail/dispatch'
 import { isMailConfigured, sendDayEmailDispatches } from '@/lib/mail/send'
+import { fillEstimatedReadingsForDay } from '@/lib/fridge-fill-estimated'
 import { persistClosingPdfs } from '@/lib/pdf/persist'
 import { createAdminClient } from '@/lib/supabase/admin'
 
@@ -131,6 +132,16 @@ export async function runAutoCloseForYardDate(
 ) {
   const admin = createAdminClient()
   await admin.rpc('sync_auto_fuel_variance', { p_yard: yard, p_date: date })
+  try {
+    const fill = await fillEstimatedReadingsForDay(yard, date)
+    if (fill.filled > 0) {
+      console.info('[closing.auto] filled estimated readings before close', yard, date, fill)
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    console.error('[closing.auto] fill estimated failed', yard, date, message)
+    throw new Error('自動數據失敗，未有埋數。')
+  }
   const { data, error } = await admin.rpc('auto_finalize_closing', { p_yard: yard, p_date: date })
   if (error) {
     if (/已取消自動埋數/.test(error.message)) return { skipped: true as const, reason: error.message }

@@ -1,6 +1,7 @@
 import 'server-only'
 import { fillEstimatedReadingsForDay } from '@/lib/fridge-fill-estimated'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { createClient } from '@/lib/supabase/server'
 import { clearNeedsPdfRegen, type PdfDocType } from '@/lib/pdf/archive'
 import { loadCustomerSheetIndex } from '@/lib/pdf/data'
 import {
@@ -107,6 +108,19 @@ async function uploadAndRecord(args: {
   })
 }
 
+async function rebuildCustomerSheetsForPersist(yard: string, date: string) {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  const client = user ? supabase : createAdminClient()
+  const { error } = await client.rpc('rebuild_customer_fridge_logs', {
+    p_yard: yard,
+    p_date: date,
+  })
+  if (error) throw error
+}
+
 /** Best-effort: generate + store closed-day PDFs. Never throws to callers. */
 export async function persistClosingPdfs(yard: string, date: string, generatedBy: string | null) {
   const results = { internal: false, customers: 0, fuel: false, transfer: false, errors: [] as string[] }
@@ -118,7 +132,7 @@ export async function persistClosingPdfs(yard: string, date: string, generatedBy
     .eq('code', yard)
     .maybeSingle<{ modules: string[] | null }>()
 
-  // 封存前先補空白溫度（Set Point 估算），避免 DCS／內部表寄出空白格
+  // 封存前先補空白溫度（Set Point 估算），再重建客戶表，避免客戶表退回 SET POINT
   try {
     const fill = await fillEstimatedReadingsForDay(yard, date)
     if (fill.filled > 0) {
@@ -128,6 +142,14 @@ export async function persistClosingPdfs(yard: string, date: string, generatedBy
     const message = err instanceof Error ? err.message : String(err)
     console.error('[pdf.persist] fill estimated failed', yard, date, message)
     results.errors.push(`fill: ${message}`)
+  }
+
+  try {
+    await rebuildCustomerSheetsForPersist(yard, date)
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    console.error('[pdf.persist] rebuild customer sheets failed', yard, date, message)
+    results.errors.push(`rebuild: ${message}`)
   }
 
   try {
