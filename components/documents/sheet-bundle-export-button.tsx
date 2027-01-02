@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { FolderDown } from 'lucide-react'
+import { useInterimFillGate } from '@/components/closing/interim-fill-gate'
 import { Button } from '@/components/ui/button'
 import {
   resolveWritableDirectoryHandle,
@@ -27,6 +28,7 @@ export function SheetBundleExportButton({
   includeFuel,
   customers,
   configuredRoot = '',
+  gateInterim = false,
 }: {
   yard: string
   date: string
@@ -35,7 +37,9 @@ export function SheetBundleExportButton({
   customers: SheetBundleCustomer[]
   /** Settings → 雪櫃／客戶雪櫃／油表共用資料夾 */
   configuredRoot?: string
+  gateInterim?: boolean
 }) {
+  const gate = useInterimFillGate()
   const [pending, start] = useTransition()
   const [hint, setHint] = useState(() => getRememberedSheetBundleRoot(yard, configuredRoot))
   const dateFolder = exportDateFolderSegments(date).join('/')
@@ -52,6 +56,10 @@ export function SheetBundleExportButton({
       onClick={(e) => {
         const forcePick = e.shiftKey
         start(async () => {
+          if (gateInterim) {
+            const ok = gate ? await gate.run() : true
+            if (!ok) return
+          }
           const opts = { live, includeFuel, customers }
           try {
             if (canUseDirectoryPicker()) {

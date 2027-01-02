@@ -11,9 +11,12 @@ import {
   resolveMailSender,
   type MailSender,
 } from '@/lib/mail/credentials'
+import { asOfHint, hkNowAsOf } from '@/lib/customer-sheet-asof'
+import { rebuildOpenCustomerSheets } from '@/lib/customer-sheet-interim'
 import { fmtDate } from '@/lib/dates'
 import { yardContactEmail } from '@/lib/emails'
-import { normalizeEmail } from '@/lib/username'
+import { renderCustomerSheetPdf } from '@/lib/pdf/render'
+import { EMAIL_RE, normalizeEmail } from '@/lib/username'
 
 type SendSummary = {
   sent: number
@@ -217,7 +220,7 @@ export async function sendDayEmailDispatches(
   const complete = await assertFridgeSheetCompleteForEmail(yard, date)
   if (!complete.ok) throw new Error(complete.error)
 
-  const allRows = await listEmailDispatches(yard, date)
+  const allRows = (await listEmailDispatches(yard, date)).filter((r) => r.kind !== 'customer_sheet_interim')
   const pendingRows = allRows.filter((r) => r.status === 'pending' || r.status === 'failed')
   // A picker can resend a row that was already sent. Bulk send still skips those.
   const selectable = opts?.onlyIds?.length
@@ -352,6 +355,158 @@ export async function sendDayEmailDispatches(
   }
 
   return { sent, failed, skipped: 0, configured: true, senderSource: sender.source }
+}
+
+function validCustomerEmails(list: string[] | null | undefined) {
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const raw of list ?? []) {
+    const email = normalizeEmail(String(raw ?? ''))
+    if (!email || !EMAIL_RE.test(email) || seen.has(email)) continue
+    seen.add(email)
+    out.push(email)
+  }
+  return out
+}
+
+async function upsertInterimDispatch(
+  yard: string,
+  date: string,
+  customerId: string,
+  recipient: string,
+  patch: { status: 'pending' | 'sent' | 'failed'; error?: string | null; providerId?: string | null },
+) {
+  const admin = createAdminClient()
+  const { data: existing } = await admin
+    .from('email_dispatches')
+    .select('id')
+    .eq('yard_code', yard)
+    .eq('business_date', date)
+    .eq('kind', 'customer_sheet_interim')
+    .eq('recipient', recipient)
+    .eq('customer_id', customerId)
+    .maybeSingle<{ id: string }>()
+
+  const row = {
+    yard_code: yard,
+    business_date: date,
+    kind: 'customer_sheet_interim',
+    recipient,
+    customer_id: customerId,
+    pdf_ids: [] as string[],
+    status: patch.status,
+    error: patch.error ?? null,
+    provider_id: patch.providerId ?? null,
+    sent_at: patch.status === 'sent' ? new Date().toISOString() : null,
+  }
+
+  if (existing?.id) {
+    const { error } = await admin.from('email_dispatches').update(row).eq('id', existing.id)
+    if (error) throw error
+    return
+  }
+  const { error } = await admin.from('email_dispatches').insert(row)
+  if (error) throw error
+}
+
+/** Live interim customer sheet mail. Does not close the day or use archived PDFs. */
+export async function sendInterimCustomerSheetEmails(
+  yard: string,
+  date: string,
+  customerId: string,
+  actingUserId?: string | null,
+): Promise<SendSummary & { asOf: string; recipients: number }> {
+  const asOf = hkNowAsOf()
+  const sender = await resolveMailSender(actingUserId)
+  if (!sender) {
+    return { sent: 0, failed: 0, skipped: 0, configured: false, asOf, recipients: 0 }
+  }
+  const loginCc = await resolveLoginEmail(actingUserId)
+  const supabase = createAdminClient()
+  const [{ data: sheet }, { data: yardRow }, { data: customer }, { data: logs }] = await Promise.all([
+    supabase
+      .from('daily_sheets')
+      .select('status')
+      .eq('yard_code', yard)
+      .eq('business_date', date)
+      .maybeSingle<{ status: 'open' | 'closed' }>(),
+    supabase
+      .from('yards')
+      .select('email, custom_fields')
+      .eq('code', yard)
+      .maybeSingle<{ email: string | null; custom_fields: unknown }>(),
+    supabase
+      .from('customers')
+      .select('id, name, emails, print_customer_sheet')
+      .eq('id', customerId)
+      .maybeSingle<{ id: string; name: string; emails: string[] | null; print_customer_sheet: boolean }>(),
+    supabase
+      .from('internal_fridge_logs')
+      .select('id')
+      .eq('yard_code', yard)
+      .eq('customer_id', customerId)
+      .lte('entry_date', date)
+      .or(`exit_date.is.null,exit_date.gte.${date}`)
+      .limit(1),
+  ])
+
+  if (!sheet) throw new Error('搵唔到當日雪櫃表')
+  if (sheet.status !== 'open') throw new Error('已埋數請用正式客戶雪櫃表寄信')
+  if (!customer) throw new Error('搵唔到客戶')
+  if (!logs?.length) throw new Error('呢個客戶當日冇在場雪櫃')
+
+  const recipients = validCustomerEmails(customer.emails)
+  if (recipients.length === 0) throw new Error('呢個客戶未有有效電郵')
+
+  await rebuildOpenCustomerSheets(yard, date)
+  const rendered = await renderCustomerSheetPdf(yard, date, customerId, { asOf })
+  if (!rendered) throw new Error('未能產生中途客戶雪櫃表')
+
+  const replyTo = yardContactEmail(yardRow?.custom_fields, yardRow?.email) || defaultReplyTo()
+  const hint = asOfHint(asOf)
+  const label = `中途客戶雪櫃表 · ${customer.name} · ${hint}`
+  const subject = `【港龍貨櫃】${yard} 場 ${fmtDate(date)} ${label}`
+  const html = `<p>${yard} 場 ${fmtDate(date)} ${customer.name} 客戶雪櫃表（${hint}），請查收附件。</p>
+<p>如有查詢，請回覆此電郵或聯絡 <a href="mailto:${replyTo}">${replyTo}</a>。</p>`
+
+  let sent = 0
+  let failed = 0
+  for (const recipient of recipients) {
+    try {
+      const providerId = await sendGmailEmail(sender, {
+        to: recipient,
+        cc: loginCc,
+        subject,
+        replyTo,
+        html,
+        attachments: [
+          {
+            filename: rendered.displayName.endsWith('.pdf') ? rendered.displayName : `${rendered.displayName}.pdf`,
+            content: rendered.buffer,
+          },
+        ],
+      })
+      await upsertInterimDispatch(yard, date, customerId, recipient, {
+        status: 'sent',
+        providerId,
+      })
+      sent += 1
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '寄信失敗'
+      console.error('[mail.send] interim dispatch failed', yard, date, customerId, recipient, message)
+      try {
+        await upsertInterimDispatch(yard, date, customerId, recipient, {
+          status: 'failed',
+          error: message.slice(0, 500),
+        })
+      } catch (recordErr) {
+        console.error('[mail.send] interim dispatch record failed', recordErr)
+      }
+      failed += 1
+    }
+  }
+
+  return { sent, failed, skipped: 0, configured: true, senderSource: sender.source, asOf, recipients: recipients.length }
 }
 
 /** True when env fallback exists, or when a specific user has SMTP configured. */

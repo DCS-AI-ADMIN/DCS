@@ -64,12 +64,14 @@ export function CustomerSheetPdf({
   customer,
   columns,
   rows,
+  asOfHint,
 }: {
   yard: YardHeader
   date: string
   customer: CustomerHeader
   columns: { key: string; label: string }[]
   rows: CustomerSheetRow[]
+  asOfHint?: string | null
 }) {
   const contact = [
     yard.address,
@@ -106,6 +108,12 @@ export function CustomerSheetPdf({
                 <Text style={s.metaLabel}>櫃數：</Text>
                 {rows.length}
               </Text>
+              {asOfHint ? (
+                <Text style={s.meta}>
+                  <Text style={s.metaLabel}>資料：</Text>
+                  {asOfHint}
+                </Text>
+              ) : null}
             </View>
           </View>
 

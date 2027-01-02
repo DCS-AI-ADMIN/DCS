@@ -449,7 +449,11 @@ function classifyBundlePdf(
 /** Rows the 埋數 / 文件庫 picker can show, including already-sent mail so it can be chosen again. */
 export async function listEmailPickerItems(yard: string, date: string) {
   const rows = await listEmailDispatches(yard, date)
-  const visible = rows.filter((r) => r.status === 'pending' || r.status === 'failed' || r.status === 'sent')
+  const visible = rows.filter(
+    (r) =>
+      r.kind !== 'customer_sheet_interim' &&
+      (r.status === 'pending' || r.status === 'failed' || r.status === 'sent'),
+  )
   const customerIds = [...new Set(visible.map((r) => r.customer_id).filter((id): id is string => Boolean(id)))]
   const pdfIds = [...new Set(visible.flatMap((r) => r.pdf_ids))]
   const nameById = new Map<string, string>()

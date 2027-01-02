@@ -9,6 +9,7 @@ import {
   type CustomerHeader,
   type YardHeader,
 } from '@/lib/pdf/data'
+import { asOfFileExtra, asOfHint } from '@/lib/customer-sheet-asof'
 import { CustomerSheetPdf } from '@/lib/pdf/customer-sheet-pdf'
 import { FuelSheetPdf } from '@/lib/pdf/fuel-sheet-pdf'
 import { registerPdfFonts } from '@/lib/pdf/fonts'
@@ -20,8 +21,17 @@ import { groupTransfersByCustomer, type TransferCustomerGroup } from '@/lib/tran
 export { groupTransfersByCustomer }
 export type { TransferCustomerGroup }
 
-export async function renderCustomerSheetPdf(yard: string, date: string, customerId: string) {
-  const [header, sheet] = await Promise.all([loadYardHeader(yard), loadCustomerSheet(yard, date, customerId)])
+export async function renderCustomerSheetPdf(
+  yard: string,
+  date: string,
+  customerId: string,
+  opts?: { asOf?: string | null },
+) {
+  const asOf = opts?.asOf ?? null
+  const [header, sheet] = await Promise.all([
+    loadYardHeader(yard),
+    loadCustomerSheet(yard, date, customerId, { asOf }),
+  ])
   if (!header || !sheet.customer) return null
   if (sheet.rows.length === 0) return null
 
@@ -33,10 +43,11 @@ export async function renderCustomerSheetPdf(yard: string, date: string, custome
       customer={sheet.customer}
       columns={sheet.columns}
       rows={sheet.rows}
+      asOfHint={asOf ? asOfHint(asOf) : null}
     />,
   )
   const displayName = exportFileName(
-    { customer: sheet.customer.name, type: '雪櫃表', yard, date },
+    { customer: sheet.customer.name, type: '雪櫃表', yard, date, extra: asOf ? asOfFileExtra(asOf) : null },
     'pdf',
   )
   return { buffer, displayName, yardHeader: header, customer: sheet.customer }

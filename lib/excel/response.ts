@@ -18,8 +18,16 @@ function esc(value: string) {
     .replace(/"/g, '&quot;')
 }
 
-export function spreadsheetXml(sheetName: string, headers: string[], rows: (string | number | null | undefined)[][]) {
+export function spreadsheetXml(
+  sheetName: string,
+  headers: string[],
+  rows: (string | number | null | undefined)[][],
+  caption?: string | null,
+) {
   const headerCells = headers.map((h) => `<Cell><Data ss:Type="String">${esc(h)}</Data></Cell>`).join('')
+  const captionRow = caption
+    ? `<Row><Cell><Data ss:Type="String">${esc(caption)}</Data></Cell></Row>\n`
+    : ''
   const body = rows
     .map((row) => {
       const cells = row
@@ -46,7 +54,7 @@ export function spreadsheetXml(sheetName: string, headers: string[], rows: (stri
  xmlns:html="http://www.w3.org/TR/REC-html40">
  <Worksheet ss:Name="${esc(sheetName.slice(0, 31))}">
   <Table>
-   <Row>${headerCells}</Row>
+   ${captionRow}<Row>${headerCells}</Row>
 ${body}
   </Table>
  </Worksheet>

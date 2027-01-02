@@ -4,6 +4,7 @@ export type DispatchKind =
   | 'fuel'
   | 'customer_sheet'
   | 'customer_transfer'
+  | 'customer_sheet_interim'
 
 export const DISPATCH_KIND_LABEL: Record<DispatchKind, string> = {
   internal_bundle: '雪櫃表＋油表',
@@ -11,6 +12,7 @@ export const DISPATCH_KIND_LABEL: Record<DispatchKind, string> = {
   fuel: '油表',
   customer_sheet: '客戶雪櫃表',
   customer_transfer: '過貨資料',
+  customer_sheet_interim: '中途客戶雪櫃表',
 }
 
 /** Picker id for one half of a legacy internal_bundle row. */

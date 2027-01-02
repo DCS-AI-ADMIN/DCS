@@ -3,6 +3,7 @@ import { fmtDate, fmtTime, slotKey } from '@/lib/dates'
 import { loadFridgeSheet, sortFridgeRowsByEntry } from '@/lib/fridge'
 import { STATUS_LABELS, entryTimeLabel, type Reading } from '@/lib/fridge-types'
 import { exportFileName } from '@/lib/export-file-name'
+import { asOfFileExtra, asOfHint } from '@/lib/customer-sheet-asof'
 import { customerReadingText, loadCustomerSheet } from '@/lib/pdf/data'
 import { spreadsheetXml } from '@/lib/excel/response'
 
@@ -56,8 +57,14 @@ export async function buildInternalFridgeExcel(yard: string, date: string) {
   return { xml, displayName }
 }
 
-export async function buildCustomerFridgeExcel(yard: string, date: string, customerId: string) {
-  const sheet = await loadCustomerSheet(yard, date, customerId)
+export async function buildCustomerFridgeExcel(
+  yard: string,
+  date: string,
+  customerId: string,
+  opts?: { asOf?: string | null },
+) {
+  const asOf = opts?.asOf ?? null
+  const sheet = await loadCustomerSheet(yard, date, customerId, { asOf })
   if (!sheet.customer || sheet.rows.length === 0) return null
 
   const showPo = sheet.customer.po_required
@@ -83,9 +90,9 @@ export async function buildCustomerFridgeExcel(yard: string, date: string, custo
     ...(showPo ? [row.po ?? ''] : []),
   ])
 
-  const xml = spreadsheetXml('客戶雪櫃表', headers, rows)
+  const xml = spreadsheetXml(asOf ? `客戶雪櫃表 ${asOfHint(asOf)}` : '客戶雪櫃表', headers, rows, asOf ? asOfHint(asOf) : null)
   const displayName = exportFileName(
-    { customer: sheet.customer.name, type: '雪櫃表', yard, date },
+    { customer: sheet.customer.name, type: '雪櫃表', yard, date, extra: asOf ? asOfFileExtra(asOf) : null },
     'xls',
   )
   return { xml, displayName }

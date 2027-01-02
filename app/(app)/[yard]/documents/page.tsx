@@ -7,6 +7,8 @@ import type { EmailDispatch } from '@/lib/mail/dispatch'
 import { isMailConfigured } from '@/lib/mail/send'
 import type { PdfArchiveMeta } from '@/lib/pdf/archive'
 import { loadCustomerSheetIndexesForDates } from '@/lib/pdf/data'
+import { rebuildOpenCustomerSheets } from '@/lib/customer-sheet-interim'
+import { hkNowAsOf } from '@/lib/customer-sheet-asof'
 import {
   emptyYardPdfExportPaths,
   pdfExportPathKey,
@@ -45,6 +47,17 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
   const sheetList = sheets ?? []
   const allDates = sheetList.map((s) => s.business_date)
   const closedDates = sheetList.filter((s) => s.status === 'closed').map((s) => s.business_date)
+  const openDates = sheetList.filter((s) => s.status === 'open').map((s) => s.business_date)
+
+  if (writer) {
+    for (const openDate of openDates) {
+      try {
+        await rebuildOpenCustomerSheets(yard.code, openDate)
+      } catch (err) {
+        console.error('[documents] interim rebuild failed', yard.code, openDate, err)
+      }
+    }
+  }
 
   const loadPdfPaths = async (): Promise<YardPdfExportPaths> => {
     const paths = emptyYardPdfExportPaths()
@@ -58,7 +71,7 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
   }
 
   const [customerIndexes, archivesRes, dispatchesRes, transfersRes, pdfPaths] = await Promise.all([
-    loadCustomerSheetIndexesForDates(yard.code, closedDates),
+    loadCustomerSheetIndexesForDates(yard.code, allDates),
     closedDates.length
       ? supabase
           .from('pdf_documents')
@@ -127,8 +140,11 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
 
   const days = sheetList.map((sheet) => {
     const archives = sheet.status === 'closed' ? (archivesByDate.get(sheet.business_date) ?? []) : []
-    const customers = sheet.status === 'closed' ? (customerIndexes.get(sheet.business_date) ?? []) : []
-    const dispatches = sheet.status === 'closed' ? (dispatchesByDate.get(sheet.business_date) ?? []) : []
+    const customers = customerIndexes.get(sheet.business_date) ?? []
+    const dispatches =
+      sheet.status === 'closed'
+        ? (dispatchesByDate.get(sheet.business_date) ?? []).filter((row) => row.kind !== 'customer_sheet_interim')
+        : []
     const internal = archives.find((a) => a.doc_type === 'internal_fridge' && !a.customer_id)
     const byCustomer = new Map(
       archives.filter((a) => a.doc_type === 'customer_fridge' && a.customer_id).map((a) => [a.customer_id!, a]),
@@ -157,7 +173,9 @@ export default async function DocumentsPage({ params }: { params: Promise<{ yard
       canRearchive: writer,
       canQueueEmail: writer,
       canSendEmail: writer && mailReady,
+      canFill: writer,
       dispatches,
+      asOf: sheet.status === 'open' ? hkNowAsOf() : null,
     }
   })
 

@@ -29,7 +29,12 @@ export type CustomerSheet = {
   name: string
   shortCode: string | null
   printSheet: boolean
-  rows: { id: string; containerNo: string; cells: Record<string, CustomerCell> }[]
+  rows: {
+    id: string
+    containerNo: string
+    cells: Record<string, CustomerCell>
+    stopTime: string | null
+  }[]
 }
 
 export type ClosingData = {
@@ -170,7 +175,12 @@ export async function loadClosing(yard: string, date: string, runCheck: boolean)
         cells[k] = { display: v.display ?? '', source: (v.source as CellSource) ?? 'blank' }
       }
     }
-    group.rows.push({ id: log.id, containerNo: log.container_no, cells })
+    group.rows.push({
+      id: log.id,
+      containerNo: log.container_no,
+      cells,
+      stopTime: freezeStopAt && hkDateOf(freezeStopAt) === date ? fmtTime(freezeStopAt) : null,
+    })
   }
 
   const customers = [...byCustomer.values()]
