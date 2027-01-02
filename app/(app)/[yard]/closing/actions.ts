@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { requireUser } from '@/lib/auth'
+import { canWrite, requireUser } from '@/lib/auth'
 import { ISO_DATE_RE } from '@/lib/dates'
 import type { ActionResult } from '@/lib/fridge-types'
 import {
@@ -11,10 +11,16 @@ import {
   previewClosingEmailPlan,
   type DispatchKind,
 } from '@/lib/mail/dispatch'
-import { isMailConfigured, sendDayEmailDispatches } from '@/lib/mail/send'
-import { fillEstimatedReadingsForDay } from '@/lib/fridge-fill-estimated'
+import { isMailConfigured, sendDayEmailDispatches, sendInterimCustomerSheetEmails } from '@/lib/mail/send'
+import {
+  countMissingFridgeReadings,
+  fillEstimatedReadingsForDay,
+  fillEstimatedReadingsUpToAsOf,
+} from '@/lib/fridge-fill-estimated'
+import { rebuildOpenCustomerSheets } from '@/lib/customer-sheet-interim'
 import { persistClosingPdfs } from '@/lib/pdf/persist'
 import { createClient } from '@/lib/supabase/server'
+import { hkNowAsOf } from '@/lib/customer-sheet-asof'
 
 export type ClosingDispatchItem = {
   id: string
@@ -171,6 +177,104 @@ export async function sendSelectedClosingEmails(
   } catch (err) {
     const message = err instanceof Error ? err.message : '寄信失敗'
     console.error('[closing] selected email failed', yard, date, message)
+    return { error: message }
+  }
+}
+
+async function requireOpenInterimSheet(yard: string, date: string) {
+  const supabase = await createClient()
+  const { data: sheet } = await supabase
+    .from('daily_sheets')
+    .select('status')
+    .eq('yard_code', yard)
+    .eq('business_date', date)
+    .maybeSingle<{ status: 'open' | 'closed' }>()
+  if (!sheet) return { error: '搵唔到當日雪櫃表。' } as const
+  if (sheet.status !== 'open') return { error: '已埋數請用正式客戶雪櫃表。' } as const
+  return { sheet } as const
+}
+
+export async function checkInterimSheetMissing(yard: string, date: string): Promise<ActionResult> {
+  await requireUser()
+  if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
+  const open = await requireOpenInterimSheet(yard, date)
+  if ('error' in open) return open
+  const asOf = hkNowAsOf()
+  const counts = await countMissingFridgeReadings(yard, date, asOf)
+  return { missing: counts.missing, lastSlot: counts.lastSlot, asOf }
+}
+
+export async function fillInterimEstimatedReadings(yard: string, date: string): Promise<ActionResult> {
+  const session = await requireUser()
+  if (!canWrite(session.role)) return { error: '冇權限補自動數據。' }
+  if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
+  const open = await requireOpenInterimSheet(yard, date)
+  if ('error' in open) return open
+
+  const asOf = hkNowAsOf()
+  try {
+    const fill = await fillEstimatedReadingsUpToAsOf(yard, date, asOf)
+    await rebuildOpenCustomerSheets(yard, date)
+    refresh(yard)
+    const last = (await countMissingFridgeReadings(yard, date, asOf)).lastSlot
+    return {
+      ok:
+        fill.filled > 0
+          ? `已補 ${fill.filled} 格自動數據至 ${last ?? asOf}，之後時段保持空白。`
+          : '截至時段冇需要補嘅空白溫度。',
+      missing: fill.missingAfter,
+      lastSlot: last,
+      asOf,
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : '補自動數據失敗'
+    console.error('[closing] interim fill failed', yard, date, message)
+    return { error: '補自動數據失敗，請再試。' }
+  }
+}
+
+export async function sendInterimCustomerSheet(
+  yard: string,
+  date: string,
+  customerId: string,
+  opts?: { fillEstimated?: boolean; skipFillPrompt?: boolean },
+): Promise<ActionResult> {
+  const session = await requireUser()
+  if (!canWrite(session.role)) return { error: '冇權限寄中途客戶雪櫃表。' }
+  if (!ISO_DATE_RE.test(date)) return { error: '日期格式唔啱。' }
+  const open = await requireOpenInterimSheet(yard, date)
+  if ('error' in open) return open
+
+  const asOf = hkNowAsOf()
+  if (opts?.fillEstimated) {
+    const filled = await fillInterimEstimatedReadings(yard, date)
+    if (filled.error) return filled
+  } else if (!opts?.skipFillPrompt) {
+    const counts = await countMissingFridgeReadings(yard, date, asOf)
+    if (counts.missing > 0) {
+      return {
+        error: `截至 ${asOf} 仍欠 ${counts.missing} 格溫度。是否補自動數據至 ${counts.lastSlot ?? asOf}？之後時段保持空白。`,
+        needsConfirm: true,
+        missing: counts.missing,
+        lastSlot: counts.lastSlot,
+        asOf,
+      }
+    }
+  }
+
+  try {
+    const result = await sendInterimCustomerSheetEmails(yard, date, customerId, session.user.id)
+    revalidatePath(`/${yard}/closing`)
+    revalidatePath(`/${yard}/documents`)
+    if (!result.configured) {
+      return { error: '未設定寄件 App Password／Gmail，唔可以寄中途客戶雪櫃表。' }
+    }
+    if (result.failed > 0 && result.sent === 0) return { error: `中途客戶雪櫃表寄信失敗 ${result.failed} 封。` }
+    if (result.failed > 0) return { ok: `已寄 ${result.sent} 封中途客戶雪櫃表，失敗 ${result.failed} 封。` }
+    return { ok: `已寄出 ${result.sent} 封中途客戶雪櫃表（截至 ${result.asOf}）。` }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : '寄信失敗'
+    console.error('[closing] interim email failed', yard, date, customerId, message)
     return { error: message }
   }
 }

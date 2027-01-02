@@ -12,8 +12,10 @@ import { canReopenDate, ISO_DATE_RE, fmtDate } from '@/lib/dates'
 import { resolveDefaultDate } from '@/lib/fridge'
 import { loadFuelOverview } from '@/lib/fuel'
 import { previewClosingEmailPlan } from '@/lib/mail/dispatch'
+import { isMailConfigured } from '@/lib/mail/send'
 import { getOperators } from '@/lib/operators'
 import { getYardOrNotFound, yardHasModule } from '@/lib/yard'
+import { hkNowAsOf } from '@/lib/customer-sheet-asof'
 
 export const metadata = { title: '埋數｜港龍貨櫃' }
 export const maxDuration = 300
@@ -25,18 +27,20 @@ export default async function ClosingPage({
   params: Promise<{ yard: string }>
   searchParams: Promise<{ date?: string }>
 }) {
-  const { role } = await requireUser()
+  const session = await requireUser()
+  const { role } = session
   const yard = await getYardOrNotFound(params)
   const { date: rawDate } = await searchParams
   const date = rawDate && ISO_DATE_RE.test(rawDate) ? rawDate : await resolveDefaultDate(yard.code)
   const writer = canWrite(role)
   const showFuel = yardHasModule(yard, 'fuel')
 
-  const [data, fuel, operators, mailItems] = await Promise.all([
+  const [data, fuel, operators, mailItems, mailReady] = await Promise.all([
     loadClosing(yard.code, date, writer),
     showFuel ? loadFuelOverview(yard.code, date) : Promise.resolve(null),
     getOperators(),
     writer ? previewClosingEmailPlan(yard.code, date) : Promise.resolve([]),
+    writer ? isMailConfigured(session.user.id) : Promise.resolve(false),
   ])
   const closed = data.sheet?.status === 'closed'
   const canFinalize = writer && !closed && !!data.check && data.check.blockers.length === 0
@@ -122,7 +126,17 @@ export default async function ClosingPage({
             {data.customers.length === 0 ? (
               <p className="rounded-md border bg-card p-6 text-sm text-muted-foreground">呢日冇在場雪櫃。</p>
             ) : (
-              <CustomerPreviewList customers={data.customers} slots={data.slots} />
+              <CustomerPreviewList
+                yard={yard.code}
+                date={date}
+                customers={data.customers}
+                slots={data.slots}
+                asOf={closed ? null : hkNowAsOf()}
+                closed={closed}
+                canSend={writer && mailReady}
+                canFill={writer}
+                missingReadings={data.check?.missing_readings ?? []}
+              />
             )}
           </section>
 

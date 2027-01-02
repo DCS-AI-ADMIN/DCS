@@ -137,6 +137,10 @@ export type OperatorOption = { id: string; name: string }
 export type ActionResult = {
   error?: string
   ok?: string
+  needsConfirm?: boolean
+  missing?: number
+  lastSlot?: string | null
+  asOf?: string
   /** True when another writer changed the same reading cell. */
   conflict?: boolean
   /** Latest recorded_at after a successful save_reading (ISO). */

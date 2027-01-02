@@ -123,27 +123,31 @@ async function loadSheetForFill(yard: string, date: string) {
   return { sheet, slots: slots ?? [], rows }
 }
 
+function slotWithinAsOf(slot: SheetSlot, asOf?: string | null) {
+  if (!asOf) return true
+  return slotKey(slot.slot_time) <= asOf
+}
+
 /** Count editable cells still without a recorded reading (value / status / confirmed). */
-export async function countMissingFridgeReadings(yard: string, date: string) {
+export async function countMissingFridgeReadings(yard: string, date: string, asOf?: string | null) {
   const { sheet, rows, slots } = await loadSheetForFill(yard, date)
-  if (!sheet) return { missing: 0, editable: 0, containers: 0 }
+  if (!sheet) return { missing: 0, editable: 0, containers: 0, lastSlot: null as string | null }
   let missing = 0
   let editable = 0
-  for (const row of rows) {
-    for (const slot of slots) {
+  let lastSlot: string | null = null
+  for (const slot of slots) {
+    if (!slotWithinAsOf(slot, asOf)) continue
+    lastSlot = slotKey(slot.slot_time)
+    for (const row of rows) {
       if (slotCellKind(row, slot, date) !== 'editable') continue
       editable += 1
       if (isSlotMissing(row, slot, date)) missing += 1
     }
   }
-  return { missing, editable, containers: rows.length }
+  return { missing, editable, containers: rows.length, lastSlot }
 }
 
-/**
- * Fill blank editable cells from Set Point (same rules as「自動數據」).
- * Uses service role so closed days can still be repaired before re-archive / email.
- */
-export async function fillEstimatedReadingsForDay(yard: string, date: string) {
+async function fillEstimatedReadings(yard: string, date: string, asOf?: string | null) {
   const { sheet, rows, slots } = await loadSheetForFill(yard, date)
   if (!sheet) return { filled: 0, skippedNoSetPoint: 0, missingAfter: 0, editable: 0 }
 
@@ -162,6 +166,7 @@ export async function fillEstimatedReadingsForDay(yard: string, date: string) {
 
   for (const row of rows) {
     for (const slot of slots) {
+      if (!slotWithinAsOf(slot, asOf)) continue
       if (slotCellKind(row, slot, date) !== 'editable') continue
       if (row.broken) continue
       const reading = row.readings[slotKey(slot.slot_time)]
@@ -196,13 +201,26 @@ export async function fillEstimatedReadingsForDay(yard: string, date: string) {
     }
   }
 
-  const after = await countMissingFridgeReadings(yard, date)
+  const after = await countMissingFridgeReadings(yard, date, asOf)
   return {
     filled: payload.length,
     skippedNoSetPoint,
     missingAfter: after.missing,
     editable: after.editable,
   }
+}
+
+/**
+ * Fill blank editable cells from Set Point (same rules as「自動數據」).
+ * Uses service role so closed days can still be repaired before re-archive / email.
+ */
+export async function fillEstimatedReadingsForDay(yard: string, date: string) {
+  return fillEstimatedReadings(yard, date)
+}
+
+/** Fill blank editable cells only for slots at or before the interim cutoff. */
+export async function fillEstimatedReadingsUpToAsOf(yard: string, date: string, asOf: string) {
+  return fillEstimatedReadings(yard, date, asOf)
 }
 
 /** Refuse email / queue when internal sheet still has blank editable cells. */

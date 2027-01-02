@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { fmtDate, fmtTime, hkDateOf, slotKey } from '@/lib/dates'
 import { overlayCustomerStatusReadings, type CustomerStatusCell } from '@/lib/customer-sheet-status'
 import { overlayCustomerFreezeStopReadings, type FreezeStopSlotReading } from '@/lib/customer-sheet-stop'
+import { applyCustomerSheetAsOf } from '@/lib/customer-sheet-asof'
 import { entryTimeLabel, poFromFields, shownEntryDate, type ReadingStatus } from '@/lib/fridge-types'
 import { yardContactEmail } from '@/lib/emails'
 import { comparePdfEntry, fmtMonthDayZh, fmtPdfEntry, fmtTimeLoose } from '@/lib/pdf/legacy-format'
@@ -46,6 +47,7 @@ export type CustomerSheetRow = {
   entry_time_display?: string | null
   exit_time_display?: string | null
   entry_at?: string | null
+  stopTime?: string | null
 }
 
 type InternalJoin = {
@@ -121,7 +123,12 @@ export async function loadCustomerSheetIndexesForDates(yard: string, dates: stri
   return out
 }
 
-export async function loadCustomerSheet(yard: string, date: string, customerId: string) {
+export async function loadCustomerSheet(
+  yard: string,
+  date: string,
+  customerId: string,
+  opts?: { asOf?: string | null },
+) {
   const supabase = createAdminClient()
   const [{ data: customer }, { data: rows }, { data: slots }] = await Promise.all([
     supabase
@@ -202,6 +209,7 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
             ? fmtTimeLoose(fmtTime(exitAt))
             : '',
         entry_at: entryAt,
+        stopTime: stopOnDate && freezeStopAt ? fmtTime(freezeStopAt) : null,
         readings: fillPreEntryNil(
           overlayCustomerFreezeStopReadings(
             overlayCustomerStatusReadings(r.readings, flaggedByLog.get(internal_log_id) ?? {}),
@@ -233,7 +241,11 @@ export async function loadCustomerSheet(yard: string, date: string, customerId: 
     a.key.localeCompare(b.key),
   )
 
-  return { customer, rows: rowList, columns }
+  const asOf = opts?.asOf ?? null
+  if (!asOf) return { customer, rows: rowList, columns, asOf: null }
+
+  const cut = applyCustomerSheetAsOf(columns, rowList, asOf)
+  return { customer, rows: cut.rows, columns: cut.columns, asOf }
 }
 
 export function customerReadingText(value: CustomerReading | string | undefined) {
